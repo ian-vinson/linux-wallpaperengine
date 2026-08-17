@@ -1,7 +1,8 @@
 MURAL — LWE COMPATIBILITY ISSUES TRACKER
 ==========================================
 Last updated: 2026-08-17 (session 6 — NEW-38 root-caused and fixed: colorBlendMode
-  pass self-referential alpha read; ISSUE-04/NEW-05/NEW-08 confirmed fixed at a768428)
+  pass self-referential alpha read; ISSUE-04/NEW-05/NEW-08 confirmed fixed at a768428;
+  NEW-29 confirmed already fully implemented, no code change needed — see its entry)
 Mural version: 0.2.0 (GUI) / 0.3.0-alpha (lwe fork in progress)
 lwe fork: https://github.com/ian-vinson/linux-wallpaperengine
 lwe upstream: https://github.com/Almamu/linux-wallpaperengine
@@ -53,7 +54,7 @@ TIER 4 — ORTHOGRAPHIC PROJECTION (Issue-10 and related)
   28. NEW-03     ComputeSpriteFrame missing in particle shader
 
 TIER 5 — SCENESCRIPT ENGINE (multi-week, highest long-term value)
-  29. NEW-29     export function update(value) — per-frame hook
+  29. NEW-29     export function update(value) — per-frame hook  [CONFIRMED FIXED]
   30. NEW-30     engine.timeOfDay, engine.setInterval, engine.frametime
   31. NEW-24     createScriptProperties() API
   32. NEW-25     localStorage SceneScript persistent storage
@@ -347,12 +348,40 @@ NEW-28: instance field on image objects                             [PENDING / T
   Overrides texture slot with media thumbnail. Without it: white square.
   Fix: Parse instance field; apply texture/combo overrides from it.
 
-NEW-29: export function update(value) — per-frame SceneScript hook  [PENDING / TIER 5]
-  Called every frame with the current field value; return value applied
-  to the bound field. This is how ALL clocks/dates/counters animate.
-  Fixes: every wallpaper with a live clock (Bunk, Pixels, JDM Anime,
-    Floating Cat, Stardew Valley, Steam Summer Sale, Blue Archive, etc.)
-  Highest single-fix return across all SceneScript gaps.
+NEW-29: export function update(value) — per-frame SceneScript hook  [CONFIRMED FIXED]
+  CONFIRMED 2026-08-17: already fully implemented, no code change needed. This
+  entry dated to the Session 3-4 wallpaper scan and was never re-checked against
+  the code before today, despite the mechanism actually landing in an untracked
+  session sometime before 2026-07-24 (see LWE_DEV_PLAN.md #59 for full detail —
+  it also documents this doc's own staleness being the root cause here, and a
+  session starting NEW-29 work today from this entry alone, without reading the
+  current code first, briefly re-flagged it as pending before catching it live).
+  ScriptableObject::finalizeProperties() (ScriptableObject.cpp:44) queues every
+  registered scriptable field (e.g. CText.cpp:113 registers "text") via
+  ScriptEngine::queueScript(); ScriptEngine::tick() (ScriptEngine.cpp:899),
+  called unconditionally every frame from CScene::renderFrame(), calls
+  update(currentValue) on every registered script module and applies the
+  return value back via jsToDynamicValue().
+  Verified live (not just read): instrumented tick() temporarily to log each
+  update() call's key/return-value/wall-clock time; ran Porsche 911 GT3
+  (3044659344, live clock text field) for 15 real seconds with no --screenshot
+  (screenshot-delay is frame-count-based and paces inconsistently with real
+  time in this environment). update() fired ~30x/sec matching --fps 30,
+  returning the correct live wall-clock time on every call for the full
+  window — never frozen, never an exception, never undefined. Instrumentation
+  reverted afterward (diff confirmed clean); full test suite still passes.
+  Was this how ALL clocks/dates/counters animate? Yes, the mechanism is
+  generic and correct for any scripted field. Whether each specific wallpaper
+  in the table below (Bunk, Pixels, JDM Anime, Floating Cat, Stardew Valley,
+  Steam Summer Sale, Blue Archive) NOW shows a live clock is NOT re-verified
+  by this entry — their GREY/STATIC/NO CLOCK statuses may trace to separate,
+  still-open issues (e.g. ISSUE-10 orthographic projection, NEW-08 grey
+  screen, missing engine.*/localStorage/createScriptProperties APIs — several
+  of which LWE_DEV_PLAN.md's API status table also shows as already fixed in
+  the same untracked session, another discrepancy this doc needs a dedicated
+  pass to reconcile, not assumed here). Re-check each wallpaper individually
+  before crediting this fix for their specific symptom.
+  File: src/WallpaperEngine/Scripting/ScriptEngine.cpp, ScriptableObject.cpp
 
 NEW-30: engine object SceneScript APIs                              [PENDING / TIER 5]
   engine.timeOfDay     — float 0.0-1.0, current time of day

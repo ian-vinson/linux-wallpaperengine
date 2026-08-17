@@ -1,5 +1,5 @@
 # LWE Mural Fork — Developer Plan
-**Last updated:** 2026-08-17 (#57 DONE — colorBlendMode compositing pass's self-referential GL_BLEND source-alpha read fixed, NEW-38 in KNOWN_ISSUES_v4.txt, commit 573ecf7; #58 CONFIRMED — TEXV0005 decoder/autosize quad sizing/PKG multi-version parsing (NEW-05/NEW-08/ISSUE-04) re-verified already fully working at commit a768428, no code change needed. Active Priority Order: #59 (NEW-29) — export function update(value) per-frame SceneScript hook, top of queue.
+**Last updated:** 2026-08-17 (#57 DONE — colorBlendMode compositing pass's self-referential GL_BLEND source-alpha read fixed, NEW-38 in KNOWN_ISSUES_v4.txt, commit 573ecf7; #58 CONFIRMED — TEXV0005 decoder/autosize quad sizing/PKG multi-version parsing (NEW-05/NEW-08/ISSUE-04) re-verified already fully working at commit a768428, no code change needed; #59 CONFIRMED — export function update(value) per-frame SceneScript hook (NEW-29) found, on live investigation, to already be fully implemented and working (ScriptEngine::tick() calls update() every frame; verified live on Porsche 911 GT3's clock) — this doc's own same-session staging of it as "TOP OF QUEUE" was itself based on stale KNOWN_ISSUES_v4.txt info and is corrected here. Active Priority Order: (none).
 
 Previous update, 2026-07-24 (#56 DONE — fixed Camera::applyObjectCamera() unconditionally rebuilding an orthographic projection for scenes with "camera" objects, silently clobbering #55's perspective selection. WE's own ICamera docs confirm camera-object zoom is 2D-only, fov is 3D-only — this was a pure regression, not a missing feature. One-line guard, verified on the real shipped build: Ocarina's castle now renders under true default runtime (no debug env var), Moon fixed from solid grey to correct 3D rendering, Droplet's remaining brokenness confirmed unrelated/pre-existing. Full regression: a parallel-run count discrepancy (430/9/1 vs 437/2/1) was investigated rather than accepted — traced to GPU-context contention from parallelism, confirmed via serial re-runs as 440/440 parity with zero real regressions. This closes the full Ocarina of Time chain: #42→#45→#46→#47→#55→#56.)
 **Fork:** https://github.com/ian-vinson/linux-wallpaperengine
@@ -298,28 +298,9 @@ completed and moved to the **Completed Items** section below, not renumbered
 away. New items get the next unused number rather than filling gaps, so a
 number always means the same thing across the whole document's history.
 
-### #59 (NEW-29 in KNOWN_ISSUES_v4.txt) — TOP OF QUEUE: `export function update(value)` per-frame SceneScript hook
-
-Highest single-fix return across all remaining SceneScript gaps — this is
-how every scripted field (clock/date text, counters, script-driven
-`constantshadervalues`, etc.) actually animates frame-to-frame. Currently
-only `init()` and `applyUserProperties()` get invoked; `update()` exports
-are never called at all, so every such field renders frozen at its JSON
-default (e.g. a clock stuck at "12:34").
-
-Scope: read the existing SceneScript executor to find where `init()`/
-`applyUserProperties()` are invoked on scene objects, then add a per-frame
-call to each scripted field's exported `update(currentValue)`, applying the
-return value back to the field it's bound to. Standard JS `Date` API must
-be available to the script (clock/time scripts construct `new Date()`).
-
-Test wallpapers: Porsche 911 GT3 (3044659344, clock text field — should show
-live time instead of frozen "12:34"); Music Cat (2149068390, Distance slider
-via `constantshadervalues` — should affect zoom level once `update()` fires).
-
-Cross-reference: KNOWN_ISSUES_v4.txt NEW-29 (TIER 5). Also unblocks NEW-21
-(script-driven `constantshadervalues`, same doc) once `update()`'s return
-value is wired through to bound shader uniforms.
+(Active Priority Order is currently empty — see #59 in Completed Items below
+for the item that was staged here 2026-08-17 and immediately found to
+already be done on live investigation, not requiring any new work.)
 
 ---
 
@@ -387,6 +368,45 @@ session:
 Confirmed rendering correctly via `--screenshot` on Sky of Zelda
 (1977866140), Scarlet Witch (2186389461), Gengar 2 (3244466773). Full
 detail in KNOWN_ISSUES_v4.txt under each item's entry.
+
+### #59 (NEW-29 in KNOWN_ISSUES_v4.txt) — CONFIRMED 2026-08-17: `export function update(value)` per-frame SceneScript hook was already fully implemented — corrects this doc's own same-session staging as "TOP OF QUEUE"
+
+**No commit — no code change needed.** Staged into Priority Order above
+earlier in this same session based on `KNOWN_ISSUES_v4.txt`'s NEW-29 entry
+(itself stale, dating to the Session 3-4 wallpaper scan) without first
+reading the current code. Corrected here rather than left to quietly
+mislead a future session.
+
+Reading `ScriptEngine.cpp` shows the full mechanism already exists:
+`ScriptableObject::finalizeProperties()` calls `queueScript()` for every
+registered field (e.g. `CText.cpp:113` registers `"text"`); `runPendingInits()`
+calls `init()` (falling back to a first `update()` call to prime the value)
+then `applyUserProperties()`; and **`ScriptEngine::tick()` (line 899) already
+calls `update(currentValue)` on every registered script module every frame,
+applying the return value back via `jsToDynamicValue()`** — `tick()` itself
+is invoked unconditionally every frame from `CScene::renderFrame()`.
+
+**Verified live, not just read**: temporarily instrumented `tick()` to log
+each `update()` call's key, return value, and wall-clock time; ran Porsche
+911 GT3 (3044659344, has a `text` field scripted with `export function
+update(value)` building a `Date()`-based clock string) for 15 real seconds
+with no `--screenshot` flag (screenshot-delay is frame-count-based and gave
+inconsistent real-time pacing in this environment — noted separately, not a
+new finding). Result: `update()` fired ~30 times/second (matching `--fps
+30`), returning the live wall-clock time (`"12:19"`, tracking `date` exactly)
+on every single call for the full 15-second window — never frozen, never an
+exception, never undefined. Reverted the instrumentation afterward (diff
+confirmed byte-identical to pre-instrumentation); full test suite (27
+assertions/10 cases) still passes.
+
+**Music Cat (2149068390)'s "Distance slider doesn't affect zoom" is a
+different bug, not this one.** Its Distance slider is a plain scalar user
+property (`"scale"`, range 1-5) bound directly to a `constantshadervalues`
+field via `{"user": "scale", "value": "1 1"}` on the `effects/transform/
+effect.json` pass — no script involved at all. That's NEW-09 in
+KNOWN_ISSUES_v4.txt (scalar user property bound to a vecN shader uniform,
+never broadcast to all components) — a property-resolution bug, unrelated
+to SceneScript's `update()` hook.
 
 ### #56 — DONE 2026-07-24: Camera::applyObjectCamera() no longer clobbers #55's perspective projection for 3D scenes with camera objects — closes the full Ocarina of Time investigation chain (#42/#45/#46/#47/#55/#56)
 
@@ -4665,7 +4685,7 @@ failures surface on a given run, not a real fluctuation in root causes.
 | applyUserProperties(changedProps) | ✅ (load-time full-set + live changed-only via --properties-file/SIGUSR1, fully verified end-to-end 2026-07-04) |
 | resizeScreen(size) / destroy() | ❌ |
 | media* event hooks (mediaPropertiesChanged/mediaPlaybackChanged/mediaTimelineChanged/mediaThumbnailChanged) | ✅ (confirmed working end-to-end 2026-07-04 with real MPRIS playback — this row was stale, see #2 in Completed Items) |
-| export function update(value) — per-frame hook on scripted fields | ❌ top of Priority Order, see #59 (NEW-29 in KNOWN_ISSUES_v4.txt) — init()/applyUserProperties() invoked, update() never called at all; every scripted field (clocks, counters, script-driven constantshadervalues) renders frozen at its JSON default |
+| export function update(value) — per-frame hook on scripted fields | ✅ confirmed already fully implemented, see #59 (NEW-29 in KNOWN_ISSUES_v4.txt) — ScriptEngine::tick() calls update() every frame on every registered script module; verified live on Porsche 911 GT3's clock, 2026-08-17 |
 
 ---
 
