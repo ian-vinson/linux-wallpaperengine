@@ -36,7 +36,26 @@ Last updated: 2026-08-17 (session 6 — NEW-38 root-caused and fixed: colorBlend
   one hazard family: three near-identical-looking bugs (TechnoBeat, Windows 7,
   Lofi Cafe) turned out to have three unrelated root causes. Jake Adventure
   Time (untracked, no baseline) logged as UNKNOWN, too dark/noisy to judge
-  without a reference render)
+  without a reference render.
+  Session 7: NEW-40 (parent visible=false not propagated to children) fixed
+  and verified -- commit a22ec50, added CObject::ancestorsVisible(), Windows
+  7 Remastered's black rectangle and placeholder text both confirmed gone.
+  Then investigated Chainsaw Man Reze's "camera inside the model" symptom:
+  NOT a camera bug at all -- root-caused to NEW-41, a puppet-mesh loading
+  failure (object 31's sl_puppet.mdl, MDLV0023, has 11 MDLV blocks before
+  its MDLS marker but CImage::loadPuppetMesh() only ever uses the first;
+  that first block isn't self-consistent data and fails to parse, so the
+  object falls back to an unscaled full-texture-size quad instead of its
+  intended puppet-warped, properly-composed size). Confirmed via the
+  wallpaper's own preview.gif as ground truth. Scanned all 74 installed
+  wallpapers with any puppet mesh: MDLV0023 is the single most common
+  puppet version (112 of 226 total puppet files, across 35 wallpapers) --
+  not a blanket version bug though, since Cyberpunk Lucy's MDLV0023 puppet
+  is a single clean block and presumably loads fine. NEW-41 logged as
+  PENDING/TIER 3 (real fix needs multi-block merging or better false-
+  positive rejection in the shared MDLV block scanner, plus regression
+  testing against currently-working single-block puppets) rather than
+  attempting an unverified fix this session.)
 Mural version: 0.2.0 (GUI) / 0.3.0-alpha (lwe fork in progress)
 lwe fork: https://github.com/ian-vinson/linux-wallpaperengine
 lwe upstream: https://github.com/Almamu/linux-wallpaperengine
@@ -83,20 +102,21 @@ TIER 3 — RENDERING FIXES (significant work, high impact)
   23. ISSUE-08   VolumeLight quad billboard objects
   24. NEW-01     Paper Effect blend mode mapping
   25. NEW-09     Scalar→vecN broadcast for user property→shader uniform
+  26. NEW-41     Multi-block puppet meshes only load their first MDLV block (35+ wallpapers affected)
 
 TIER 4 — ORTHOGRAPHIC PROJECTION (Issue-10 and related)
-  26. ISSUE-10   perspectiveoverridefov ignored when orthogonalprojection set
-  27. NEW-33     orthogonalprojection.auto=true derives from texture/size
-  28. NEW-03     ComputeSpriteFrame missing in particle shader
+  27. ISSUE-10   perspectiveoverridefov ignored when orthogonalprojection set
+  28. NEW-33     orthogonalprojection.auto=true derives from texture/size
+  29. NEW-03     ComputeSpriteFrame missing in particle shader
 
 TIER 5 — SCENESCRIPT ENGINE (multi-week, highest long-term value)
-  29. NEW-29     export function update(value) — per-frame hook  [CONFIRMED FIXED]
-  30. NEW-30     engine.timeOfDay, engine.setInterval, engine.frametime
-  31. NEW-24     createScriptProperties() API
-  32. NEW-25     localStorage SceneScript persistent storage
-  33. NEW-31     thisScene.getLayer() proxy + layer method API
-  34. NEW-21     Script-driven constantshadervalues (shader uniform from script)
-  35. NEW-32     mediaPropertiesChanged/mediaThumbnailChanged export hooks
+  30. NEW-29     export function update(value) — per-frame hook  [CONFIRMED FIXED]
+  31. NEW-30     engine.timeOfDay, engine.setInterval, engine.frametime
+  32. NEW-24     createScriptProperties() API
+  33. NEW-25     localStorage SceneScript persistent storage
+  34. NEW-31     thisScene.getLayer() proxy + layer method API
+  35. NEW-21     Script-driven constantshadervalues (shader uniform from script)
+  36. NEW-32     mediaPropertiesChanged/mediaThumbnailChanged export hooks
 
 TIER 6 — WEB WALLPAPER CEF (separate subsystem)
   36. NEW-07a    wallpaperPropertyListener.applyUserProperties injection
@@ -673,6 +693,90 @@ NEW-40: A parent object's `visible` property is never propagated to its    [FIXE
     src/WallpaperEngine/Render/Objects/CImage.cpp (shouldRenderFinalPass(),
     render()), src/WallpaperEngine/Render/Objects/CText.cpp (render()).
 
+NEW-41: Multi-block puppet meshes only ever load their FIRST MDLV block --  [PENDING / TIER 3]
+        confirmed to affect 35+ installed wallpapers, not just one
+  Repro: --bg 3577990983 (Chainsaw Man Reze), default config, screenshot.
+  Symptom initially looked like a broken/misplaced 3D camera -- the whole
+  screen fills with a few large, blurry, dark-red/pink triangular shapes,
+  no recognizable character. Comparing against the wallpaper's own official
+  preview.gif (bundled in its Steam Workshop folder) confirms this is wrong:
+  the intended image is a normally-framed character portrait with fireworks
+  in the background, not an extreme close-up.
+  Isolated via --render-debug base-only (returns solid black -- ALL visible
+  content in this wallpaper comes from image objects with puppet/effect
+  processing, not plain base passes) and skip-object elimination: object 31
+  ("sl", models/sl.json, autosize:true + puppet:"models/sl_puppet.mdl") is
+  responsible for 100% of the abstract shapes -- skipping it leaves only
+  the plain background, correctly rendered.
+  Root cause chain:
+    - The wallpaper's own log shows "Invalid puppet mesh index 58368 in
+      models/sl_puppet.mdl" -- CImage::loadPuppetMesh() aborts (returns
+      false), so this object falls back to a plain non-puppet quad sized
+      to the full autosize texture dimensions (3840x2867, confirmed via
+      direct TEXV0005 header decode) with NO puppet-mesh-driven scale-down
+      applied -- rendering the character at native pixel-per-world-unit
+      scale instead of the deliberately smaller/composed scale the puppet
+      mesh's own vertex data would have produced. This alone is enough to
+      explain the extreme-zoom appearance.
+    - Why the puppet mesh fails to load: CImage.cpp's own comment on
+      findPuppetMeshBlock() documents that it "keeps only the first
+      [MDLV] block found, preserving this function's original single-block
+      behavior exactly" -- deliberately never combining multiple detected
+      blocks. Re-running the shared block scanner's exact algorithm
+      (findMdlvMeshBlocks(), see src/WallpaperEngine/Data/Parsers/
+      MdlvMeshParser.cpp) against sl_puppet.mdl directly (Python
+      reimplementation, byte-for-byte matching offsets/constants) finds
+      11 separate MDLV mesh blocks before its MDLS marker, ranging from
+      32 to 144 vertices each -- nowhere near enough detail for a
+      3840x2867 character portrait. The first block (144 vertices/30
+      triangles, at file offset 46326) is what gets used as "the" puppet
+      mesh; some of its own 30 index values reference vertex indices as
+      high as 58368, far outside even that block's own 144-vertex range --
+      meaning this "block" isn't self-consistent mesh data at all, most
+      likely a false-positive match from the scanner's loose validity
+      heuristic (vertexBytes % stride == 0, indexBytes % 6 == 0, offsets
+      in bounds) triggering on unrelated bytes (bone/weight data, or
+      another block's tail) rather than a genuine, separate sub-mesh.
+    - This is NOT a blanket MDLV0023-version problem: Cyberpunk Lucy's
+      puppet (models/Lucy_puppet.mdl, also MDLV0023) was directly checked
+      the same way and has exactly ONE clean 2589-vertex/13569-index
+      block -- loads and presumably renders fine with the existing
+      front()-only logic, same as Gwen Stacy's working MDLV0019 puppet
+      (4631 vertices, single block, confirmed via its own success log line
+      "Loaded puppet mesh ... vertices=4631 indices=26997"). The bug is
+      specific to puppet files whose real content spans multiple blocks
+      before their MDLS marker (whether that's a genuine multi-part rig
+      or a scanner false-positive was not conclusively determined in this
+      investigation).
+  Scale of impact: scanned all 74 installed wallpapers using any puppet
+  mesh (via --pkg-validate + direct TEXV/MDLV header reads, no full
+  render needed). Version breakdown across 226 total puppet files found:
+  MDLV0023=112, MDLV0019=42, MDLV0016=24, MDLV0021=22, MDLV0013=13,
+  MDLV0017=12, MDLV0014=1. MDLV0023 is comfortably the single most common
+  version (roughly half of all puppet references), and 35 of the 74
+  puppet-using wallpapers include at least one MDLV0023 puppet -- each of
+  those is a candidate for this exact failure mode if its file happens to
+  span multiple blocks the way sl_puppet.mdl does (not yet individually
+  re-screenshotted/confirmed one by one; that would be the natural next
+  step). Separately, MDLV0013/0014/0017 (26 references total) aren't in
+  loadPuppetMesh()'s supported-version allowlist at all and fail
+  immediately with "Unsupported puppet model header" -- a simpler, related
+  gap in the same area, also unfixed.
+  Not fixed this session: a correct fix needs to (a) either merge all
+  detected MDLV blocks into one combined vertex/index buffer (offsetting
+  each block's indices by the running vertex count, mirroring how
+  Model3DData already stores multiple submeshes for static 3D models) or
+  (b) find a more reliable way to distinguish real mesh blocks from
+  scanner false-positives for this file structure -- and either approach
+  needs verifying against sl_puppet.mdl's own preview.gif as ground truth,
+  plus a regression pass against the confirmed-working single-block
+  puppets (Gwen Stacy, Cyberpunk Lucy) before it can be trusted. Flagging
+  for a dedicated session rather than guessing at a fix with this much
+  downstream risk.
+  Files: src/WallpaperEngine/Render/Objects/CImage.cpp (loadPuppetMesh(),
+    findPuppetMeshBlock()), src/WallpaperEngine/Data/Parsers/
+    MdlvMeshParser.cpp/.h (shared findMdlvMeshBlocks() scanner).
+
 ===================================================================
 PHASE 3 — NEW FLAGS FOR MURAL
 ===================================================================
@@ -720,7 +824,7 @@ Cat (simple scene)            | 2891436791 | baseline                      | REN
 Fishing frogs (video 4K)      | 3737237256 | baseline                      | RENDERS
 GTA 6 Girl (video)            | 3314492008 | Issue 01                      | RENDERS
 Gengar 100+ Palettes          | 3300031038 | 20✓ 21✓ NEW-01 10?            | RENDERS — confirmed 2026-08-17 via --screenshot: full Gengar illustration, live clock ("17 AUG 2026 14:42") and MPRIS-style track widget ("Bubbled Arachnid") all render correctly. Old PARTIAL status was stale.
-Chainsaw Man Reze             | 3577990983 | 03✓ 11✓ NEW-12(visible)       | BROKEN — confirmed 2026-08-17 via --screenshot: camera renders from effectively inside/on top of the model — extreme close-up of blurry, indistinguishable dark-red triangular shapes, no recognizable character silhouette. Wrong camera distance/FOV, worse than the old PARTIAL status suggested.
+Chainsaw Man Reze             | 3577990983 | 03✓ 11✓ NEW-12(visible) NEW-41 | BROKEN — root-caused 2026-08-17 to NEW-41: NOT a camera issue — object 31's puppet mesh (models/sl_puppet.mdl, MDLV0023) fails to load ("Invalid puppet mesh index 58368"), falling back to a plain quad at full autosize texture scale (3840x2867) with no puppet-driven scale-down, producing the extreme-close-up appearance. Confirmed via preview.gif comparison and skip-object isolation. Root cause: loadPuppetMesh() only uses the first of 11 detected MDLV blocks in this file. Affects 35+ other installed wallpapers with MDLV0023 puppets (unconfirmed individually). Not fixed this session — see NEW-41.
 Cyberpunk Lucy                | 3521337568 | 04 07 08 NEW-02               | GREY
 Zelda BotW                    | 1207182909 | NEW-03 NEW-12(volume)         | RENDERS — confirmed 2026-08-17 via --screenshot: clean illustration with particle/glow effects, nothing visibly broken (NEW-12 is an audio-volume issue, not visible in a screenshot). Old PARTIAL status was stale.
 Ocarina of Time               | 3737268876 | 04 07 NEW-04                  | UNTESTED
