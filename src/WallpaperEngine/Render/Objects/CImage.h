@@ -132,6 +132,25 @@ private:
     std::shared_ptr<const CFBO> m_colorBlendShadowFBO = nullptr;
     Effects::CPass* m_colorBlendPass = nullptr;
 
+    /**
+     * Same hazard as m_colorBlendShadowFBO above, different trigger: a "copy pass" (the ones
+     * built directly off this image's own model->material->passes -- see setup()) whose material
+     * explicitly lists "_rt_FullFrameBuffer" as an input texture, e.g. materials/util/
+     * composelayer.json's `"textures": ["_rt_FullFrameBuffer"]`. composelayer.json is a
+     * passthrough utility material used by "compose layer" objects (confirmed live on
+     * TechnoBeat's (2249718613) audio-bar overlay objects -- solid black rectangles instead of
+     * showing the scene through them): when such a pass ends up being this object's final,
+     * untargeted pass, it writes directly into the scene's own FBO while its own g_Texture0
+     * samples that identical buffer -- the same undefined read/write feedback hazard as
+     * CParticle's REFRACT combo and the colorBlendMode pass above. One entry per shadowed base
+     * pass (an object can have more than one material pass, unlike colorBlendMode's always-one).
+     */
+    struct FullFrameBufferShadow {
+        Effects::CPass* pass;
+        std::shared_ptr<const CFBO> shadowFBO;
+    };
+    std::vector<FullFrameBufferShadow> m_fullFrameBufferShadows;
+
     glm::vec4 m_pos = {};
     glm::vec3 m_sceneCenter = {};
     glm::vec2 m_size = {};

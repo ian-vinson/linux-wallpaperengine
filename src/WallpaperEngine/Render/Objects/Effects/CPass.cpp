@@ -477,6 +477,24 @@ void CPass::cleanupRenderSetup () {
 }
 
 void CPass::render () {
+    // RECURRING HAZARD, read this before wiring a new pass to read "_rt_FullFrameBuffer": any
+    // pass with no explicit target becomes the object's final pass (see CImage::setupPasses'
+    // shouldRenderFinalPass()) and writes directly into the scene's own FBO, which
+    // "_rt_FullFrameBuffer" IS (CWallpaper::setupFramebuffers()). A pass that both reads that
+    // texture (explicitly via its material's "textures", or implicitly via a shader's hidden
+    // default, or via a "previous" bind that resolves to it) and writes into it in the same draw
+    // call hits an undefined GL read/write feedback hazard. Confirmed independently three times
+    // so far: CParticle's REFRACT combo, CImage's colorBlendMode pass, and CImage's composelayer-
+    // style base "copy" passes (materials/util/composelayer.json's own
+    // `"textures": ["_rt_FullFrameBuffer"]`, live on TechnoBeat's audio-bar overlay objects --
+    // rendered as solid black instead of showing the scene through them). The fix each time is
+    // the same "shadow FBO" pattern: register a same-named "_rt_FullFrameBuffer" CFBO in that
+    // pass's own (child) FBOProvider so resolveFBO() finds the safe local snapshot before it
+    // ever reaches the real one up the parent chain, blit the scene's real content into it right
+    // before the pass renders, and force its alpha fully opaque rather than copied (a pass that's
+    // the first writer to the scene FBO this frame reads back alpha=0, not-yet-finalized, which
+    // silently no-ops any blend mode using alpha as its GL_BLEND source factor). See
+    // CImage.h's m_colorBlendShadowFBO and m_fullFrameBufferShadows for the two current instances.
     // set the VAO for now
     glBindVertexArray (this->m_vao);
 

@@ -6,6 +6,7 @@
 #include <cstring>
 #include <iterator>
 #include <optional>
+#include <ranges>
 #include <sstream>
 
 #include <glm/glm.hpp>
@@ -570,9 +571,37 @@ void CImage::setup () {
 
     // copy pass to the composite layer
     for (const auto& cur : this->getImage ().model->material->passes) {
-	this->m_passes.push_back (
-	    new CPass (*this, std::make_shared<FBOProvider> (this), *cur, std::nullopt, std::nullopt, std::nullopt)
+	const auto passFBOProvider = std::make_shared<FBOProvider> (this);
+
+	// See m_fullFrameBufferShadows' declaration: a pass whose material explicitly reads
+	// "_rt_FullFrameBuffer" needs a shadow snapshot registered under that same name in ITS
+	// OWN FBOProvider, in case it ends up being this object's final, untargeted pass (which
+	// writes directly into that same buffer). MUST happen before the CPass below is
+	// constructed: CPass's constructor resolves and caches its texture bindings immediately
+	// (setupShaders() -> setupTextureUniforms()), so registering the shadow afterward is too
+	// late -- it would already have resolved and cached the real, unshadowed FBO.
+	const bool readsFullFrameBuffer = std::ranges::any_of (
+	    cur->textures | std::views::values, [] (const std::string& tex) { return tex == "_rt_FullFrameBuffer"; }
 	);
+
+	std::shared_ptr<const CFBO> shadowFBO;
+	if (readsFullFrameBuffer) {
+	    const auto sceneFBO = this->getScene ().getFBO ();
+	    const auto sceneW = static_cast<float> (sceneFBO->getRealWidth ());
+	    const auto sceneH = static_cast<float> (sceneFBO->getRealHeight ());
+
+	    shadowFBO = passFBOProvider->create (
+		"_rt_FullFrameBuffer", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0f, { sceneW, sceneH },
+		{ sceneW, sceneH }
+	    );
+	}
+
+	auto* newPass = new CPass (*this, passFBOProvider, *cur, std::nullopt, std::nullopt, std::nullopt);
+	this->m_passes.push_back (newPass);
+
+	if (shadowFBO) {
+	    this->m_fullFrameBufferShadows.push_back ({ newPass, shadowFBO });
+	}
     }
 
     // prepare the passes list
@@ -946,6 +975,37 @@ void CImage::render () {
 	    glClear (GL_COLOR_BUFFER_BIT);
 	    glClearColor (previousClearColor[0], previousClearColor[1], previousClearColor[2], previousClearColor[3]);
 	    glColorMask (true, true, true, true);
+	}
+
+	// Same shadow-FBO treatment as the colorBlend pass above, for base "copy" passes whose
+	// own material explicitly reads "_rt_FullFrameBuffer" (see m_fullFrameBufferShadows'
+	// declaration). Confirmed via isolated testing on TechnoBeat's composelayer-based
+	// audio-bar objects that this pass DOES hit the hazard whenever it ends up being the
+	// object's only/final pass (e.g. all its effects invisible or absent) -- NOT, it turned
+	// out, the cause of TechnoBeat's default-config black rectangle, which traced elsewhere
+	// (see KNOWN_ISSUES_v4.txt NEW-38's composelayer note); this remains correct, reachable
+	// defensive coverage for any composelayer-style object that does end up final-passing.
+	for (const auto& shadow : this->m_fullFrameBufferShadows) {
+	    if (shadow.pass != *cur) {
+		continue;
+	    }
+
+	    const auto sceneFBO = this->getScene ().getFBO ();
+	    const GLint w = static_cast<GLint> (sceneFBO->getRealWidth ());
+	    const GLint h = static_cast<GLint> (sceneFBO->getRealHeight ());
+
+	    glBindFramebuffer (GL_READ_FRAMEBUFFER, sceneFBO->getFramebuffer ());
+	    glBindFramebuffer (GL_DRAW_FRAMEBUFFER, shadow.shadowFBO->getFramebuffer ());
+	    glBlitFramebuffer (0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+
+	    GLfloat previousClearColor[4] = {};
+	    glGetFloatv (GL_COLOR_CLEAR_VALUE, previousClearColor);
+	    glColorMask (false, false, false, true);
+	    glClearColor (0.0f, 0.0f, 0.0f, 1.0f);
+	    glClear (GL_COLOR_BUFFER_BIT);
+	    glClearColor (previousClearColor[0], previousClearColor[1], previousClearColor[2], previousClearColor[3]);
+	    glColorMask (true, true, true, true);
+	    break;
 	}
 
 	if (std::next (cur) == end) {
