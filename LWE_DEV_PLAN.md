@@ -1,5 +1,5 @@
 # LWE Mural Fork — Developer Plan
-**Last updated:** 2026-08-17 (#57 DONE — colorBlendMode compositing pass's self-referential GL_BLEND source-alpha read fixed, NEW-38 in KNOWN_ISSUES_v4.txt, commit 573ecf7; #58 CONFIRMED — TEXV0005 decoder/autosize quad sizing/PKG multi-version parsing (NEW-05/NEW-08/ISSUE-04) re-verified already fully working at commit a768428, no code change needed; #59 CONFIRMED — export function update(value) per-frame SceneScript hook (NEW-29) found, on live investigation, to already be fully implemented and working (ScriptEngine::tick() calls update() every frame; verified live on Porsche 911 GT3's clock) — this doc's own same-session staging of it as "TOP OF QUEUE" was itself based on stale KNOWN_ISSUES_v4.txt info and is corrected here; #60 DONE — ColorBuilder::parse()'s ambiguous "no decimal point -> 0-255 integer" heuristic silently misparsed whole-number float colors like "1 1 1" (documented valid white) as near-black, NEW-39 in KNOWN_ISSUES_v4.txt, commit 300a0a9, TechnoBeat's black rectangle confirmed gone via --screenshot. Active Priority Order: (none).
+**Last updated:** 2026-08-17 (#57 DONE — colorBlendMode compositing pass's self-referential GL_BLEND source-alpha read fixed, NEW-38 in KNOWN_ISSUES_v4.txt, commit 573ecf7; #58 CONFIRMED — TEXV0005 decoder/autosize quad sizing/PKG multi-version parsing (NEW-05/NEW-08/ISSUE-04) re-verified already fully working at commit a768428, no code change needed; #59 CONFIRMED — export function update(value) per-frame SceneScript hook (NEW-29) found, on live investigation, to already be fully implemented and working (ScriptEngine::tick() calls update() every frame; verified live on Porsche 911 GT3's clock) — this doc's own same-session staging of it as "TOP OF QUEUE" was itself based on stale KNOWN_ISSUES_v4.txt info and is corrected here; #60 DONE — ColorBuilder::parse()'s ambiguous "no decimal point -> 0-255 integer" heuristic silently misparsed whole-number float colors like "1 1 1" (documented valid white) as near-black, NEW-39 in KNOWN_ISSUES_v4.txt, commit 300a0a9, TechnoBeat's black rectangle confirmed gone via --screenshot; #61 DONE — a parent object's `visible` property was never propagated to its children (nothing walked the parent chain for visibility, only for transforms), so hidden-by-default UI groups rendered anyway, NEW-40 in KNOWN_ISSUES_v4.txt, commit a22ec50, Windows 7 Remastered's black rectangle confirmed gone via --screenshot. Active Priority Order: (none).
 
 Previous update, 2026-07-24 (#56 DONE — fixed Camera::applyObjectCamera() unconditionally rebuilding an orthographic projection for scenes with "camera" objects, silently clobbering #55's perspective selection. WE's own ICamera docs confirm camera-object zoom is 2D-only, fov is 3D-only — this was a pure regression, not a missing feature. One-line guard, verified on the real shipped build: Ocarina's castle now renders under true default runtime (no debug env var), Moon fixed from solid grey to correct 3D rendering, Droplet's remaining brokenness confirmed unrelated/pre-existing. Full regression: a parallel-run count discrepancy (430/9/1 vs 437/2/1) was investigated rather than accepted — traced to GPU-context contention from parallelism, confirmed via serial re-runs as 440/440 parity with zero real regressions. This closes the full Ocarina of Time chain: #42→#45→#46→#47→#55→#56.)
 **Fork:** https://github.com/ian-vinson/linux-wallpaperengine
@@ -442,6 +442,37 @@ rectangle — object 598 and the character behind it render normally. Since
 `gradientleft`/`gradientright` both default to white, the overlay now blends
 in as white rather than a visibly distinct multi-color gradient — correct
 behavior for this wallpaper's default config, not a remaining bug.
+
+### #61 (NEW-40 in KNOWN_ISSUES_v4.txt) — DONE 2026-08-17: a parent object's `visible` property was never propagated to its children — hidden-by-default UI groups rendered anyway
+
+**Commit:** `a22ec50`
+
+Found during a test-matrix re-verification pass: Windows 7 Remastered
+(3514379430) showed a solid black rectangle bottom-right, initially
+mistaken for the same `_rt_FullFrameBuffer` hazard family as #57/NEW-38/
+NEW-39. `--render-debug skip-object` isolation disproved that — the real
+cause was object 147 ("Uniforme", a solidlayer with a genuine, correctly-
+parsed color of `"0 0 0"`), a child of object 141, whose own `visible`
+property (a user toggle called `customimagewindow`) defaults to `false`.
+Nothing in the render path ever checked an ancestor's visibility —
+`CObject::resolveTransform()` already walks the parent chain for transform
+composition, but `CImage`/`CText` each only checked their OWN `visible`
+flag. A hidden-by-default UI group's children rendered unconditionally.
+
+**Fix:** `CObject::ancestorsVisible()`, following the same parent-chain
+walk pattern as `resolveTransform()` (bounded depth guard against cycles),
+dispatching per object type (`Image`/`Text`/`Particle`/`Model3D` each keep
+their own `visible`; everything else falls back to the generic
+`ObjectData::groupVisible`, which was already being parsed into every
+object but never read anywhere). Combined with each render type's existing
+self-visibility check in `CImage::shouldRenderFinalPass()`,
+`CImage::render()`, and `CText::render()`.
+
+**Verified:** full rebuild, test suite still passes (27 assertions/10
+cases, no regressions); Windows 7 Remastered's black rectangle and its
+"idk_but_look_at_this.gif" placeholder text are both gone via --screenshot.
+Re-checked Lofi Cafe (which has plenty of legitimately-visible parent/child
+nesting) to confirm no regression — unaffected, renders identically.
 
 ### #56 — DONE 2026-07-24: Camera::applyObjectCamera() no longer clobbers #55's perspective projection for 3D scenes with camera objects — closes the full Ocarina of Time investigation chain (#42/#45/#46/#47/#55/#56)
 

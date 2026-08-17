@@ -74,7 +74,7 @@ TIER 2 — PARSER FIXES (few hours each, contained scope)
   18. NEW-14     usertextures field + $mediaThumbnail fallback
   19. NEW-28     instance field on image objects
   20. NEW-39     gradient_color community effect renders solid black (TechnoBeat) [FIXED]
-  21. NEW-40     parent `visible` property not propagated to child objects (Windows 7)
+  21. NEW-40     parent `visible` property not propagated to child objects (Windows 7) [FIXED]
 
 TIER 3 — RENDERING FIXES (significant work, high impact)
   20. NEW-08     autosize: true in model JSONs (grey screen fix)          [FIXED @ a768428]
@@ -635,7 +635,7 @@ NEW-39: TechnoBeat's "gradient_color" community effect (workshop 2552475732)    
     TechnoBeat's own scene.pkg -- extracted via --pkg-validate + manual offset
     read for the initial shader-source investigation, not modified).
 
-NEW-40: A parent object's `visible` property is never propagated to its    [PENDING / TIER 2]
+NEW-40: A parent object's `visible` property is never propagated to its    [FIXED]
         children -- hidden-by-default UI groups render anyway
   Repro: --bg 3514379430 (Windows 7 Remastered), default config, screenshot.
   A solid black rectangle appears bottom-right of the screen. Isolated via
@@ -656,14 +656,22 @@ NEW-40: A parent object's `visible` property is never propagated to its    [PEND
   is never consulted for visibility, and CImage/CText each only check their
   OWN `visible` property (CImage.cpp:105/924, CText.cpp:111/415). A hidden
   parent's children draw unconditionally.
-  Fix (not yet implemented): when evaluating an object's effective
-  visibility, walk up the parent chain (the same lookup CObject already has)
-  and require every ancestor's `visible` to also be true, not just the
-  object's own.
-  Files: src/WallpaperEngine/Render/CObject.cpp/.h (parent-chain walk to
-    extend), src/WallpaperEngine/Render/Objects/CImage.cpp:105,924,
-    src/WallpaperEngine/Render/Objects/CText.cpp:111,415 (each object's own
-    visibility check -- needs the parent-chain check added alongside).
+  Fix: added CObject::ancestorsVisible(), walking the parent chain the same
+  way resolveTransform() does (bounded depth guard against cycles),
+  dispatching per object type (Image/Text/Particle/Model3D each keep their
+  own `visible`; everything else falls back to the generic
+  ObjectData::groupVisible, which was already being parsed for every object
+  but never read anywhere). Combined with each render type's existing self
+  visibility check in CImage::shouldRenderFinalPass(), CImage::render(),
+  and CText::render().
+  Verified: rebuilt, full test suite still passes (27 assertions/10 cases,
+  no regressions), Windows 7 Remastered's black rectangle and its
+  "idk_but_look_at_this.gif" placeholder text are both gone via
+  --screenshot. Re-checked Lofi Cafe (which has plenty of legitimately-
+  visible parent/child nesting) to confirm no regression -- unaffected.
+  Files: src/WallpaperEngine/Render/CObject.cpp/.h (new ancestorsVisible()),
+    src/WallpaperEngine/Render/Objects/CImage.cpp (shouldRenderFinalPass(),
+    render()), src/WallpaperEngine/Render/Objects/CText.cpp (render()).
 
 ===================================================================
 PHASE 3 — NEW FLAGS FOR MURAL
@@ -734,7 +742,7 @@ Gengar 2                      | 3244466773 | 04✓(0020) NEW-05✓ NEW-08✓ NEW
 TechnoBeat                    | 2249718613 | 04(0013)✓ NEW-05✓ NEW-08✓ NEW-39✓ | RENDERS — confirmed 2026-08-17 via --screenshot: NEW-39 fixed (ColorBuilder::parse's ambiguous int/float heuristic misparsed "1 1 1" gradient colors as near-black); object 598's black rectangle gone, character renders normally behind it.
 Porsche 911 GT3 (clock)        | 3044659344 | NEW-29✓                       | RENDERS — confirmed 2026-08-17 via --screenshot + live instrumentation: clock text renders correct live wall-clock time (captured showing "12:46" at 12:46:59 actual time), updates ~30x/sec matching --fps 30. NEW-29's update() hook confirmed fully working, no fix needed.
 Senran Kagura GIF             | (none)     | 04(0001) NEW-05 NEW-08 NEW-33 | CORNER
-Windows 7 Remastered          | 3514379430 | 10 NEW-08 NEW-12(all types) NEW-40 | PARTIAL — confirmed 2026-08-17 via --screenshot + --render-debug skip-object isolation: Windows 7 logo/background/particles render correctly, but a large solid black rectangle bottom-right (next to text labels reading "idk_but_look_at_this.gif" — themselves just an artist's text note, not a real GIF player). NOT the _rt_FullFrameBuffer hazard — root-caused to object 147 ("Uniforme", a solidlayer with a genuine, correctly-parsed color of "0 0 0"), a child of object 141 whose own `visible` property (user toggle "customimagewindow") defaults to false; lwe never propagates a parent's visible=false down to its children, so this whole hidden-by-default UI group (147 plus sibling text objects 112/695) renders anyway. New bug, logged as NEW-40. Old GREY status was stale.
+Windows 7 Remastered          | 3514379430 | 10 NEW-08 NEW-12(all types) NEW-40✓ | RENDERS — confirmed 2026-08-17 via --screenshot: NEW-40 fixed (parent visible=false wasn't propagating to children); Windows 7 logo/background/particles render correctly, black rectangle and "idk_but_look_at_this.gif" placeholder text both gone. Old GREY/PARTIAL statuses were stale.
 JDM Anime (vinyl/MPRIS)       | 3430675494 | 10 NEW-08 NEW-12 NEW-28       | RENDERS — confirmed 2026-08-17 via --screenshot: full rain-soaked Supra + character illustration, correctly framed. Small blank white rectangle bottom-left (empty MPRIS media-widget placeholder), minor. Old OFF-SCREEN status was stale.
 Stardew Valley Day/Night      | various    | 10 NEW-05 NEW-08 NEW-21+      | GREY
 Anime Bunk (bedroom)          | 2134765860 | 10 NEW-08 NEW-29 NEW-30       | RENDERS — confirmed 2026-08-17 via --screenshot: full cozy-bedroom scene, correct live clock ("14:44:11") and date ("Monday, August 17"), no visible defects. Old GREY status was stale.
