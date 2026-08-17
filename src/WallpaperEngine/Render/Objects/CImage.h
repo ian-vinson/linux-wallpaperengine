@@ -114,6 +114,24 @@ private:
     std::vector<Effects::CPass*> m_passes = {};
     std::vector<MaterialPassUniquePtr> m_virtualPassess = {};
 
+    /**
+     * When colorBlendMode > 0, the extra blend pass's shader reads g_Texture4 (hidden default
+     * "_rt_FullFrameBuffer") while ALSO rendering into the scene's own FBO (that pass has no
+     * explicit target, so it writes straight to getScene().getFBO(), which _rt_FullFrameBuffer
+     * IS -- see CWallpaper::setupFramebuffers()). Sampling a texture that's simultaneously bound
+     * as the current framebuffer's attachment is a read/write hazard -- undefined by the GL spec
+     * -- same class of bug as CParticle's REFRACT combo (see its comment there). Fixed the same
+     * way: a "shadow" FBO registered under the same name in this pass's own FBOProvider, so
+     * resolveFBO() finds the local snapshot before it ever reaches the real one up the parent
+     * chain. Blitted from the scene FBO right before this pass renders each frame; alpha is then
+     * forced fully opaque (see CImage::render()) rather than copied, since this pass is the
+     * first thing to touch the scene FBO this frame and its real alpha isn't finalized yet --
+     * genericimage3.frag's BLENDMODE path uses this shadow's alpha as its own GL_BLEND source
+     * factor, so a non-opaque value here silently turns the whole pass into a no-op.
+     */
+    std::shared_ptr<const CFBO> m_colorBlendShadowFBO = nullptr;
+    Effects::CPass* m_colorBlendPass = nullptr;
+
     glm::vec4 m_pos = {};
     glm::vec3 m_sceneCenter = {};
     glm::vec2 m_size = {};

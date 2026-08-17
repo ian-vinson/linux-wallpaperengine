@@ -194,6 +194,12 @@ private:
     GLuint m_destFramebuffer = GL_NONE;
     /** Setups OpenGL's shaders for this wallpaper backbuffer */
     void setupShaders ();
+    /**
+     * Resets GL binding state left dangling by a previous wallpaper's effect chain
+     * (texture units, bound program) before this wallpaper's own chain begins.
+     * Required because multiple CWallpaper instances share one EGL context.
+     */
+    static void resetGLState ();
     /** List of FBOs registered for this wallpaper */
     std::map<std::string, std::shared_ptr<const CFBO>> m_fbos = {};
     /** Audio context that is using this wallpaper */

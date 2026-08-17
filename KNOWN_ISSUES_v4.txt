@@ -1,6 +1,7 @@
 MURAL — LWE COMPATIBILITY ISSUES TRACKER
 ==========================================
-Last updated: 2026-06-28 (session 4 — wallpaper scan complete, priority order added)
+Last updated: 2026-08-17 (session 6 — NEW-38 root-caused and fixed: colorBlendMode
+  pass self-referential alpha read; ISSUE-04/NEW-05/NEW-08 confirmed fixed at a768428)
 Mural version: 0.2.0 (GUI) / 0.3.0-alpha (lwe fork in progress)
 lwe fork: https://github.com/ian-vinson/linux-wallpaperengine
 lwe upstream: https://github.com/Almamu/linux-wallpaperengine
@@ -28,7 +29,7 @@ TIER 1 — ONE-LINERS / ASSET DROPS (< 1 hour each)
   10. NEW-20     g_TexelSize uniform — verify/add to effect shader injection
 
 TIER 2 — PARSER FIXES (few hours each, contained scope)
-  11. ISSUE-04   PackageParser self-validating unpadded-first detection
+  11. ISSUE-04   PackageParser self-validating unpadded-first detection  [FIXED @ a768428]
   12. NEW-13     HLSL aliases in shader preprocessor (lerp/frac/saturate)
   13. NEW-18     texSample2DLod — verify in compat headers
   14. NEW-19     common_vertex/fragment/perspective.h — verify exist in assets
@@ -39,8 +40,8 @@ TIER 2 — PARSER FIXES (few hours each, contained scope)
   19. NEW-28     instance field on image objects
 
 TIER 3 — RENDERING FIXES (significant work, high impact)
-  20. NEW-08     autosize: true in model JSONs (grey screen fix)
-  21. NEW-05     TEXV0005 texture decoder (placeholder fix)
+  20. NEW-08     autosize: true in model JSONs (grey screen fix)          [FIXED @ a768428]
+  21. NEW-05     TEXV0005 texture decoder (placeholder fix)               [FIXED @ a768428]
   22. NEW-06     Point light objects (CPointLight stub)
   23. ISSUE-08   VolumeLight quad billboard objects
   24. NEW-01     Paper Effect blend mode mapping
@@ -79,7 +80,13 @@ ISSUE-03: Unknown property types crash (usershortcut, uwu, etc.)     [FIXED]
   Commit: 0b56892
   Note: Properties with no "type" field at all must also be handled.
 
-ISSUE-04: PKG binary package format — multi-version support          [PARTIAL]
+ISSUE-04: PKG binary package format — multi-version support          [FIXED]
+  FIXED @ a768428, confirmed 2026-08-15 via --pkg-validate + --screenshot:
+    PKGV0005 Sky of Zelda (1977866140):    42 entries, unpadded — matches checksum, renders
+    PKGV0008 Scarlet Witch (2186389461):   60 entries, unpadded — matches checksum, renders
+    PKGV0020 Gengar 2 (3244466773):       100 entries, unpadded — matches checksum, renders
+  Self-validating unpadded-first detection (tryUnpadded/tryPadded) is already implemented
+  in PackageParser.cpp — see FIX steps below, which match the shipped code exactly.
   CONFIRMED FORMAT TABLE (from reverse engineering across 15+ wallpapers):
     PKGV0001: unpadded, relative offsets  (Senran Kagura GIF, 4 entries)
     PKGV0005: unpadded, relative offsets  (Sky of Zelda 1977866140, 42 entries)
@@ -113,7 +120,7 @@ ISSUE-04: PKG binary package format — multi-version support          [PARTIAL]
     PKGV0021u Gwen Stacy (3002198572):  57 entries, data_start=2533,   7,015,369 bytes
     PKGV0022 Cyberpunk Lucy:           155 entries,                   32,773,007 bytes
     PKGV0024 Ocarina (3737268876):     873 entries, data_start=42874, 95,707,948 bytes
-  File: src/WallpaperEngine/Assets/PackageParser.cpp
+  File: src/WallpaperEngine/Data/Parsers/PackageParser.cpp (path corrected 2026-08-15)
 
 ISSUE-05: Particle asset stubs missing                               [PENDING / TIER 1]
   Missing from lwe bundled assets:
@@ -193,17 +200,17 @@ NEW-03: ComputeSpriteFrame missing in particle shader               [PENDING / T
   Error: 'ComputeSpriteFrame' : no matching overloaded function found
   Fix: Add to particle shader compat layer.
 
-NEW-05: TEXV0005 texture format not supported                       [PENDING / TIER 3]
-  ALL modern WE workshop wallpapers use TEXV0005. Shows notepad placeholder.
-  Binary layout:
-    Bytes 0-7:  "TEXV0005"
-    Byte  8:    0x00
-    Bytes 9-15: "TEXI000" (sub-header)
-    Bytes 44+:  "TEXB0004" (body block, contains compressed pixel data)
-  Pure-TEXV test cases (zero other issues):
-    Sky of Zelda (1977866140) — simplest possible test
-    Scarlet Witch — audio-reactive effects on top
-  File: src/WallpaperEngine/Assets/Tex/
+NEW-05: TEXV0005 texture format not supported                       [FIXED]
+  FIXED @ a768428, confirmed 2026-08-15. TextureParser.cpp already fully decodes TEXV0005 /
+  TEXI0001 / TEXB0003 (FreeImage-embedded, via stb_image) and TEXB0004 (raw-GL DXT5/BC7/
+  ARGB8888, LZ4-compressed), including the mipmap-chain and raw-pixel-mask cases.
+  Verified byte-for-byte against the real files (independent Python re-implementation of
+  the parser landed exactly on EOF for every mip) and via live instrumented run —
+  zero exceptions across all 12 textures in Sky of Zelda's scene.pkg.
+  Confirmed rendering correctly via --screenshot on:
+    Sky of Zelda (1977866140), Scarlet Witch (2186389461), Gengar 2 (3244466773)
+  File: src/WallpaperEngine/Data/Parsers/TextureParser.cpp (path corrected 2026-08-15;
+    src/WallpaperEngine/Assets/Tex/ does not exist)
 
 NEW-06: Point light objects not implemented                         [PENDING / TIER 3]
   Discriminated by "light": "point" with intensity, radius, color fields.
@@ -222,14 +229,17 @@ NEW-07: Web wallpaper WE JavaScript APIs not injected into CEF      [PENDING / T
     check for WE identity APIs and redirect to error.html when absent.
   Ref: https://docs.wallpaperengine.io/en/web/
 
-NEW-08: autosize: true in image model JSONs causes grey screen      [PENDING / TIER 3]
-  ALL modern 2D scene wallpapers use this. Grey screen without it.
-  "autosize": true in model JSON → size quad from texture pixel dimensions.
-  "cropoffset": "x y" → UV origin offset in pixels.
-  Also add bundled assets:
+NEW-08: autosize: true in image model JSONs causes grey screen      [FIXED]
+  FIXED @ a768428, confirmed 2026-08-15. CImage.cpp:148-151 already sizes the mesh quad
+  from the texture's real pixel dimensions when model->autosize is set (ModelParser.cpp:34
+  parses the field). Confirmed via --dump-structure (Autosize: 1 on Sky of Zelda's model)
+  and --screenshot (renders correctly, not grey).
+  "cropoffset": "x y" → UV origin offset in pixels — NOT separately re-verified this
+  session; re-check if a cropped/spritesheet autosize wallpaper still shows misaligned UVs.
+  Bundled assets still needed (unrelated to autosize itself, tracked separately):
     materials/util/solidlayer_instance.json   (NEW-27, Pixels wallpaper)
     materials/util/solidlayer_instance_4.json (NEW-08b, Stardew/Subaru)
-  File: model JSON parser + image layer mesh generation.
+  File: src/WallpaperEngine/Render/Objects/CImage.cpp, Data/Parsers/ModelParser.cpp
 
 NEW-09: Scalar user property bound to vecN shader uniform ignored   [PENDING / TIER 3]
   Wallpaper: Music Cat (2149068390)
@@ -381,6 +391,85 @@ NEW-34/35: GIF/sprite animation playback modes                      [PENDING]
   Senran Kagura GIF template: model has playback/loop fields for GIF
     sprite animation. Separate from video (mpv) and particle systems.
 
+NEW-36: 'v_Bounds' undeclared + gl_Position error on some effects    [PENDING]
+  Discovered 2026-08-15 while re-verifying NEW-05/08/ISSUE-04 on Scarlet Witch
+  (2186389461). Effects 19, 39, 51, 9035, 21897 on object 13 fail to compile:
+    "GLSL fragment unit parsing Failed: ERROR: 0:125: 'v_Bounds' : undeclared identifier"
+    "'scalar swizzle' : not supported for this version"
+    "(0) : error C5145: must write to gl_Position"
+  Effect setup is skipped gracefully (lwe logs "Failed to setup effect N on object 13,
+  skipping this effect") — main scene still renders correctly, just missing whatever
+  these 5 effects contribute. Not grey-screen-causing. Root cause not yet investigated.
+
+NEW-38: colorBlendMode pass reads its own GL_BLEND source alpha from an FBO that   [FIXED]
+        isn't finalized yet — silent no-op, looked like second-monitor grey screen
+  Repro: --screen-root HDMI-A-2 --bg 1977866140 (Sky of Zelda) --screen-root DP-3
+    --bg <any second background>. Zelda on HDMI-A-2 rendered solid grey; the other
+    screen rendered fine. Zelda alone, or as the FIRST-constructed wallpaper, rendered
+    correctly. Initially looked like construction-order-dependent GL state bleed
+    across the shared EGL context (WaylandOutputViewport::makeCurrent() only swaps
+    the eglSurface, not the context, so GL binding state really is process-global);
+    two escalating state save/restore fixes (CWallpaper::resetGLState() unbinding
+    textures/program at the top of render(); RenderContext::render() bracketing a
+    full save/restore of texture units 0-15/FBO/program/VAO/viewport/blend around
+    each wallpaper's render() call) were implemented, tested, and DISPROVEN — grey
+    reproduced identically with both in place. Both kept as harmless hardening.
+  ACTUAL root cause, found via --render-debug base-only (fixed it) + skip-effect
+  bisection (isolated to object 13's colorBlendMode=1 extra pass) + direct
+  glReadPixels instrumentation of the scene FBO before/after that pass:
+    CImage.cpp's "extra render pass if there's any blending to be done" (added when
+    an image's colorBlendMode property > 0) builds a CPass from
+    materials/util/effectpassthrough.json (shader genericimage3, BLENDMODE combo).
+    That shader (shaders/genericimage3.frag:285-288) does:
+      vec4 screen = texSample2D(g_Texture4, screenUV);           // g_Texture4 default = "_rt_FullFrameBuffer"
+      gl_FragColor.rgb = ApplyBlending(BLENDMODE, screen.rgb, gl_FragColor.rgb, gl_FragColor.a);
+      gl_FragColor.a = screen.a;
+    This pass has no explicit target, so (as the object's final pass) it renders
+    directly to getScene().getFBO() -- which via CWallpaper::setupFramebuffers() IS
+    literally the same CFBO as "_rt_FullFrameBuffer". So the shader samples g_Texture4
+    from the exact texture this draw call is simultaneously rendering into -- a
+    read/write feedback hazard undefined by the GL spec (same bug class as
+    CParticle's REFRACT combo, see its comment in CParticle.cpp:1681-1685, which hit
+    the identical hazard and used the same fix already).
+    The visible failure mode isn't corrupted pixels, though -- it's a silent NO-OP:
+    this pass's blend mode is Translucent (SRC_ALPHA blending, via the "move first
+    pass's blend mode to the last pass" swap CImage::setup() always does when an
+    object has >1 pass), and gl_FragColor.a is set FROM the (undefined/feedback-hazard)
+    read of the destination's own current alpha. Confirmed via glReadPixels that this
+    read returns exactly the scene's OWN clearcolor with alpha=0 (0.7,0.7,0.7,0 for
+    Sky of Zelda) at the moment this pass runs, because it's the very first thing to
+    write to the scene FBO this frame -- alpha isn't finalized to opaque yet at that
+    point. SRC_ALPHA=0 means the translucent blend contributes nothing
+    (dst = dst*(1-0) + src*0 = dst, unchanged), regardless of the RGB the pass
+    computed -- so the whole object silently vanishes, leaving only the scene's own
+    clearcolor visible (0.7,0.7,0.7 = light grey, easily mistaken for an
+    uninitialized-surface placeholder). Why did this only reproduce as the *second*-
+    constructed wallpaper? It didn't, really -- this is a pure per-frame rendering
+    bug independent of construction order; it happens to depend on exactly when in
+    the frame this scene's FBO alpha was last meaningfully written, which varies with
+    unrelated per-scene state (frame timing, prior frame's content) and just happened
+    to differ between the two repro configurations tested. The fix below is
+    unconditionally correct regardless of ordering.
+  FIX (CImage.h/.cpp): applied the same "shadow FBO" pattern CParticle's REFRACT
+  path already established -- create a same-named "_rt_FullFrameBuffer" CFBO in this
+  pass's own (child) FBOProvider so resolveFBO() finds the safe local copy before
+  it ever reaches the real one up the parent chain (CImage -> CScene -> CWallpaper).
+  Blit the scene's real RGB content into it right before this pass renders each
+  frame (CImage::render()), then force its alpha to fully opaque (glClear with
+  colorMask limited to the alpha channel) rather than trying to source a "correct"
+  alpha value that doesn't exist yet at this point in the frame -- this pass is
+  always the first (only) writer to the scene FBO for this object, so treating the
+  backdrop as opaque for blend-factor purposes is the only value that makes sense.
+  Verified: Sky of Zelda (1977866140) alongside Scarlet Witch (2186389461) and
+  separately alongside Gengar 2 (3244466773), on both screen/construction-order
+  assignments, all render correctly; solo Zelda unaffected; full test suite (27
+  assertions / 10 cases) passes.
+  Files: src/WallpaperEngine/Render/Objects/CImage.h (m_colorBlendShadowFBO,
+    m_colorBlendPass members), CImage.cpp (setup() and render())
+  Kept as defensive hardening (not the actual fix, but harmless and still correct):
+    src/WallpaperEngine/Render/CWallpaper.h / .cpp (resetGLState)
+    src/WallpaperEngine/Render/RenderContext.cpp (captureGLState/restoreGLState)
+
 ===================================================================
 PHASE 3 — NEW FLAGS FOR MURAL
 ===================================================================
@@ -444,9 +533,10 @@ Shiina Mashiro                | 3351163962 | 04(0021u) 10 NEW-08           | GRE
 Music Cat                     | 2149068390 | 04(0013) NEW-09               | PARTIAL
 Neon Cafe lofi                | (various)  | 04 10 NEW-05 NEW-08           | PLACEHOLDER
 Gwen Stacy                    | 3002198572 | 04(0021u) 09 NEW-05 NEW-08    | BROKEN
-Sky of Zelda                  | 1977866140 | 04(0005) NEW-05 NEW-08        | GREY
-Scarlet Witch                 | (none)     | 04(0008) NEW-05 NEW-08        | GREY
-TechnoBeat                    | 2249718613 | 04(0013) NEW-05 NEW-08        | GREY
+Sky of Zelda                  | 1977866140 | 04✓ NEW-05✓ NEW-08✓           | RENDERS
+Scarlet Witch                 | 2186389461 | 04✓ NEW-05✓ NEW-08✓ NEW-36    | RENDERS
+Gengar 2                      | 3244466773 | 04✓(0020) NEW-05✓ NEW-08✓     | RENDERS
+TechnoBeat                    | 2249718613 | 04(0013) NEW-05 NEW-08        | GREY (untested this session — PKG variant PKGV0013 confirmed OK via Music Cat, but TechnoBeat itself not re-screenshotted)
 Senran Kagura GIF             | (none)     | 04(0001) NEW-05 NEW-08 NEW-33 | CORNER
 Windows 7 Remastered          | 3514379430 | 10 NEW-08 NEW-12(all types)   | GREY
 JDM Anime (vinyl/MPRIS)       | 3430675494 | 10 NEW-08 NEW-12 NEW-28       | OFF-SCREEN

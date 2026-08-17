@@ -7,6 +7,16 @@ CFBO::CFBO (
     std::string name, const TextureFormat format, const uint32_t flags, const float scale, uint32_t realWidth,
     uint32_t realHeight, uint32_t textureWidth, uint32_t textureHeight
 ) : m_scale (scale), m_name (std::move (name)), m_format (format), m_flags (flags) {
+    // Unlike resize(), this used to leave its own new FBO/texture permanently bound with
+    // nothing restoring whatever was bound before -- across many CFBOs built back-to-back
+    // during one wallpaper's construction that self-corrects (each ctor rebinds immediately),
+    // but it means construction always finishes with some wallpaper's FBO/texture dangling
+    // bound into whatever runs next in the process. Save/restore to match resize()'s pattern.
+    GLint previousFramebuffer = 0;
+    GLint previousTexture = 0;
+    glGetIntegerv (GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
+    glGetIntegerv (GL_TEXTURE_BINDING_2D, &previousTexture);
+
     // create an empty texture that'll be free'd so the FBO is transparent
     constexpr GLenum drawBuffers[1] = { GL_COLOR_ATTACHMENT0 };
     // create the main framebuffer
@@ -61,6 +71,9 @@ CFBO::CFBO (
     glClearColor (0.0f, 0.0f, 0.0f, 0.0f);
     glClear (GL_COLOR_BUFFER_BIT);
     glClearColor (previousClearColor[0], previousClearColor[1], previousClearColor[2], previousClearColor[3]);
+
+    glBindFramebuffer (GL_FRAMEBUFFER, previousFramebuffer);
+    glBindTexture (GL_TEXTURE_2D, previousTexture);
 
     this->m_resolution = { textureWidth, textureHeight, realWidth, realHeight };
 

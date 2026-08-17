@@ -718,10 +718,27 @@ void CImage::setup () {
             .textures = {},
         });
 
-	this->m_passes.push_back (new CPass (
-	    *this, std::make_shared<FBOProvider> (this), **this->m_materials.colorBlending.material->passes.begin (),
+	// This pass has no explicit target, so it's the object's final pass and renders straight
+	// to getScene().getFBO() -- which IS "_rt_FullFrameBuffer" (see CWallpaper::setupFramebuffers()).
+	// Its shader (genericimage3, BLENDMODE combo) reads g_Texture4, whose hidden default is also
+	// "_rt_FullFrameBuffer" -- sampling the same texture this draw call is writing to, a read/write
+	// hazard undefined by the GL spec. Same bug class as CParticle's REFRACT combo; same fix: shadow
+	// the reserved name with a local snapshot FBO so resolveFBO() finds it before the real one.
+	const auto colorBlendFBOProvider = std::make_shared<FBOProvider> (this);
+	const auto sceneFBO = this->getScene ().getFBO ();
+	const auto sceneW = static_cast<float> (sceneFBO->getRealWidth ());
+	const auto sceneH = static_cast<float> (sceneFBO->getRealHeight ());
+
+	this->m_colorBlendShadowFBO = colorBlendFBOProvider->create (
+	    "_rt_FullFrameBuffer", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0f, { sceneW, sceneH },
+	    { sceneW, sceneH }
+	);
+
+	this->m_colorBlendPass = new CPass (
+	    *this, colorBlendFBOProvider, **this->m_materials.colorBlending.material->passes.begin (),
 	    *this->m_materials.colorBlending.override, std::nullopt, std::nullopt
-	));
+	);
+	this->m_passes.push_back (this->m_colorBlendPass);
     }
 
     // if there's more than one pass the blendmode has to be moved from the beginning to the end
@@ -900,6 +917,37 @@ void CImage::render () {
     auto cur = this->m_passes.begin ();
 
     for (const auto end = this->m_passes.end (); cur != end; ++cur) {
+	// Snapshot the scene's current content into the shadow FBO right before the colorBlend
+	// pass reads it -- see m_colorBlendShadowFBO's declaration for why this can't just read
+	// the scene FBO directly.
+	//
+	// This is the object's final pass, so it's the first (and only) thing writing to the
+	// scene FBO this frame -- the scene FBO's alpha at this point is still whatever the FBO
+	// was left with (commonly 0, transparent) rather than the fully-composited backdrop the
+	// shader's design expects. genericimage3.frag's BLENDMODE path uses gl_FragColor.a as the
+	// GL_BLEND source-alpha factor for this translucent-blended draw itself, and sets it from
+	// this shadow's alpha (`gl_FragColor.a = screen.a`) -- so a 0 alpha here silently makes
+	// this whole draw a no-op (dst = dst*(1-0) + src*0 = dst unchanged), regardless of RGB
+	// content. Force the shadow's alpha to fully opaque so this compositing pass always has
+	// an effect, instead of depending on incidental scene-FBO alpha state at this point.
+	if (*cur == this->m_colorBlendPass && this->m_colorBlendShadowFBO) {
+	    const auto sceneFBO = this->getScene ().getFBO ();
+	    const GLint w = static_cast<GLint> (sceneFBO->getRealWidth ());
+	    const GLint h = static_cast<GLint> (sceneFBO->getRealHeight ());
+
+	    glBindFramebuffer (GL_READ_FRAMEBUFFER, sceneFBO->getFramebuffer ());
+	    glBindFramebuffer (GL_DRAW_FRAMEBUFFER, this->m_colorBlendShadowFBO->getFramebuffer ());
+	    glBlitFramebuffer (0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+
+	    GLfloat previousClearColor[4] = {};
+	    glGetFloatv (GL_COLOR_CLEAR_VALUE, previousClearColor);
+	    glColorMask (false, false, false, true);
+	    glClearColor (0.0f, 0.0f, 0.0f, 1.0f);
+	    glClear (GL_COLOR_BUFFER_BIT);
+	    glClearColor (previousClearColor[0], previousClearColor[1], previousClearColor[2], previousClearColor[3]);
+	    glColorMask (true, true, true, true);
+	}
+
 	if (std::next (cur) == end) {
 	    glColorMask (true, true, true, false);
 	}

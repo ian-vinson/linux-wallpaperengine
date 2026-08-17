@@ -1,3 +1,4 @@
+#include <array>
 #include <iostream>
 
 #include <GL/glew.h>
@@ -7,6 +8,72 @@
 
 #include "WallpaperEngine/Data/Model/Project.h"
 #include "WallpaperEngine/Logging/Log.h"
+
+namespace {
+// All viewports share one EGL context (WaylandOutputViewport::makeCurrent() only swaps the
+// egl surface, not the context), so GL binding state left dirty by one wallpaper's effect
+// chain is visible to the next wallpaper's render() call. Bracket each wallpaper's render
+// with a full save/restore of the state its effect chain is known to touch.
+struct GLStateSnapshot {
+    static constexpr GLuint TEXTURE_UNITS = 16;
+
+    GLint activeTexture = GL_TEXTURE0;
+    std::array<GLint, TEXTURE_UNITS> boundTextures2D {};
+    GLint framebuffer = 0;
+    GLint program = 0;
+    GLint vao = 0;
+    GLint arrayBuffer = 0;
+    std::array<GLint, 4> viewport {};
+    GLboolean blendEnabled = GL_FALSE;
+    GLint blendSrcRGB = GL_ONE;
+    GLint blendDstRGB = GL_ZERO;
+    GLboolean depthTestEnabled = GL_FALSE;
+    GLboolean cullFaceEnabled = GL_FALSE;
+};
+
+GLStateSnapshot captureGLState () {
+    GLStateSnapshot state;
+
+    glGetIntegerv (GL_ACTIVE_TEXTURE, &state.activeTexture);
+
+    for (GLuint unit = 0; unit < GLStateSnapshot::TEXTURE_UNITS; unit++) {
+	glActiveTexture (GL_TEXTURE0 + unit);
+	glGetIntegerv (GL_TEXTURE_BINDING_2D, &state.boundTextures2D[unit]);
+    }
+
+    glActiveTexture (state.activeTexture);
+    glGetIntegerv (GL_FRAMEBUFFER_BINDING, &state.framebuffer);
+    glGetIntegerv (GL_CURRENT_PROGRAM, &state.program);
+    glGetIntegerv (GL_VERTEX_ARRAY_BINDING, &state.vao);
+    glGetIntegerv (GL_ARRAY_BUFFER_BINDING, &state.arrayBuffer);
+    glGetIntegerv (GL_VIEWPORT, state.viewport.data ());
+    state.blendEnabled = glIsEnabled (GL_BLEND);
+    glGetIntegerv (GL_BLEND_SRC_RGB, &state.blendSrcRGB);
+    glGetIntegerv (GL_BLEND_DST_RGB, &state.blendDstRGB);
+    state.depthTestEnabled = glIsEnabled (GL_DEPTH_TEST);
+    state.cullFaceEnabled = glIsEnabled (GL_CULL_FACE);
+
+    return state;
+}
+
+void restoreGLState (const GLStateSnapshot& state) {
+    for (GLuint unit = 0; unit < GLStateSnapshot::TEXTURE_UNITS; unit++) {
+	glActiveTexture (GL_TEXTURE0 + unit);
+	glBindTexture (GL_TEXTURE_2D, state.boundTextures2D[unit]);
+    }
+
+    glActiveTexture (state.activeTexture);
+    glBindFramebuffer (GL_FRAMEBUFFER, state.framebuffer);
+    glUseProgram (state.program);
+    glBindVertexArray (state.vao);
+    glBindBuffer (GL_ARRAY_BUFFER, state.arrayBuffer);
+    glViewport (state.viewport[0], state.viewport[1], state.viewport[2], state.viewport[3]);
+    (state.blendEnabled ? glEnable : glDisable) (GL_BLEND);
+    glBlendFunc (state.blendSrcRGB, state.blendDstRGB);
+    (state.depthTestEnabled ? glEnable : glDisable) (GL_DEPTH_TEST);
+    (state.cullFaceEnabled ? glEnable : glDisable) (GL_CULL_FACE);
+}
+} // namespace
 
 namespace WallpaperEngine::Render {
 RenderContext::RenderContext (
@@ -28,9 +95,13 @@ void RenderContext::render (Drivers::Output::OutputViewport* viewport) {
 
     // render the background
     if (const auto ref = this->m_wallpapers.find (viewport->name); ref != this->m_wallpapers.end ()) {
+	const GLStateSnapshot glState = captureGLState ();
+
 	ref->second->render (
 	    viewport->viewport, this->getOutput ().renderVFlip (), viewport->globalPosition, viewport->logicalSize
 	);
+
+	restoreGLState (glState);
     } else if (this->m_loggedMissingViewports.insert (viewport->name).second) {
 	// only log once per distinct missing viewport name -- render() runs every frame, and this
 	// condition (if it ever triggers) is a static configuration mismatch, not a transient one

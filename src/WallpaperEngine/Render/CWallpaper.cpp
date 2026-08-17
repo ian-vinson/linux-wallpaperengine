@@ -228,9 +228,23 @@ void CWallpaper::updateUVs (const glm::ivec4& viewport, const bool vflip) {
     }
 }
 
+void CWallpaper::resetGLState () {
+    // multiple CWallpaper instances share one EGL context, so a previous wallpaper's
+    // effect chain can leave textures bound on units this wallpaper doesn't expect
+    for (GLuint unit = 0; unit < 8; unit++) {
+	glActiveTexture (GL_TEXTURE0 + unit);
+	glBindTexture (GL_TEXTURE_2D, 0);
+    }
+    glActiveTexture (GL_TEXTURE0);
+    glUseProgram (0);
+}
+
 void CWallpaper::render (
     const glm::ivec4& viewport, const bool vflip, const glm::ivec2& globalPosition, const glm::ivec2& logicalSize
 ) {
+    // clear stale GL bindings left by the previous wallpaper before this one's chain runs
+    resetGLState ();
+
     // Get current frame counter from the driver to avoid redundant scene renders
     const uint32_t currentFrame = this->getContext ().getDriver ().getFrameCounter ();
     const bool needsSceneRender = (currentFrame != this->m_lastRenderedFrame);
