@@ -20,6 +20,9 @@ namespace WallpaperEngine::Render::Objects::Effects {
 class CMaterial;
 class CPass;
 } // namespace WallpaperEngine::Render::Objects::Effects
+namespace WallpaperEngine::Data::Model {
+class DynamicValue;
+}
 
 namespace WallpaperEngine::Render::Objects {
 class CImage final : public CRenderable, public ScriptableObject {
@@ -81,6 +84,7 @@ private:
 	const std::shared_ptr<const TextureProvider>& asInput, std::shared_ptr<const TextureProvider>& effectInput,
 	bool& inTargetEffectSequence
     );
+    void registerEffectVisibleScript (const ImageEffect& effect);
 
     GLuint m_sceneSpacePosition;
     GLuint m_copySpacePosition;
@@ -150,6 +154,23 @@ private:
         std::shared_ptr<const CFBO> shadowFBO;
     };
     std::vector<FullFrameBufferShadow> m_fullFrameBufferShadows;
+
+    /**
+     * An effect whose own "visible" field is a script (e.g. NEW-32's mediaThumbnailChanged
+     * hooks, `export function mediaThumbnailChanged(event) { thisObject.visible =
+     * event.hasThumbnail; }`) can turn visible AFTER setup() already ran -- unlike a plain
+     * bool/user-bound visible, there's no way to know its eventual value at setup time. Rather
+     * than skip building such an effect's passes the way setupPasses() does for ordinary
+     * invisible effects (which would permanently discard them, since setup() only runs once),
+     * these are built unconditionally and gated here instead: render() checks each pass's
+     * associated DynamicValue's current bool every frame before drawing it, so the effect can
+     * still start hidden and turn visible later once its script actually runs.
+     */
+    struct ScriptedEffectVisibility {
+        Effects::CPass* pass;
+        Data::Model::DynamicValue* visible;
+    };
+    std::vector<ScriptedEffectVisibility> m_scriptedEffectPasses;
 
     glm::vec4 m_pos = {};
     glm::vec3 m_sceneCenter = {};

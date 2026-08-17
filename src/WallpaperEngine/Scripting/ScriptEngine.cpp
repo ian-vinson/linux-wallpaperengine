@@ -1054,7 +1054,26 @@ void ScriptEngine::notifyMediaUpdate (const Media::MediaSource::MediaInfo& media
     JSValue mediaTimelineArgs[] = { mediaTimelineEvent };
     JSValue mediaThumbnailArgs[] = { mediaThumbnailEvent };
 
-    for (auto& module : this->m_scriptModules | std::views::values) {
+    for (auto& [key, module] : this->m_scriptModules) {
+	this->m_runningModule = &module;
+
+	// "effectvisible_" scripts (see CImage's registerEffectVisibleScript(), used by
+	// NEW-32-style hooks like mediaThumbnailChanged) follow WE's documented convention of
+	// mutating their own state via `thisObject.visible = ...` rather than returning a new
+	// value the way update(value) scripts do -- bind a minimal thisObject exposing just
+	// `visible` (the only field this pattern is known to need) before calling the hooks, then
+	// read it back afterward and write it through to the actual DynamicValue this module was
+	// registered with. Scoped to this key prefix specifically so an unrelated script (e.g. a
+	// pass constant's own scalar/vector update(value) script) never has its DynamicValue
+	// coerced to a boolean by a stray thisObject.visible read-back.
+	const bool isEffectVisibility = key.starts_with ("effectvisible_");
+
+	if (isEffectVisibility) {
+	    JSValue thisObjectValue = JS_NewObject (ctx);
+	    JS_SetPropertyStr (ctx, thisObjectValue, "visible", JS_NewBool (ctx, module.value.getBool ()));
+	    JS_SetPropertyStr (ctx, this->m_globalThis, "thisObject", thisObjectValue);
+	}
+
 	// call all methods
 	JSValue result1 = this->call (module.module, 1, propertiesArgs, "mediaPropertiesChanged");
 	JSValue result2 = this->call (module.module, 1, playbackArgs, "mediaPlaybackChanged");
@@ -1065,7 +1084,17 @@ void ScriptEngine::notifyMediaUpdate (const Media::MediaSource::MediaInfo& media
 	JS_FreeValue (ctx, result2);
 	JS_FreeValue (ctx, result3);
 	JS_FreeValue (ctx, result4);
+
+	if (isEffectVisibility) {
+	    JSValue thisObjectAfter = JS_GetPropertyStr (ctx, this->m_globalThis, "thisObject");
+	    JSValue visibleAfter = JS_GetPropertyStr (ctx, thisObjectAfter, "visible");
+	    module.value.update (JS_ToBool (ctx, visibleAfter) != 0, DynamicValue::UpdateSource::Script);
+	    JS_FreeValue (ctx, visibleAfter);
+	    JS_FreeValue (ctx, thisObjectAfter);
+	}
     }
+
+    this->m_runningModule = nullptr;
 
     // free all created objects as we don't keep a ref to them anymore
     JS_FreeValue (ctx, propertiesEvent);

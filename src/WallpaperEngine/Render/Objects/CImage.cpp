@@ -614,10 +614,18 @@ void CImage::setup () {
 	    }
 
 	    // do not add non-visible effects, this might need some adjustements tho as some effects might not be
-	    // visible but affect the output of the image...
-	    if (!cur->visible->value->getBool ()) {
+	    // visible but affect the output of the image... UNLESS this effect's visible field is
+	    // itself a script (e.g. mediaThumbnailChanged setting thisObject.visible -- see NEW-32):
+	    // its eventual value can't be known yet at setup() time (setup() only ever runs once,
+	    // right after construction, well before any script has had a chance to run), so skipping
+	    // it here would discard it permanently. Built unconditionally instead and gated per-frame
+	    // in render() via m_scriptedEffectPasses.
+	    const bool hasScriptedVisibility = cur->visible->value->getScriptSource ().has_value ();
+	    if (!cur->visible->value->getBool () && !hasScriptedVisibility) {
 		continue;
 	    }
+
+	    const size_t passesBeforeThisEffect = this->m_passes.size ();
 
 	    // A single bad effect (one glslang-rejected shader among many stacked on this object)
 	    // must not take the whole object down with it -- CScene::createObject()'s own catch
@@ -703,6 +711,14 @@ void CImage::setup () {
 		    "Failed to setup effect ", cur->id, " on object ", this->getId (), ", skipping this effect: ",
 		    e.what ()
 		);
+	    }
+
+	    if (hasScriptedVisibility) {
+		this->registerEffectVisibleScript (*cur);
+
+		for (size_t i = passesBeforeThisEffect; i < this->m_passes.size (); i++) {
+		    this->m_scriptedEffectPasses.push_back ({ this->m_passes[i], cur->visible->value.get () });
+		}
 	    }
 	}
     }
@@ -856,6 +872,22 @@ void CImage::setupPasses () {
     }
 }
 
+void CImage::registerEffectVisibleScript (const ImageEffect& effect) {
+    // Mirrors CPass::registerScriptedConstant()'s reasoning exactly: an effect's own "visible"
+    // field can't go through ScriptableObject::registerProperty() (keyed by bare name per
+    // object -- multiple effects on the same object would collide on "visible"), and effect ids
+    // can be missing/duplicated in scene.json, so key on the DynamicValue's own heap address
+    // instead, which is guaranteed unique and stable for this effect's lifetime.
+    if (!effect.visible->value->getScriptSource ().has_value ()) {
+        return;
+    }
+
+    const std::string key
+        = "effectvisible_" + std::to_string (reinterpret_cast<uintptr_t> (effect.visible->value.get ()));
+
+    this->getScene ().getScriptEngine ().queueScript (key, *effect.visible->value, *this);
+}
+
 bool CImage::shouldRenderFinalPass (bool isLastPass) const {
     if (!isLastPass || !this->getImage ().visible->value->getBool () || !this->ancestorsVisible (this->getImage ())) {
 	return false;
@@ -946,6 +978,17 @@ void CImage::render () {
     auto cur = this->m_passes.begin ();
 
     for (const auto end = this->m_passes.end (); cur != end; ++cur) {
+	// Passes belonging to an effect whose own "visible" is a script (see
+	// m_scriptedEffectPasses' declaration, NEW-32) are built unconditionally at setup() time
+	// since their eventual value isn't known yet -- gate actual drawing here instead, on
+	// whatever the script has set the value to as of THIS frame.
+	const auto scriptedVisibility = std::ranges::find_if (
+	    this->m_scriptedEffectPasses, [&] (const auto& entry) { return entry.pass == *cur; }
+	);
+	if (scriptedVisibility != this->m_scriptedEffectPasses.end () && !scriptedVisibility->visible->getBool ()) {
+	    continue;
+	}
+
 	// Snapshot the scene's current content into the shadow FBO right before the colorBlend
 	// pass reads it -- see m_colorBlendShadowFBO's declaration for why this can't just read
 	// the scene FBO directly.
