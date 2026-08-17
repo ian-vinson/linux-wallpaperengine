@@ -55,7 +55,17 @@ Last updated: 2026-08-17 (session 6 — NEW-38 root-caused and fixed: colorBlend
   PENDING/TIER 3 (real fix needs multi-block merging or better false-
   positive rejection in the shared MDLV block scanner, plus regression
   testing against currently-working single-block puppets) rather than
-  attempting an unverified fix this session.)
+  attempting an unverified fix this session.
+  Session 8: attempted to implement NEW-09 (scalar→vecN broadcast). Before
+  writing any code, instrumented the actual g_Scale uniform reaching Music
+  Cat's bound shader across scale=1/3/5 -- found the broadcast ALREADY
+  works correctly (g_Scale becomes (1,1)/(3,3)/(5,5) as expected) and
+  --render-debug skip-effect confirmed this effect is the sole mechanism
+  controlling the cat's size. The real behavior: increasing "Distance"
+  zooms the effect's UV sampling outward from center, making the cat
+  smaller/farther away -- correct semantics for a literal distance control,
+  not a broadcast failure. NEW-09 corrected to WONTFIX with the full
+  instrumented evidence; no code change made since none was needed.)
 Mural version: 0.2.0 (GUI) / 0.3.0-alpha (lwe fork in progress)
 lwe fork: https://github.com/ian-vinson/linux-wallpaperengine
 lwe upstream: https://github.com/Almamu/linux-wallpaperengine
@@ -101,7 +111,7 @@ TIER 3 — RENDERING FIXES (significant work, high impact)
   22. NEW-06     Point light objects (CPointLight stub)
   23. ISSUE-08   VolumeLight quad billboard objects
   24. NEW-01     Paper Effect blend mode mapping
-  25. NEW-09     Scalar→vecN broadcast for user property→shader uniform
+  25. NEW-09     Scalar→vecN broadcast for user property→shader uniform  [WONTFIX -- already works]
   26. NEW-41     Multi-block puppet meshes only load their first MDLV block (35+ wallpapers affected)
 
 TIER 4 — ORTHOGRAPHIC PROJECTION (Issue-10 and related)
@@ -298,11 +308,38 @@ NEW-08: autosize: true in image model JSONs causes grey screen      [FIXED]
     materials/util/solidlayer_instance_4.json (NEW-08b, Stardew/Subaru)
   File: src/WallpaperEngine/Render/Objects/CImage.cpp, Data/Parsers/ModelParser.cpp
 
-NEW-09: Scalar user property bound to vecN shader uniform ignored   [PENDING / TIER 3]
+NEW-09: Scalar user property bound to vecN shader uniform ignored   [WONTFIX -- stale diagnosis, not a bug]
   Wallpaper: Music Cat (2149068390)
-  Float slider → vec2 uniform: broadcast scalar to all components.
-  Rule: scalar→vec2="v v", scalar→vec3="v v v", scalar→vec4="v v v v"
-  File: user property → shader constant value resolver.
+  ORIGINAL (incorrect) diagnosis: float slider ("Distance", bound to
+  constantshadervalues.scale, default "1 1") never broadcasts to the vec2
+  uniform it's bound to, leaving the cat stuck small regardless of the
+  slider.
+  CORRECTED 2026-08-17: instrumented the actual g_Scale uniform value
+  reaching the shader (effects/transform/effect.json, object 159's "Color
+  effect", effect id 95) across scale=1/3/5 -- confirmed g_Scale correctly
+  becomes (1,1)/(3,3)/(5,5). The scalar→vecN broadcast already works and
+  always has: DynamicValue::update(float, source) already sets
+  m_vec2/m_vec3/m_vec4 = glm::vec2/3/4(newValue), and DynamicValue::
+  update(const DynamicValue&, source) (used by connect()'s listener) just
+  copies those already-broadcast fields through. CPass::addUniform()
+  dispatches to getVec2()/getVec3()/getVec4() based on the SHADER's own
+  declared uniform type (ShaderVariableVector2/3/4), not the DynamicValue's
+  internal type tag, so there's no accessor mismatch either.
+  Confirmed via --render-debug skip-effect=95 + --set-property scale=5:
+  skipping the effect leaves the cat at its normal/default size despite
+  scale=5 still being set, proving this effect (and its correctly-
+  broadcast g_Scale) is the sole mechanism controlling the cat's apparent
+  size -- it does react to the property, just in the direction a "Distance"
+  slider should: the effect's shader (transform.vert, MODE=0/UV) multiplies
+  sampled UV coordinates outward from center by g_Scale, so a HIGHER scale
+  samples a WIDER (more zoomed-out) region of the texture, making the
+  subject appear SMALLER/farther away -- the opposite of what the original
+  diagnosis (and the "cat should fill more of the frame when Distance is
+  increased" expectation) assumed, but standard behavior for a literal
+  "Distance" control (farther away = smaller). No parsing/broadcast defect
+  exists in ShaderConstantParser/UserSettingParser/DynamicValue to fix.
+  See Music Cat's test matrix entry -- the small default-size cat is this
+  wallpaper's own default "Distance" value, not a broadcast failure.
 
 NEW-11: instanceoverride on particle objects                        [PENDING / TIER 2]
   Four particles in Maxwell Cat use it. Patches specific node by id.
@@ -837,7 +874,7 @@ Heckdivers (web/React)        | 3235505289 | NEW-07b (viewport only)       | NEA
 Real-Time World Map (web)     | 3100731584 | NEW-07a (props only)          | BLANK
 Subaru (Hololive)             | 3448290956 | 04 10 NEW-05 NEW-08           | GREY
 Shiina Mashiro                | 3351163962 | 04(0021u) 10 NEW-08           | PARTIAL — confirmed 2026-08-17 via --screenshot: character/background render correctly, clock/date work ("14:43 2026.08.17"), but a CJK glyph rendering bug on the weekday label — "下午"/"Afternoon" render stacked with a stray strikethrough-looking overlap, and the weekday text shows mojibake/tofu boxes (missing glyphs) instead of a real day name. Old GREY status was stale.
-Music Cat                     | 2149068390 | 04(0013)✓ NEW-09              | PARTIAL — confirmed 2026-08-17 via --screenshot: renders correctly (cat, headphones, music notes, background all correct) but cat is tiny/small in frame instead of filling it — Distance slider (scalar "scale" property) never broadcasts to the constantshadervalues.scale vec2 it's bound to (NEW-09), not a NEW-29 issue
+Music Cat                     | 2149068390 | 04(0013)✓ NEW-09(WONTFIX)     | RENDERS — confirmed 2026-08-17: cat, headphones, music notes, background all correct. NEW-09 corrected — the "Distance" slider (scalar "scale" property → g_Scale vec2 uniform) DOES broadcast correctly (verified via direct uniform instrumentation: scale=1/3/5 → g_Scale=(1,1)/(3,3)/(5,5)); increasing it makes the cat smaller because the bound effect's shader zooms its UV sampling outward from center (higher scale = wider/more zoomed-out texture region), which is standard "distance = farther away = smaller" semantics, not a broadcast failure. No code fix needed.
 Neon Cafe lofi ("Lofi Cafe")  | 2370927443 | 04 10 NEW-05 NEW-08 NEW-14    | PARTIAL — confirmed 2026-08-17 via --screenshot + --render-debug skip-object isolation: renders beautifully overall (neon signage, correct clock and date), but the chalkboard-shaped "now playing" prop shows a solid black rectangle. NOT the composelayer object (3479, ruled out directly) and NOT the _rt_FullFrameBuffer hazard family — root-caused to object 2562 ("Cube"), a media-thumbnail display whose base cutout image (models/workshop/3200298808/Sans_titre__2_-removebg-preview.json) shows through because both its overlay effects ("Current/Previous album cover", bound to the {"name":"$mediaThumbnail","type":"system"} usertexture) stay hidden via mediaThumbnailChanged()'s event.hasThumbnail, which is always false since lwe doesn't implement MPRIS thumbnail retrieval — this is NEW-14, now confirmed with a real sighting instead of just a parsing-level concern. Old PLACEHOLDER status was stale.
 Gwen Stacy                    | 3002198572 | 04(0021u)✓ 09 NEW-05✓ NEW-08✓ | RENDERS — confirmed 2026-08-17 via --screenshot: head/hair/torso/arm all correctly connected and proportioned, no scattered limbs. Old BROKEN status was stale (MDLV0019 puppet fix already landed).
 Sky of Zelda                  | 1977866140 | 04✓ NEW-05✓ NEW-08✓ NEW-38✓   | RENDERS
