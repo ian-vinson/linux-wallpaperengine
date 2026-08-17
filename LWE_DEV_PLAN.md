@@ -1,5 +1,7 @@
 # LWE Mural Fork — Developer Plan
-**Last updated:** 2026-07-24 (#56 DONE — fixed Camera::applyObjectCamera() unconditionally rebuilding an orthographic projection for scenes with "camera" objects, silently clobbering #55's perspective selection. WE's own ICamera docs confirm camera-object zoom is 2D-only, fov is 3D-only — this was a pure regression, not a missing feature. One-line guard, verified on the real shipped build: Ocarina's castle now renders under true default runtime (no debug env var), Moon fixed from solid grey to correct 3D rendering, Droplet's remaining brokenness confirmed unrelated/pre-existing. Full regression: a parallel-run count discrepancy (430/9/1 vs 437/2/1) was investigated rather than accepted — traced to GPU-context contention from parallelism, confirmed via serial re-runs as 440/440 parity with zero real regressions. This closes the full Ocarina of Time chain: #42→#45→#46→#47→#55→#56. Active Priority Order: (none))
+**Last updated:** 2026-08-17 (#57 DONE — colorBlendMode compositing pass's self-referential GL_BLEND source-alpha read fixed, NEW-38 in KNOWN_ISSUES_v4.txt, commit 573ecf7; #58 CONFIRMED — TEXV0005 decoder/autosize quad sizing/PKG multi-version parsing (NEW-05/NEW-08/ISSUE-04) re-verified already fully working at commit a768428, no code change needed. Active Priority Order: #59 (NEW-29) — export function update(value) per-frame SceneScript hook, top of queue.
+
+Previous update, 2026-07-24 (#56 DONE — fixed Camera::applyObjectCamera() unconditionally rebuilding an orthographic projection for scenes with "camera" objects, silently clobbering #55's perspective selection. WE's own ICamera docs confirm camera-object zoom is 2D-only, fov is 3D-only — this was a pure regression, not a missing feature. One-line guard, verified on the real shipped build: Ocarina's castle now renders under true default runtime (no debug env var), Moon fixed from solid grey to correct 3D rendering, Droplet's remaining brokenness confirmed unrelated/pre-existing. Full regression: a parallel-run count discrepancy (430/9/1 vs 437/2/1) was investigated rather than accepted — traced to GPU-context contention from parallelism, confirmed via serial re-runs as 440/440 parity with zero real regressions. This closes the full Ocarina of Time chain: #42→#45→#46→#47→#55→#56.)
 **Fork:** https://github.com/ian-vinson/linux-wallpaperengine
 
 ---
@@ -296,6 +298,29 @@ completed and moved to the **Completed Items** section below, not renumbered
 away. New items get the next unused number rather than filling gaps, so a
 number always means the same thing across the whole document's history.
 
+### #59 (NEW-29 in KNOWN_ISSUES_v4.txt) — TOP OF QUEUE: `export function update(value)` per-frame SceneScript hook
+
+Highest single-fix return across all remaining SceneScript gaps — this is
+how every scripted field (clock/date text, counters, script-driven
+`constantshadervalues`, etc.) actually animates frame-to-frame. Currently
+only `init()` and `applyUserProperties()` get invoked; `update()` exports
+are never called at all, so every such field renders frozen at its JSON
+default (e.g. a clock stuck at "12:34").
+
+Scope: read the existing SceneScript executor to find where `init()`/
+`applyUserProperties()` are invoked on scene objects, then add a per-frame
+call to each scripted field's exported `update(currentValue)`, applying the
+return value back to the field it's bound to. Standard JS `Date` API must
+be available to the script (clock/time scripts construct `new Date()`).
+
+Test wallpapers: Porsche 911 GT3 (3044659344, clock text field — should show
+live time instead of frozen "12:34"); Music Cat (2149068390, Distance slider
+via `constantshadervalues` — should affect zoom level once `update()` fires).
+
+Cross-reference: KNOWN_ISSUES_v4.txt NEW-29 (TIER 5). Also unblocks NEW-21
+(script-driven `constantshadervalues`, same doc) once `update()`'s return
+value is wired through to bound shader uniforms.
+
 ---
 
 ## Completed Items (done/closed/resolved — moved here for readability)
@@ -304,6 +329,64 @@ These were originally tracked in Priority Order above but are finished —
 kept here as a record of what was investigated/fixed and why, rather than
 mixed in with items that still need work. Numbers match their original
 Priority Order identifiers.
+
+### #57 (NEW-38 in KNOWN_ISSUES_v4.txt) — DONE 2026-08-17: `colorBlendMode` compositing pass fixed — self-referential `GL_BLEND` source-alpha read made the pass a silent no-op
+
+**Commit:** `573ecf7`
+
+Looked like construction-order-dependent GL state bleed across the shared
+EGL context on multi-monitor setups (a second-constructed wallpaper's whole
+scene rendering solid grey) — two escalating state save/restore fixes were
+implemented and tested, both disproven (grey reproduced identically with
+either in place; kept anyway as harmless hardening: `CWallpaper::
+resetGLState()`, `RenderContext::render()`'s full state-snapshot bracket).
+
+Actual root cause: `CImage`'s extra "blend" pass (added when an image's
+`colorBlendMode` property is set) has no explicit target, so as the object's
+final pass it renders straight into the scene's own FBO — while its shader
+(`genericimage3.frag`, `BLENDMODE` combo) *also* samples that same FBO via
+`g_Texture4` and sets its own output alpha from it (`gl_FragColor.a =
+screen.a`). Same read/write feedback hazard class as `CParticle`'s REFRACT
+combo (already fixed once, see #21/CParticle.cpp:1681). Since this pass is
+always the first thing to touch the scene FBO each frame, that read returns
+alpha=0 (not yet finalized to opaque) — and with `Translucent`
+(`SRC_ALPHA`) blending, alpha=0 silently makes the whole draw a no-op,
+leaving only the scene's own clearcolor visible (easily mistaken for an
+uninitialized surface).
+
+**Fix:** same "shadow FBO" pattern REFRACT already established — a
+same-named `_rt_FullFrameBuffer` CFBO in this pass's own child
+`FBOProvider`, blitted from the real scene FBO each frame, with alpha
+forced fully opaque (there's no "correct" alpha to read at this point in
+the frame, so opaque-backdrop is the only value that makes semantic sense
+for a first-and-only writer). Verified across multiple monitor/wallpaper/
+construction-order combinations, solo rendering unaffected, full test suite
+(27 assertions / 10 cases) still passes. Full diagnostic trail in
+KNOWN_ISSUES_v4.txt NEW-38.
+
+### #58 (NEW-05/NEW-08/ISSUE-04 in KNOWN_ISSUES_v4.txt) — CONFIRMED 2026-08-15: TEXV0005 decoder, `autosize` quad sizing, and PKG multi-version parsing were already fully implemented and working
+
+**Commit:** `a768428` (no code change needed — verification session)
+
+Re-verified three previously `[PARTIAL]`/`[PENDING]`-flagged items against
+the real shipped build rather than assuming stale status from an earlier
+session:
+- **ISSUE-04** (PKG binary format, multi-version support): self-validating
+  unpadded-first detection (`tryUnpadded`/`tryPadded` in `PackageParser.cpp`)
+  confirmed already implemented and correct via `--pkg-validate` +
+  `--screenshot` across PKGV0005/0008/0020.
+- **NEW-05** (TEXV0005 texture decoder): `TextureParser.cpp` confirmed
+  already fully decoding TEXV0005/TEXI0001/TEXB0003 (FreeImage-embedded) and
+  TEXB0004 (raw-GL DXT5/BC7/ARGB8888, LZ4) — verified byte-for-byte against
+  an independent Python re-implementation and zero exceptions live across
+  all 12 textures in Sky of Zelda's `scene.pkg`.
+- **NEW-08** (`autosize: true` grey-screen fix): `CImage.cpp` confirmed
+  already sizing the mesh quad from the texture's real pixel dimensions
+  when `model->autosize` is set.
+
+Confirmed rendering correctly via `--screenshot` on Sky of Zelda
+(1977866140), Scarlet Witch (2186389461), Gengar 2 (3244466773). Full
+detail in KNOWN_ISSUES_v4.txt under each item's entry.
 
 ### #56 — DONE 2026-07-24: Camera::applyObjectCamera() no longer clobbers #55's perspective projection for 3D scenes with camera objects — closes the full Ocarina of Time investigation chain (#42/#45/#46/#47/#55/#56)
 
@@ -4582,6 +4665,7 @@ failures surface on a given run, not a real fluctuation in root causes.
 | applyUserProperties(changedProps) | ✅ (load-time full-set + live changed-only via --properties-file/SIGUSR1, fully verified end-to-end 2026-07-04) |
 | resizeScreen(size) / destroy() | ❌ |
 | media* event hooks (mediaPropertiesChanged/mediaPlaybackChanged/mediaTimelineChanged/mediaThumbnailChanged) | ✅ (confirmed working end-to-end 2026-07-04 with real MPRIS playback — this row was stale, see #2 in Completed Items) |
+| export function update(value) — per-frame hook on scripted fields | ❌ top of Priority Order, see #59 (NEW-29 in KNOWN_ISSUES_v4.txt) — init()/applyUserProperties() invoked, update() never called at all; every scripted field (clocks, counters, script-driven constantshadervalues) renders frozen at its JSON default |
 
 ---
 

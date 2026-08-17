@@ -464,6 +464,7 @@ NEW-38: colorBlendMode pass reads its own GL_BLEND source alpha from an FBO that
   separately alongside Gengar 2 (3244466773), on both screen/construction-order
   assignments, all render correctly; solo Zelda unaffected; full test suite (27
   assertions / 10 cases) passes.
+  Commit: 573ecf7
   Files: src/WallpaperEngine/Render/Objects/CImage.h (m_colorBlendShadowFBO,
     m_colorBlendPass members), CImage.cpp (setup() and render())
   Kept as defensive hardening (not the actual fix, but harmless and still correct):
@@ -533,9 +534,9 @@ Shiina Mashiro                | 3351163962 | 04(0021u) 10 NEW-08           | GRE
 Music Cat                     | 2149068390 | 04(0013) NEW-09               | PARTIAL
 Neon Cafe lofi                | (various)  | 04 10 NEW-05 NEW-08           | PLACEHOLDER
 Gwen Stacy                    | 3002198572 | 04(0021u) 09 NEW-05 NEW-08    | BROKEN
-Sky of Zelda                  | 1977866140 | 04✓ NEW-05✓ NEW-08✓           | RENDERS
-Scarlet Witch                 | 2186389461 | 04✓ NEW-05✓ NEW-08✓ NEW-36    | RENDERS
-Gengar 2                      | 3244466773 | 04✓(0020) NEW-05✓ NEW-08✓     | RENDERS
+Sky of Zelda                  | 1977866140 | 04✓ NEW-05✓ NEW-08✓ NEW-38✓   | RENDERS
+Scarlet Witch                 | 2186389461 | 04✓ NEW-05✓ NEW-08✓ NEW-36 NEW-38✓ | RENDERS
+Gengar 2                      | 3244466773 | 04✓(0020) NEW-05✓ NEW-08✓ NEW-38✓ | RENDERS
 TechnoBeat                    | 2249718613 | 04(0013) NEW-05 NEW-08        | GREY (untested this session — PKG variant PKGV0013 confirmed OK via Music Cat, but TechnoBeat itself not re-screenshotted)
 Senran Kagura GIF             | (none)     | 04(0001) NEW-05 NEW-08 NEW-33 | CORNER
 Windows 7 Remastered          | 3514379430 | 10 NEW-08 NEW-12(all types)   | GREY
