@@ -9,7 +9,11 @@ Last updated: 2026-08-17 (session 6 — NEW-38 root-caused and fixed: colorBlend
   NEW bug (NEW-39, workshop "gradient_color" effect renders solid black) after fully
   disproving the audio-uniform-initialization hypothesis and the NEW-38 hazard class
   for this specific case — commit 1f79fa5 also shipped the composelayer shadow-FBO
-  fix, confirmed correct and real but not the cause of TechnoBeat's symptom)
+  fix, confirmed correct and real but not the cause of TechnoBeat's symptom; NEW-39
+  itself then root-caused and FIXED: ColorBuilder::parse()'s ambiguous "no decimal
+  point -> 0-255 integer" heuristic silently misparsed whole-number float colors
+  like "1 1 1" (documented valid white) as near-black — removed the int-notation
+  branch entirely; TechnoBeat's black rectangle confirmed gone via --screenshot)
 Mural version: 0.2.0 (GUI) / 0.3.0-alpha (lwe fork in progress)
 lwe fork: https://github.com/ian-vinson/linux-wallpaperengine
 lwe upstream: https://github.com/Almamu/linux-wallpaperengine
@@ -46,7 +50,7 @@ TIER 2 — PARSER FIXES (few hours each, contained scope)
   17. NEW-11     instanceoverride on particle objects
   18. NEW-14     usertextures field + $mediaThumbnail fallback
   19. NEW-28     instance field on image objects
-  20. NEW-39     gradient_color community effect renders solid black (TechnoBeat)
+  20. NEW-39     gradient_color community effect renders solid black (TechnoBeat) [FIXED]
 
 TIER 3 — RENDERING FIXES (significant work, high impact)
   20. NEW-08     autosize: true in model JSONs (grey screen fix)          [FIXED @ a768428]
@@ -517,7 +521,7 @@ NEW-38: colorBlendMode pass reads its own GL_BLEND source alpha from an FBO that
   while chasing this one down). See CPass::render()'s own comment for the general
   pattern (now 3 confirmed instances: CParticle REFRACT, this pass, colorBlendMode).
 
-NEW-39: TechnoBeat's "gradient_color" community effect (workshop 2552475732)      [PENDING / TIER 2]
+NEW-39: TechnoBeat's "gradient_color" community effect (workshop 2552475732)      [FIXED]
         renders its target solid black instead of a blue-pink gradient
   Repro: --bg 2249718613 (TechnoBeat), default config, screenshot HDMI-A-2.
   A ~1230x1230 (0.902 scale -> ~1109x1109 effective) "Base backdrop" solidlayer
@@ -554,30 +558,43 @@ NEW-39: TechnoBeat's "gradient_color" community effect (workshop 2552475732)    
       frame checked, 0 through 9, including the exact frame the screenshot is
       captured at. So the corruption happens specifically inside gradient_color's
       own pass, not upstream.
-  Candidate mechanisms found reading shaders/workshop/2552475732/effects/
-  gradient_color.frag (NOT yet confirmed which, if either, is the actual cause --
-  next session should instrument this shader's actual inputs directly):
-    - `uniform sampler2D g_Texture0; // {"material":"framebuffer","label":...,"hidden":true}`
-      has NO "default" key in its annotation (only "material", a UI-editor label
-      ShaderUnit::parseParameterConfiguration's texture-default path never reads)
-      and the pass's own material JSON provides `"textures": [null, "util/white"]`
-      (index 0 is null) -- so g_Texture0 has no resolvable default at all from
-      either source, and resolveTexture0() should fall back to this->m_input.
-      Whether that fallback is what's actually wrong (e.g. resolves to something
-      with alpha=0 or otherwise unexpected) is unconfirmed.
-    - `ApplyBlending()` (common_blending.h) has explicit `#if BLENDMODE == N`
-      branches only for N=1..32 -- there is no `BLENDMODE == 0` branch, despite
-      the object's own pass explicitly setting `"BLENDMODE": 0`. Falls through to
-      the final unconditional `return mix(A, BlendNormal(A,B), opacity)`, which
-      compiles fine and should mathematically still produce the gradient color
-      (opacity=u_Opacity*mask=1 selects B=gradient fully) -- but this gap (no
-      explicit "Normal"/0 case despite it being the combo's implied default) is
-      suspicious and worth checking whether some other codepath treats a
-      "discovered" 0-valued combo differently than an explicitly-defined one.
-  Files: shaders/workshop/2552475732/effects/gradient_color.frag (inside
-    TechnoBeat's own scene.pkg, not lwe's bundled assets -- extract via
-    --pkg-validate + manual offset read to inspect), src/WallpaperEngine/Render/
-    Shaders/ShaderUnit.cpp (parseParameterConfiguration, texture default handling)
+  Both candidate mechanisms flagged in the previous session were checked directly
+  via one-frame glReadPixels instrumentation added to CPass.cpp and a temporary
+  zcompat diagnostic shader (flat-color bands encoding intermediate values) --
+  both DISPROVEN:
+    - g_Texture0 resolves non-null (texture0Id=42 observed); resolveTexture0()'s
+      this->m_input fallback works fine here.
+    - ApplyBlending()'s missing explicit BLENDMODE==0 branch does still fall
+      through to a mathematically correct `mix(A, BlendNormal(A,B), opacity)`
+      result -- confirmed not the cause.
+  ACTUAL ROOT CAUSE (confirmed): the diagnostic shader bands showed gradient_color's
+  own `u_Color1`/`u_Color2` uniforms (bound from the object's "gradientleft"/
+  "gradientright" user properties, both defaulting to `"1 1 1"` in TechnoBeat's
+  project.json) reading as near-zero (~0.004) instead of 1.0. Traced the property
+  connection chain (ShaderConstantParser -> UserSettingParser -> DynamicValue::
+  connect() -> PropertyColor::update() -> ColorBuilder::parse()) to
+  ColorBuilder::parse() in src/WallpaperEngine/Data/Builders/ColorBuilder.cpp:
+  it had a heuristic `if (copy.find('.') == npos) { /* treat as 0-255 int, divide
+  by 255 */ }` meant to support integer-notation colors, but this is ambiguous
+  for any whole-number float color -- "1 1 1" (white), "1 0 0" (red), "0 0 1"
+  (blue) all lack a decimal point and got silently misparsed as ~(0.004,0.004,
+  0.004) instead of (1,1,1). WE_DOCS_REFERENCE.md documents exactly this
+  notation (`{"default":"1 1 1"}`) as valid float-space white, and no caller in
+  this codebase ever supplies genuine 0-255 integer color strings, so the
+  int-notation branch was removed entirely rather than given a better heuristic.
+  Fix: src/WallpaperEngine/Data/Builders/ColorBuilder.cpp -- non-hex color
+  strings now always parse as float notation.
+  Verified: rebuilt, full test suite still passes (27 assertions/10 cases,
+  no regressions), TechnoBeat --screenshot HDMI-A-2 no longer shows the solid
+  black rectangle -- object 598 and the character behind it render normally.
+  Since gradientleft/gradientright both default to white, the overlay now
+  blends in as white rather than showing a visibly distinct multi-color
+  gradient -- that is the correct behavior for this wallpaper's default config,
+  not a remaining bug.
+  Files: src/WallpaperEngine/Data/Builders/ColorBuilder.cpp (the fix),
+    shaders/workshop/2552475732/effects/gradient_color.frag (inside
+    TechnoBeat's own scene.pkg -- extracted via --pkg-validate + manual offset
+    read for the initial shader-source investigation, not modified).
 
 ===================================================================
 PHASE 3 — NEW FLAGS FOR MURAL
@@ -645,7 +662,7 @@ Gwen Stacy                    | 3002198572 | 04(0021u)✓ 09 NEW-05✓ NEW-08✓
 Sky of Zelda                  | 1977866140 | 04✓ NEW-05✓ NEW-08✓ NEW-38✓   | RENDERS
 Scarlet Witch                 | 2186389461 | 04✓ NEW-05✓ NEW-08✓ NEW-36 NEW-38✓ | RENDERS
 Gengar 2                      | 3244466773 | 04✓(0020) NEW-05✓ NEW-08✓ NEW-38✓ | RENDERS
-TechnoBeat                    | 2249718613 | 04(0013)✓ NEW-05✓ NEW-08✓ NEW-39 | BROKEN — root-caused 2026-08-17 to NEW-39: object 598's "gradient_color" effect (workshop 2552475732) renders solid black instead of a gradient; audio-uniform/Simple_Audio_Bars/composelayer feedback-hazard theories all tested and disproven, see NEW-39. Not the same bug as NEW-38 despite similar symptom.
+TechnoBeat                    | 2249718613 | 04(0013)✓ NEW-05✓ NEW-08✓ NEW-39✓ | RENDERS — confirmed 2026-08-17 via --screenshot: NEW-39 fixed (ColorBuilder::parse's ambiguous int/float heuristic misparsed "1 1 1" gradient colors as near-black); object 598's black rectangle gone, character renders normally behind it.
 Porsche 911 GT3 (clock)        | 3044659344 | NEW-29✓                       | RENDERS — confirmed 2026-08-17 via --screenshot + live instrumentation: clock text renders correct live wall-clock time (captured showing "12:46" at 12:46:59 actual time), updates ~30x/sec matching --fps 30. NEW-29's update() hook confirmed fully working, no fix needed.
 Senran Kagura GIF             | (none)     | 04(0001) NEW-05 NEW-08 NEW-33 | CORNER
 Windows 7 Remastered          | 3514379430 | 10 NEW-08 NEW-12(all types)   | GREY

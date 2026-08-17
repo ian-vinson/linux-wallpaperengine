@@ -1,5 +1,5 @@
 # LWE Mural Fork — Developer Plan
-**Last updated:** 2026-08-17 (#57 DONE — colorBlendMode compositing pass's self-referential GL_BLEND source-alpha read fixed, NEW-38 in KNOWN_ISSUES_v4.txt, commit 573ecf7; #58 CONFIRMED — TEXV0005 decoder/autosize quad sizing/PKG multi-version parsing (NEW-05/NEW-08/ISSUE-04) re-verified already fully working at commit a768428, no code change needed; #59 CONFIRMED — export function update(value) per-frame SceneScript hook (NEW-29) found, on live investigation, to already be fully implemented and working (ScriptEngine::tick() calls update() every frame; verified live on Porsche 911 GT3's clock) — this doc's own same-session staging of it as "TOP OF QUEUE" was itself based on stale KNOWN_ISSUES_v4.txt info and is corrected here. Active Priority Order: (none).
+**Last updated:** 2026-08-17 (#57 DONE — colorBlendMode compositing pass's self-referential GL_BLEND source-alpha read fixed, NEW-38 in KNOWN_ISSUES_v4.txt, commit 573ecf7; #58 CONFIRMED — TEXV0005 decoder/autosize quad sizing/PKG multi-version parsing (NEW-05/NEW-08/ISSUE-04) re-verified already fully working at commit a768428, no code change needed; #59 CONFIRMED — export function update(value) per-frame SceneScript hook (NEW-29) found, on live investigation, to already be fully implemented and working (ScriptEngine::tick() calls update() every frame; verified live on Porsche 911 GT3's clock) — this doc's own same-session staging of it as "TOP OF QUEUE" was itself based on stale KNOWN_ISSUES_v4.txt info and is corrected here; #60 DONE — ColorBuilder::parse()'s ambiguous "no decimal point -> 0-255 integer" heuristic silently misparsed whole-number float colors like "1 1 1" (documented valid white) as near-black, NEW-39 in KNOWN_ISSUES_v4.txt, commit 300a0a9, TechnoBeat's black rectangle confirmed gone via --screenshot. Active Priority Order: (none).
 
 Previous update, 2026-07-24 (#56 DONE — fixed Camera::applyObjectCamera() unconditionally rebuilding an orthographic projection for scenes with "camera" objects, silently clobbering #55's perspective selection. WE's own ICamera docs confirm camera-object zoom is 2D-only, fov is 3D-only — this was a pure regression, not a missing feature. One-line guard, verified on the real shipped build: Ocarina's castle now renders under true default runtime (no debug env var), Moon fixed from solid grey to correct 3D rendering, Droplet's remaining brokenness confirmed unrelated/pre-existing. Full regression: a parallel-run count discrepancy (430/9/1 vs 437/2/1) was investigated rather than accepted — traced to GPU-context contention from parallelism, confirmed via serial re-runs as 440/440 parity with zero real regressions. This closes the full Ocarina of Time chain: #42→#45→#46→#47→#55→#56.)
 **Fork:** https://github.com/ian-vinson/linux-wallpaperengine
@@ -407,6 +407,41 @@ effect.json` pass — no script involved at all. That's NEW-09 in
 KNOWN_ISSUES_v4.txt (scalar user property bound to a vecN shader uniform,
 never broadcast to all components) — a property-resolution bug, unrelated
 to SceneScript's `update()` hook.
+
+### #60 (NEW-39 in KNOWN_ISSUES_v4.txt) — DONE 2026-08-17: `ColorBuilder::parse()` misparsed whole-number float colors as 0-255 integers, rendering TechnoBeat's `gradient_color` effect solid black
+
+**Commit:** `300a0a9`
+
+Found while chasing TechnoBeat (2249718613)'s black rectangle, initially
+suspected to be an audio-uniform-initialization bug and then the same
+`_rt_FullFrameBuffer` read/write hazard class as #57/NEW-38 — both
+hypotheses tested (`--no-audio-processing`, a composelayer shadow-FBO fix
+shipped as its own commit) and disproven for this specific symptom.
+
+Systematic `--render-debug skip-object`/`skip-effect` isolation narrowed it
+to object 598's `gradient_color` effect (workshop 2552475732) specifically.
+One-frame `glReadPixels` instrumentation plus a temporary zcompat diagnostic
+shader (flat-color bands encoding intermediate uniform values) showed the
+pass's own `u_Color1`/`u_Color2` uniforms — bound from the object's
+`gradientleft`/`gradientright` user properties, both defaulting to `"1 1 1"`
+in TechnoBeat's `project.json` — reading as near-zero instead of white.
+
+Root cause: `ColorBuilder::parse()` (`src/WallpaperEngine/Data/Builders/
+ColorBuilder.cpp`) had `if (copy.find('.') == npos) { /* treat as 0-255 int,
+divide by 255 */ }`, meant to support integer color notation, but ambiguous
+for any whole-number float color — `"1 1 1"` (white), `"1 0 0"` (red), `"0 0
+1"` (blue) all lack a decimal point and got silently divided by 255 into
+near-black. `WE_DOCS_REFERENCE.md` documents exactly this notation
+(`{"default":"1 1 1"}`) as valid float-space white, and no caller in this
+codebase ever supplies genuine 0-255 integer color strings, so the
+int-notation branch was removed rather than given a better heuristic.
+
+**Verified:** full rebuild, test suite still passes (27 assertions/10 cases,
+no regressions); TechnoBeat `--screenshot` no longer shows the black
+rectangle — object 598 and the character behind it render normally. Since
+`gradientleft`/`gradientright` both default to white, the overlay now blends
+in as white rather than a visibly distinct multi-color gradient — correct
+behavior for this wallpaper's default config, not a remaining bug.
 
 ### #56 — DONE 2026-07-24: Camera::applyObjectCamera() no longer clobbers #55's perspective projection for 3D scenes with camera objects — closes the full Ocarina of Time investigation chain (#42/#45/#46/#47/#55/#56)
 
