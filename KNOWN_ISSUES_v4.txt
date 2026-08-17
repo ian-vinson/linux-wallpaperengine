@@ -85,7 +85,21 @@ Last updated: 2026-08-17 (session 6 — NEW-38 root-caused and fixed: colorBlend
   CPass::registerScriptedConstant() which does exactly this for pass
   constants. Lofi Cafe's status stays PARTIAL, not RENDERS -- corrected
   the plan to mark it fixed once the VLC test proved otherwise. No code
-  fix implemented this session (NEW-32 needs its own dedicated pass).)
+  fix implemented this session (NEW-32 needs its own dedicated pass).
+  Session 10: implement NEW-32. Registering the script alone wasn't
+  sufficient -- two more gaps surfaced and were fixed alongside it: (1)
+  ScriptEngine had no `thisObject` binding at all (only `thisLayer`, which
+  is shared per-object and would have wrongly toggled the whole image's
+  visibility); added a minimal, correctly-scoped one. (2) setupPasses()
+  permanently skipped building CPass objects for any effect whose visible
+  snapshot was false AT SETUP TIME, which runs once -- fatal for a scripted
+  effect whose script hasn't run yet at that point. Effects with a script
+  source now always get built, gated per-frame at render time instead
+  (m_scriptedEffectPasses). Verified end-to-end with VLC playing a local
+  file with real embedded cover art: Lofi Cafe's album-art overlay now
+  shows the actual cover image via --screenshot. Re-screenshotted Windows 7
+  Remastered/TechnoBeat/Gengar 100+ for regressions -- none. Full test
+  suite still passes. NEW-32 marked FIXED, commit ce34c15.)
 Mural version: 0.2.0 (GUI) / 0.3.0-alpha (lwe fork in progress)
 lwe fork: https://github.com/ian-vinson/linux-wallpaperengine
 lwe upstream: https://github.com/Almamu/linux-wallpaperengine
@@ -146,7 +160,7 @@ TIER 5 — SCENESCRIPT ENGINE (multi-week, highest long-term value)
   33. NEW-25     localStorage SceneScript persistent storage
   34. NEW-31     thisScene.getLayer() proxy + layer method API
   35. NEW-21     Script-driven constantshadervalues (shader uniform from script)
-  36. NEW-32     mediaPropertiesChanged/mediaThumbnailChanged export hooks
+  36. NEW-32     mediaPropertiesChanged/mediaThumbnailChanged export hooks  [FIXED]
 
 TIER 6 — WEB WALLPAPER CEF (separate subsystem)
   36. NEW-07a    wallpaperPropertyListener.applyUserProperties injection
@@ -556,7 +570,7 @@ NEW-31: thisScene.getLayer() + layer method API                     [PENDING / T
   Confirmed use in: Pixels (timezone offsets), JDM (vinyl spin),
     Stardew Valley (sun position), Windows 7 (layer queries).
 
-NEW-32: Media integration SceneScript export hooks                  [PENDING / TIER 5 -- root-caused 2026-08-17]
+NEW-32: Media integration SceneScript export hooks                  [FIXED 2026-08-17]
   mediaPropertiesChanged(event) — fires on track change, provides
     artist, title, album metadata
   mediaThumbnailChanged(event) — fires when album art updates
@@ -595,16 +609,40 @@ NEW-32: Media integration SceneScript export hooks                  [PENDING / T
   effect-level field scripts against them) never actually executes, and the
   effect's `visible` stays frozen at its static JSON default (false) no
   matter what real media data is available.
-  Fix (not yet implemented): CImage needs to call queueScript() for any
-  ImageEffect whose visible->value->getScriptSource() is set, the same way
-  CPass::registerScriptedConstant() does for pass constants -- likely at
-  effect-setup time, keyed uniquely per effect (mirroring CPass's own
-  reasoning for keying constants by pass address, since effect ids can also
-  collide/be missing).
-  Files: src/WallpaperEngine/Render/Objects/CImage.cpp (effect setup, lines
-    ~44/559/618 -- needs the registration added), src/WallpaperEngine/
-    Render/Objects/Effects/CPass.cpp:1079-1109 (registerScriptedConstant(),
-    the pattern to mirror).
+  Fix: added CImage::registerEffectVisibleScript(), calling queueScript()
+  for any ImageEffect whose visible->value has a script source, keyed on
+  the DynamicValue's own heap address (mirroring registerScriptedConstant()'s
+  reasoning: effect ids can be missing/duplicated in scene.json, the
+  address is always unique). Two more gaps surfaced once this was in place
+  and had to be fixed alongside it, not just the registration call:
+    - ScriptEngine had NO `thisObject` binding anywhere -- only `thisLayer`
+      existed (shared per-object, keyed by bare property name), which would
+      have wrongly toggled the WHOLE image's own visibility instead of one
+      specific effect's if reused here. Added a minimal thisObject
+      (exposing just `.visible`, the only field this pattern needs) bound
+      and read back around the four media hook calls in
+      notifyMediaUpdate(), scoped to script module keys prefixed
+      "effectvisible_" so it can never clobber an unrelated pass constant's
+      DynamicValue (e.g. a scripted "scale"/"color" constant would have its
+      vec2/vec3 silently coerced to a bool otherwise).
+    - setupPasses() previously skipped building CPass objects entirely for
+      any effect whose visible snapshot read false AT SETUP TIME -- fatal
+      for a scripted effect, since setup() runs exactly once, right after
+      construction, before any script has had a chance to run. Effects with
+      a script source on visible now always get their passes built
+      regardless of that initial snapshot; render() gates actually DRAWING
+      them per-frame instead, checking the DynamicValue's current value via
+      a new m_scriptedEffectPasses list (CPass* -> owning DynamicValue*).
+  Verified: rebuilt, full test suite still passes (27 assertions/10 cases).
+  Started VLC playing a local file with real embedded cover art; confirmed
+  via --screenshot that Lofi Cafe's album-art overlay now shows the actual
+  cover image instead of the black rectangle. Re-screenshotted Windows 7
+  Remastered, TechnoBeat, and Gengar 100+ Palettes (all exercise effects/
+  scripted properties) to confirm no regressions -- all unaffected.
+  Files: src/WallpaperEngine/Render/Objects/CImage.cpp/.h
+    (registerEffectVisibleScript(), m_scriptedEffectPasses, setupPasses()'s
+    skip condition, render()'s per-pass gate), src/WallpaperEngine/
+    Scripting/ScriptEngine.cpp (notifyMediaUpdate()'s thisObject binding).
 
 NEW-33: orthogonalprojection.auto=true                             [PENDING / TIER 4]
   Seen in Senran Kagura GIF template and other simple scene wallpapers.
@@ -963,7 +1001,7 @@ Real-Time World Map (web)     | 3100731584 | NEW-07a (props only)          | BLA
 Subaru (Hololive)             | 3448290956 | 04 10 NEW-05 NEW-08           | GREY
 Shiina Mashiro                | 3351163962 | 04(0021u) 10 NEW-08           | PARTIAL — confirmed 2026-08-17 via --screenshot: character/background render correctly, clock/date work ("14:43 2026.08.17"), but a CJK glyph rendering bug on the weekday label — "下午"/"Afternoon" render stacked with a stray strikethrough-looking overlap, and the weekday text shows mojibake/tofu boxes (missing glyphs) instead of a real day name. Old GREY status was stale.
 Music Cat                     | 2149068390 | 04(0013)✓ NEW-09(WONTFIX)     | RENDERS — confirmed 2026-08-17: cat, headphones, music notes, background all correct. NEW-09 corrected — the "Distance" slider (scalar "scale" property → g_Scale vec2 uniform) DOES broadcast correctly (verified via direct uniform instrumentation: scale=1/3/5 → g_Scale=(1,1)/(3,3)/(5,5)); increasing it makes the cat smaller because the bound effect's shader zooms its UV sampling outward from center (higher scale = wider/more zoomed-out texture region), which is standard "distance = farther away = smaller" semantics, not a broadcast failure. No code fix needed.
-Neon Cafe lofi ("Lofi Cafe")  | 2370927443 | 04 10 NEW-05 NEW-08 NEW-32    | PARTIAL — confirmed 2026-08-17 via --screenshot + --render-debug skip-object isolation: renders beautifully overall (neon signage, correct clock and date), but the chalkboard-shaped "now playing" prop (object 2562, "Cube") shows a solid black rectangle. NOT the composelayer object (3479, ruled out directly) and NOT the _rt_FullFrameBuffer hazard family. Re-verified with a REAL art-providing MPRIS player active (VLC, confirmed via direct D-Bus query to expose a valid mpris:artUrl) — MPRIS thumbnail retrieval itself works correctly end-to-end (NEW-14 confirmed working: hasThumbnail=true, valid decoded file), but the black rectangle persists unchanged regardless. Real root cause is NEW-32: the overlay effects' visibility is driven by a script directly on the effect's own "visible" field (mediaThumbnailChanged setting thisObject.visible), and CImage never registers that script with the script engine (queueScript() is only ever called for pass constants/text/object properties, never for an effect's own visible field) — so it never executes and the effect stays hidden at its static default regardless of real media data. Old PLACEHOLDER status was stale, but this is still a real bug (NEW-32), not RENDERS.
+Neon Cafe lofi ("Lofi Cafe")  | 2370927443 | 04 10 NEW-05 NEW-08 NEW-14✓ NEW-32✓ | RENDERS — confirmed 2026-08-17 via --screenshot: NEW-32 fixed (effect-level scripted `visible` fields, e.g. mediaThumbnailChanged's thisObject.visible, are now registered with and executed by the script engine). Verified end-to-end with a real art-providing MPRIS player (VLC playing a local file with embedded cover art): the "now playing" chalkboard prop (object 2562, "Cube") now shows the actual album art instead of the solid black rectangle. Old PARTIAL/PLACEHOLDER statuses were stale.
 Gwen Stacy                    | 3002198572 | 04(0021u)✓ 09 NEW-05✓ NEW-08✓ | RENDERS — confirmed 2026-08-17 via --screenshot: head/hair/torso/arm all correctly connected and proportioned, no scattered limbs. Old BROKEN status was stale (MDLV0019 puppet fix already landed).
 Sky of Zelda                  | 1977866140 | 04✓ NEW-05✓ NEW-08✓ NEW-38✓   | RENDERS
 Scarlet Witch                 | 2186389461 | 04✓ NEW-05✓ NEW-08✓ NEW-36 NEW-38✓ | RENDERS

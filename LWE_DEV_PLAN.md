@@ -1,5 +1,5 @@
 # LWE Mural Fork — Developer Plan
-**Last updated:** 2026-08-17 (#57 DONE — colorBlendMode compositing pass's self-referential GL_BLEND source-alpha read fixed, NEW-38 in KNOWN_ISSUES_v4.txt, commit 573ecf7; #58 CONFIRMED — TEXV0005 decoder/autosize quad sizing/PKG multi-version parsing (NEW-05/NEW-08/ISSUE-04) re-verified already fully working at commit a768428, no code change needed; #59 CONFIRMED — export function update(value) per-frame SceneScript hook (NEW-29) found, on live investigation, to already be fully implemented and working (ScriptEngine::tick() calls update() every frame; verified live on Porsche 911 GT3's clock) — this doc's own same-session staging of it as "TOP OF QUEUE" was itself based on stale KNOWN_ISSUES_v4.txt info and is corrected here; #60 DONE — ColorBuilder::parse()'s ambiguous "no decimal point -> 0-255 integer" heuristic silently misparsed whole-number float colors like "1 1 1" (documented valid white) as near-black, NEW-39 in KNOWN_ISSUES_v4.txt, commit 300a0a9, TechnoBeat's black rectangle confirmed gone via --screenshot; #61 DONE — a parent object's `visible` property was never propagated to its children (nothing walked the parent chain for visibility, only for transforms), so hidden-by-default UI groups rendered anyway, NEW-40 in KNOWN_ISSUES_v4.txt, commit a22ec50, Windows 7 Remastered's black rectangle confirmed gone via --screenshot. Active Priority Order: (none).
+**Last updated:** 2026-08-17 (#57 DONE — colorBlendMode compositing pass's self-referential GL_BLEND source-alpha read fixed, NEW-38 in KNOWN_ISSUES_v4.txt, commit 573ecf7; #58 CONFIRMED — TEXV0005 decoder/autosize quad sizing/PKG multi-version parsing (NEW-05/NEW-08/ISSUE-04) re-verified already fully working at commit a768428, no code change needed; #59 CONFIRMED — export function update(value) per-frame SceneScript hook (NEW-29) found, on live investigation, to already be fully implemented and working (ScriptEngine::tick() calls update() every frame; verified live on Porsche 911 GT3's clock) — this doc's own same-session staging of it as "TOP OF QUEUE" was itself based on stale KNOWN_ISSUES_v4.txt info and is corrected here; #60 DONE — ColorBuilder::parse()'s ambiguous "no decimal point -> 0-255 integer" heuristic silently misparsed whole-number float colors like "1 1 1" (documented valid white) as near-black, NEW-39 in KNOWN_ISSUES_v4.txt, commit 300a0a9, TechnoBeat's black rectangle confirmed gone via --screenshot; #61 DONE — a parent object's `visible` property was never propagated to its children (nothing walked the parent chain for visibility, only for transforms), so hidden-by-default UI groups rendered anyway, NEW-40 in KNOWN_ISSUES_v4.txt, commit a22ec50, Windows 7 Remastered's black rectangle confirmed gone via --screenshot; #62 DONE — NEW-14 (MPRIS thumbnail retrieval) found already fully implemented and confirmed working end-to-end with a real art-providing player, no code change needed there; NEW-32 (effect-level scripted `visible` fields, e.g. mediaThumbnailChanged's thisObject.visible) confirmed genuinely broken and fixed — CImage now registers these scripts with the script engine, ScriptEngine gained a `thisObject` binding scoped to avoid clobbering unrelated scripted constants, and setupPasses()/render() now build such effects unconditionally and gate drawing per-frame instead of permanently skipping them at one-time setup, commit ce34c15, Lofi Cafe's album-art overlay confirmed showing real cover art via --screenshot with VLC as an active MPRIS source. Active Priority Order: (none).
 
 Previous update, 2026-07-24 (#56 DONE — fixed Camera::applyObjectCamera() unconditionally rebuilding an orthographic projection for scenes with "camera" objects, silently clobbering #55's perspective selection. WE's own ICamera docs confirm camera-object zoom is 2D-only, fov is 3D-only — this was a pure regression, not a missing feature. One-line guard, verified on the real shipped build: Ocarina's castle now renders under true default runtime (no debug env var), Moon fixed from solid grey to correct 3D rendering, Droplet's remaining brokenness confirmed unrelated/pre-existing. Full regression: a parallel-run count discrepancy (430/9/1 vs 437/2/1) was investigated rather than accepted — traced to GPU-context contention from parallelism, confirmed via serial re-runs as 440/440 parity with zero real regressions. This closes the full Ocarina of Time chain: #42→#45→#46→#47→#55→#56.)
 **Fork:** https://github.com/ian-vinson/linux-wallpaperengine
@@ -473,6 +473,58 @@ cases, no regressions); Windows 7 Remastered's black rectangle and its
 "idk_but_look_at_this.gif" placeholder text are both gone via --screenshot.
 Re-checked Lofi Cafe (which has plenty of legitimately-visible parent/child
 nesting) to confirm no regression — unaffected, renders identically.
+
+### #62 (NEW-14 + NEW-32 in KNOWN_ISSUES_v4.txt) — DONE 2026-08-17: NEW-14 (MPRIS thumbnail retrieval) confirmed already fully working; NEW-32 (effect-level scripted `visible` fields) confirmed broken and fixed
+
+**Commit:** `ce34c15`
+
+Asked to implement NEW-14 (MPRIS thumbnail retrieval, previously diagnosed
+as entirely unimplemented). Before writing any code, found a full, real,
+already-committed D-Bus MPRIS client (`DBusMediaSource.cpp`) wired
+end-to-end through `MediaCoverAdapter`/`AlbumTexture`/`TextureCache` — the
+original diagnosis was wrong. Verified with a real art-providing player
+(VLC playing a local file with embedded cover art, confirmed via direct
+D-Bus query) that retrieval genuinely works: `hasThumbnail` correctly
+becomes `true`, a real `artUrl` is parsed, and a valid image decodes.
+NEW-14 needed no code change.
+
+But Lofi Cafe's album-art overlay still showed a black rectangle even with
+real art available. Root-caused to NEW-32 (already tracked, confirmed
+still genuinely open, unlike the stale NEW-09/NEW-29): the overlay
+effects' visibility is a script directly on the effect's own `visible`
+field (`export function mediaThumbnailChanged(event) { thisObject.visible
+= event.hasThumbnail; }`), and `CImage` never registered that script with
+the script engine at all — `queueScript()` was only ever called for pass
+constants (`CPass::registerScriptedConstant()`), text values, and
+object-level properties.
+
+**Fix — three parts, not just the registration call:**
+- `CImage::registerEffectVisibleScript()` calls `queueScript()` for any
+  `ImageEffect` whose `visible->value` has a script source, keyed on the
+  `DynamicValue`'s own heap address (same reasoning as
+  `registerScriptedConstant()`: effect ids can be missing/duplicated).
+- `ScriptEngine` had no `thisObject` binding anywhere — only `thisLayer`
+  (shared per-object, keyed by bare property name), which would have
+  wrongly toggled the whole image's own visibility instead of one specific
+  effect's if reused here. Added a minimal `thisObject` (just `.visible`)
+  bound and read back around the four media hook calls in
+  `notifyMediaUpdate()`, scoped to script keys prefixed `"effectvisible_"`
+  so an unrelated scripted pass constant's vec2/vec3 `DynamicValue` can
+  never get silently coerced to a bool.
+- `setupPasses()` previously skipped building `CPass` objects entirely for
+  any effect whose visible snapshot read `false` at setup time — fatal for
+  a scripted effect, since `setup()` runs exactly once, before any script
+  has had a chance to run. Effects with a script source now always get
+  built; `render()` gates actually drawing them per-frame instead, via a
+  new `m_scriptedEffectPasses` list mapping each such `CPass*` to its
+  owning `DynamicValue*`.
+
+**Verified:** full rebuild, test suite still passes (27 assertions/10
+cases). Started VLC playing a local file with real embedded cover art;
+confirmed via `--screenshot` that Lofi Cafe's album-art overlay now shows
+the actual cover image instead of the black rectangle. Re-screenshotted
+Windows 7 Remastered, TechnoBeat, and Gengar 100+ Palettes (all exercise
+effects/scripted properties) — no regressions.
 
 ### #56 — DONE 2026-07-24: Camera::applyObjectCamera() no longer clobbers #55's perspective projection for 3D scenes with camera objects — closes the full Ocarina of Time investigation chain (#42/#45/#46/#47/#55/#56)
 
