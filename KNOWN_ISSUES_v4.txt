@@ -5,8 +5,11 @@ Last updated: 2026-08-17 (session 6 — NEW-38 root-caused and fixed: colorBlend
   NEW-29 confirmed already fully implemented, no code change needed — see its entry;
   test matrix re-verified via --screenshot for Porsche 911 GT3/Music Cat/Gwen Stacy/
   TechnoBeat — Porsche and Gwen Stacy now RENDERS (stale statuses), Music Cat's zoom
-  issue confirmed as NEW-09 not NEW-29, TechnoBeat shows a new black-rectangle symptom
-  distinct from its old grey-screen entry, under active investigation)
+  issue confirmed as NEW-09 not NEW-29; TechnoBeat's black rectangle root-caused to a
+  NEW bug (NEW-39, workshop "gradient_color" effect renders solid black) after fully
+  disproving the audio-uniform-initialization hypothesis and the NEW-38 hazard class
+  for this specific case — commit 1f79fa5 also shipped the composelayer shadow-FBO
+  fix, confirmed correct and real but not the cause of TechnoBeat's symptom)
 Mural version: 0.2.0 (GUI) / 0.3.0-alpha (lwe fork in progress)
 lwe fork: https://github.com/ian-vinson/linux-wallpaperengine
 lwe upstream: https://github.com/Almamu/linux-wallpaperengine
@@ -43,6 +46,7 @@ TIER 2 — PARSER FIXES (few hours each, contained scope)
   17. NEW-11     instanceoverride on particle objects
   18. NEW-14     usertextures field + $mediaThumbnail fallback
   19. NEW-28     instance field on image objects
+  20. NEW-39     gradient_color community effect renders solid black (TechnoBeat)
 
 TIER 3 — RENDERING FIXES (significant work, high impact)
   20. NEW-08     autosize: true in model JSONs (grey screen fix)          [FIXED @ a768428]
@@ -503,6 +507,77 @@ NEW-38: colorBlendMode pass reads its own GL_BLEND source alpha from an FBO that
   Kept as defensive hardening (not the actual fix, but harmless and still correct):
     src/WallpaperEngine/Render/CWallpaper.h / .cpp (resetGLState)
     src/WallpaperEngine/Render/RenderContext.cpp (captureGLState/restoreGLState)
+  Also fixed, same hazard class, different trigger: composelayer-style base "copy"
+  passes whose material explicitly reads "_rt_FullFrameBuffer" (materials/util/
+  composelayer.json's own `"textures": ["_rt_FullFrameBuffer"]`) now get the same
+  shadow-FBO treatment when they end up as an object's final, untargeted pass.
+  Commit: 1f79fa5. Confirmed via isolated testing to be a real, reachable hazard
+  in that specific configuration -- NOT, as it turned out, the cause of
+  TechnoBeat's default-config black rectangle (see NEW-39, a separate bug found
+  while chasing this one down). See CPass::render()'s own comment for the general
+  pattern (now 3 confirmed instances: CParticle REFRACT, this pass, colorBlendMode).
+
+NEW-39: TechnoBeat's "gradient_color" community effect (workshop 2552475732)      [PENDING / TIER 2]
+        renders its target solid black instead of a blue-pink gradient
+  Repro: --bg 2249718613 (TechnoBeat), default config, screenshot HDMI-A-2.
+  A ~1230x1230 (0.902 scale -> ~1109x1109 effective) "Base backdrop" solidlayer
+  object (id 598), centered almost exactly on the scene, renders solid opaque
+  black and obscures the character artwork behind it. Originally suspected to be
+  an uninitialized-audio-uniform bug (feeding a garbage/huge value into the
+  Simple_Audio_Bars shader's bar-height computation, making `bar=1` fill the
+  whole quad) -- that hypothesis is DISPROVEN:
+    - `--no-audio-processing` (the actual audio-disable flag; `--silent` only
+      mutes output volume and does NOT disable capture/processing -- confirmed
+      via ApplicationContext.cpp, a correction to the original ask) swaps in the
+      base PlaybackRecorder class (zero-initialized audio16/32/64 arrays, never
+      touched by any FFT computation) instead of PulseAudioPlaybackRecorder.
+      Screenshot is pixel-identical to the default run -- solid black either way.
+    - There IS real, actively-playing system audio on this machine throughout
+      testing (confirmed via `pactl list sink-inputs`, two uncorked/playing
+      streams) -- so every earlier `--silent`-only test was already exposed to
+      genuine live audio capture, never a true "no audio device" scenario, and
+      it made no difference either way.
+  ACTUAL isolation (systematic --render-debug skip-object/skip-effect):
+    - Object 598 alone accounts for the entire black region (skip-object=598 ->
+      character renders perfectly, grid backdrop pattern and all).
+    - Object 598 has two effects: "transform" (id 610, bass-reactive scale via
+      a real SceneScript `export function update()` + `engine.registerAudioBuffers()`
+      -- confirmed NOT the cause, skip-effect=610 changes nothing) and
+      "gradient_color" (id 606, workshop 2552475732 -- confirmed the cause,
+      skip-effect=606 alone fully fixes it, identical to skipping the whole object).
+    - The object's OWN base pass (materials/util/solidlayer.json, shader "flat")
+      correctly outputs opaque white (g_Color/g_Alpha both wired from the
+      object's own color="1 1 1"/alpha=1 via CPass.cpp:408-409) -- confirmed via
+      direct glReadPixels at the object's actual on-screen position (not its
+      geometric scene-center, an earlier mistake in this same investigation)
+      showing correct (216,216,216,255) clearcolor-matching content at every
+      frame checked, 0 through 9, including the exact frame the screenshot is
+      captured at. So the corruption happens specifically inside gradient_color's
+      own pass, not upstream.
+  Candidate mechanisms found reading shaders/workshop/2552475732/effects/
+  gradient_color.frag (NOT yet confirmed which, if either, is the actual cause --
+  next session should instrument this shader's actual inputs directly):
+    - `uniform sampler2D g_Texture0; // {"material":"framebuffer","label":...,"hidden":true}`
+      has NO "default" key in its annotation (only "material", a UI-editor label
+      ShaderUnit::parseParameterConfiguration's texture-default path never reads)
+      and the pass's own material JSON provides `"textures": [null, "util/white"]`
+      (index 0 is null) -- so g_Texture0 has no resolvable default at all from
+      either source, and resolveTexture0() should fall back to this->m_input.
+      Whether that fallback is what's actually wrong (e.g. resolves to something
+      with alpha=0 or otherwise unexpected) is unconfirmed.
+    - `ApplyBlending()` (common_blending.h) has explicit `#if BLENDMODE == N`
+      branches only for N=1..32 -- there is no `BLENDMODE == 0` branch, despite
+      the object's own pass explicitly setting `"BLENDMODE": 0`. Falls through to
+      the final unconditional `return mix(A, BlendNormal(A,B), opacity)`, which
+      compiles fine and should mathematically still produce the gradient color
+      (opacity=u_Opacity*mask=1 selects B=gradient fully) -- but this gap (no
+      explicit "Normal"/0 case despite it being the combo's implied default) is
+      suspicious and worth checking whether some other codepath treats a
+      "discovered" 0-valued combo differently than an explicitly-defined one.
+  Files: shaders/workshop/2552475732/effects/gradient_color.frag (inside
+    TechnoBeat's own scene.pkg, not lwe's bundled assets -- extract via
+    --pkg-validate + manual offset read to inspect), src/WallpaperEngine/Render/
+    Shaders/ShaderUnit.cpp (parseParameterConfiguration, texture default handling)
 
 ===================================================================
 PHASE 3 — NEW FLAGS FOR MURAL
@@ -570,7 +645,7 @@ Gwen Stacy                    | 3002198572 | 04(0021u)✓ 09 NEW-05✓ NEW-08✓
 Sky of Zelda                  | 1977866140 | 04✓ NEW-05✓ NEW-08✓ NEW-38✓   | RENDERS
 Scarlet Witch                 | 2186389461 | 04✓ NEW-05✓ NEW-08✓ NEW-36 NEW-38✓ | RENDERS
 Gengar 2                      | 3244466773 | 04✓(0020) NEW-05✓ NEW-08✓ NEW-38✓ | RENDERS
-TechnoBeat                    | 2249718613 | 04(0013)✓ NEW-05✓ NEW-08✓ NEW-?? | BROKEN — confirmed 2026-08-17 via --screenshot: NOT the old grey-screen symptom. Shows a solid black rectangle covering most of the frame's center, character faintly visible through it, over an otherwise-correct light-grey background. Log shows the Simple_Audio_Bars effect shader being swapped for a zcompat compatibility version repeatedly. New, distinct, not-yet-root-caused bug — under active investigation.
+TechnoBeat                    | 2249718613 | 04(0013)✓ NEW-05✓ NEW-08✓ NEW-39 | BROKEN — root-caused 2026-08-17 to NEW-39: object 598's "gradient_color" effect (workshop 2552475732) renders solid black instead of a gradient; audio-uniform/Simple_Audio_Bars/composelayer feedback-hazard theories all tested and disproven, see NEW-39. Not the same bug as NEW-38 despite similar symptom.
 Porsche 911 GT3 (clock)        | 3044659344 | NEW-29✓                       | RENDERS — confirmed 2026-08-17 via --screenshot + live instrumentation: clock text renders correct live wall-clock time (captured showing "12:46" at 12:46:59 actual time), updates ~30x/sec matching --fps 30. NEW-29's update() hook confirmed fully working, no fix needed.
 Senran Kagura GIF             | (none)     | 04(0001) NEW-05 NEW-08 NEW-33 | CORNER
 Windows 7 Remastered          | 3514379430 | 10 NEW-08 NEW-12(all types)   | GREY
