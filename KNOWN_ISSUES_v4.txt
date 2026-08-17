@@ -65,7 +65,27 @@ Last updated: 2026-08-17 (session 6 — NEW-38 root-caused and fixed: colorBlend
   zooms the effect's UV sampling outward from center, making the cat
   smaller/farther away -- correct semantics for a literal distance control,
   not a broadcast failure. NEW-09 corrected to WONTFIX with the full
-  instrumented evidence; no code change made since none was needed.)
+  instrumented evidence; no code change made since none was needed.
+  Session 9: implement NEW-14 (MPRIS thumbnail retrieval). Before writing
+  any code, found a full, real, already-committed D-Bus MPRIS client
+  (DBusMediaSource.cpp) wired end-to-end through MediaCoverAdapter/
+  AlbumTexture/TextureCache -- the original NEW-14 diagnosis ("lwe never
+  implements MPRIS thumbnail retrieval") was wrong. Verified with a real
+  art-providing player (VLC, playing a local file with embedded cover art)
+  that retrieval genuinely works: hasThumbnail correctly becomes true, a
+  real artUrl is parsed and a valid image decodes. NEW-14 marked CONFIRMED
+  WORKING. But Lofi Cafe's black rectangle persisted even with real art
+  available -- root-caused to a SEPARATE, genuinely-still-open bug: effect-
+  level scripted `visible` fields (mediaThumbnailChanged's thisObject.
+  visible assignment) are parsed but never registered with the script
+  engine, so they never execute. This is exactly NEW-32's already-tracked
+  scope, confirmed still accurate (not stale like NEW-09/NEW-29 were) via
+  this real end-to-end test, and root-caused precisely: CImage.cpp never
+  calls queueScript() for an ImageEffect's own visible field, unlike
+  CPass::registerScriptedConstant() which does exactly this for pass
+  constants. Lofi Cafe's status stays PARTIAL, not RENDERS -- corrected
+  the plan to mark it fixed once the VLC test proved otherwise. No code
+  fix implemented this session (NEW-32 needs its own dedicated pass).)
 Mural version: 0.2.0 (GUI) / 0.3.0-alpha (lwe fork in progress)
 lwe fork: https://github.com/ian-vinson/linux-wallpaperengine
 lwe upstream: https://github.com/Almamu/linux-wallpaperengine
@@ -100,7 +120,7 @@ TIER 2 — PARSER FIXES (few hours each, contained scope)
   15. NEW-12     User property dict bindings on ALL field types
   16. NEW-26     visible.user as nested condition dict (combo value matching)
   17. NEW-11     instanceoverride on particle objects
-  18. NEW-14     usertextures field + $mediaThumbnail fallback
+  18. NEW-14     usertextures field + $mediaThumbnail fallback  [CONFIRMED WORKING -- retrieval; see NEW-32]
   19. NEW-28     instance field on image objects
   20. NEW-39     gradient_color community effect renders solid black (TechnoBeat) [FIXED]
   21. NEW-40     parent `visible` property not propagated to child objects (Windows 7) [FIXED]
@@ -370,26 +390,53 @@ NEW-13: HLSL/DirectX function aliases in shader preprocessor        [PENDING / T
   Confirmed in Maxwell Cat VHS and gradient_color shaders.
   File: src/WallpaperEngine/Render/Shaders/Compiler/CShaderPreprocessor.cpp
 
-NEW-14: usertextures field on effect passes                         [PENDING / TIER 2]
+NEW-14: usertextures field on effect passes                         [CONFIRMED WORKING -- retrieval pipeline; see NEW-32 for the remaining blocker]
   string: slot overridden by user-property image
   system: {"name":"$mediaThumbnail","type":"system"} → MPRIS album art
   system: {"name":"$mediaPreviousThumbnail","type":"system"}
-  Fix: Parse without crash; fall back to textures[i] when no user image.
-  CONFIRMED real-world sighting 2026-08-17 on Lofi Cafe (2370927443): object
-  2562 ("Cube") is a "now playing" album-art display -- its two overlay
-  effects ("Current/Previous album cover") both key off {"name":
-  "$mediaThumbnail","type":"system"} and only turn visible via a
-  mediaThumbnailChanged() script callback (thisObject.visible =
-  event.hasThumbnail). Since lwe never fires that event (no MPRIS thumbnail
-  retrieval implemented), hasThumbnail is permanently false, both effects
-  stay hidden, and the object's own base cutout image (a "removebg" PNG
-  frame meant to sit behind the album art) shows through as a solid black
-  rectangle -- confirmed via --render-debug skip-object=2562 removing it.
-  Not a crash or parse failure (this codebase already parses usertextures
-  fine), but the fallback behavior described above is still unimplemented:
-  there's no path that ever supplies a real thumbnail, so any workshop
-  wallpaper using this common "album art frame" pattern will show this
-  exact black-rectangle symptom by default.
+  ORIGINAL diagnosis (2026-08-17, earlier this session): lwe never implements
+  MPRIS thumbnail retrieval at all, so hasThumbnail is permanently false.
+  This was WRONG -- disproven by actually reading the code before assuming.
+  CORRECTED 2026-08-17 (later same session): a full, real MPRIS retrieval
+  pipeline already exists and is wired end-to-end:
+    - src/WallpaperEngine/Media/DBusMediaSource.cpp: real libdbus client.
+      Connects to the session bus, detects any org.mpris.MediaPlayer2.*
+      player via ListNames, does an initial Metadata/PlaybackStatus fetch,
+      and installs a PropertiesChanged signal filter so it reacts to track
+      changes in real time (event-driven, not polling every frame --
+      Position is the only thing polled, on m_updateInterval, currently
+      2000ms). parseMetadata() reads mpris:artUrl directly into
+      MediaInfo::url (std::optional<string>).
+    - ScriptEngine::notifyMediaUpdate() sets hasThumbnail = media.url.has_
+      value() and fires mediaPropertiesChanged/mediaPlaybackChanged/
+      mediaTimelineChanged/mediaThumbnailChanged on every script module.
+    - FileSystem/Adapters/MediaCover.cpp mounts a virtual "$mediaThumbnail"
+      path, strips a file:// prefix off the stored url, and hands back a
+      real file stream (only file:// URLs are supported -- fine in
+      practice, since every MPRIS player checked here, mpv/vlc-style local
+      playback, produces file:// art, not remote URLs).
+    - Render/AlbumTexture.cpp reads that stream via stb_image and uploads
+      a real GL texture; Render/TextureCache.cpp invalidates it via
+      addAlbumArtListener(), which only fires on an actual artUrl change,
+      not per-frame.
+  VERIFIED END-TO-END with a real art-providing player (2026-08-17): started
+  VLC (--intf dummy --extraintf dbus) looping a local mp3 with an embedded
+  cover (ffmpeg-muxed test file), confirmed via direct D-Bus query
+  (busctl --user get-property ... Metadata) that VLC exposes a real
+  mpris:artUrl pointing to a VLC-cached jpg (~/.cache/vlc/art/arturl/.../
+  art.jpg, verified as a valid 500x500 JPEG). Paused the other active MPRIS
+  source (Firefox, playing a YouTube tab with no artUrl at all -- that
+  absence is itself correct MPRIS behavior for that source, not a bug) so
+  VLC was unambiguously selected. Instrumented the actual runtime values:
+  DBusMediaSource correctly detects and selects the vlc player, parses the
+  real artUrl, and ScriptEngine::notifyMediaUpdate() correctly reports
+  hasThumbnail=true with the valid file path. The retrieval/decode side of
+  this feature works exactly as designed.
+  Remaining gap: even with hasThumbnail=true and a valid image, Lofi Cafe's
+  album-art overlay still didn't render (see NEW-32) -- that's a SEPARATE,
+  still-open bug in how effect-level scripted `visible` fields are (not)
+  wired to the script engine, not a retrieval problem. Do not re-open this
+  entry for that symptom; see NEW-32 instead.
 
 NEW-15: ledsource field on image objects                            [PENDING / TIER 1]
   bool, hardware LED lighting hint. Safe to ignore, must parse.
@@ -509,7 +556,7 @@ NEW-31: thisScene.getLayer() + layer method API                     [PENDING / T
   Confirmed use in: Pixels (timezone offsets), JDM (vinyl spin),
     Stardew Valley (sun position), Windows 7 (layer queries).
 
-NEW-32: Media integration SceneScript export hooks                  [PENDING / TIER 5]
+NEW-32: Media integration SceneScript export hooks                  [PENDING / TIER 5 -- root-caused 2026-08-17]
   mediaPropertiesChanged(event) — fires on track change, provides
     artist, title, album metadata
   mediaThumbnailChanged(event) — fires when album art updates
@@ -517,6 +564,47 @@ NEW-32: Media integration SceneScript export hooks                  [PENDING / T
   mediaTimelineChanged(event)  — fires on seek/position update
   Wallpapers affected: JDM Anime, Pixels, Bunk, Steam Summer Sale,
     Blue Archive Yuuka, Floating Cat, any with $mediaThumbnail.
+  Correction: this entry itself was already accurate (unlike NEW-09/NEW-29,
+  which turned out to be stale on closer inspection) -- confirmed genuinely
+  still PENDING via a real end-to-end test.
+  Root-caused 2026-08-17 while verifying NEW-14 (MPRIS thumbnail retrieval,
+  now confirmed working -- see its entry) against Lofi Cafe (2370927443)
+  with a real art-providing MPRIS player (VLC) active. Even with
+  ScriptEngine::notifyMediaUpdate() correctly firing mediaThumbnailChanged
+  with hasThumbnail=true and a valid, verified image file, object 2562's
+  album-art overlay effects ("Current/Previous album cover") never became
+  visible -- the black rectangle persisted, pixel-identical to the no-art
+  case.
+  Exact mechanism: these effects' visibility is controlled by a SCRIPT
+  directly on the effect's own "visible" field (ImageEffect::visible, a
+  UserSettingUniquePtr with a "script" source implementing exactly
+  `export function mediaThumbnailChanged(event) { thisObject.visible =
+  event.hasThumbnail; }`) -- not a pass constant (constantshadervalues) and
+  not an object-level property. DynamicValueParser correctly parses this
+  script and stores it via DynamicValue::setScriptSource(), but NOTHING
+  ever calls ScriptEngine::queueScript() for it. Every actual queueScript()
+  call site was checked directly: CPass::registerScriptedConstant() (only
+  for pass constantshadervalues), CText.cpp (only the text value's own
+  script), and ScriptableObject.cpp:44 (only object-level registerProperty()
+  entries: origin/scale/angles/visible/alpha/color/parallaxDepth on the
+  OBJECT itself). CImage.cpp reads effect->visible->value->getBool() at
+  setup time (lines 44/559/618) to decide whether to build passes, but
+  never registers the DynamicValue's script with the engine at all --
+  so mediaThumbnailChanged (and by the same mechanism,
+  mediaPropertiesChanged/mediaPlaybackChanged/mediaTimelineChanged, if any
+  effect-level field scripts against them) never actually executes, and the
+  effect's `visible` stays frozen at its static JSON default (false) no
+  matter what real media data is available.
+  Fix (not yet implemented): CImage needs to call queueScript() for any
+  ImageEffect whose visible->value->getScriptSource() is set, the same way
+  CPass::registerScriptedConstant() does for pass constants -- likely at
+  effect-setup time, keyed uniquely per effect (mirroring CPass's own
+  reasoning for keying constants by pass address, since effect ids can also
+  collide/be missing).
+  Files: src/WallpaperEngine/Render/Objects/CImage.cpp (effect setup, lines
+    ~44/559/618 -- needs the registration added), src/WallpaperEngine/
+    Render/Objects/Effects/CPass.cpp:1079-1109 (registerScriptedConstant(),
+    the pattern to mirror).
 
 NEW-33: orthogonalprojection.auto=true                             [PENDING / TIER 4]
   Seen in Senran Kagura GIF template and other simple scene wallpapers.
@@ -875,7 +963,7 @@ Real-Time World Map (web)     | 3100731584 | NEW-07a (props only)          | BLA
 Subaru (Hololive)             | 3448290956 | 04 10 NEW-05 NEW-08           | GREY
 Shiina Mashiro                | 3351163962 | 04(0021u) 10 NEW-08           | PARTIAL — confirmed 2026-08-17 via --screenshot: character/background render correctly, clock/date work ("14:43 2026.08.17"), but a CJK glyph rendering bug on the weekday label — "下午"/"Afternoon" render stacked with a stray strikethrough-looking overlap, and the weekday text shows mojibake/tofu boxes (missing glyphs) instead of a real day name. Old GREY status was stale.
 Music Cat                     | 2149068390 | 04(0013)✓ NEW-09(WONTFIX)     | RENDERS — confirmed 2026-08-17: cat, headphones, music notes, background all correct. NEW-09 corrected — the "Distance" slider (scalar "scale" property → g_Scale vec2 uniform) DOES broadcast correctly (verified via direct uniform instrumentation: scale=1/3/5 → g_Scale=(1,1)/(3,3)/(5,5)); increasing it makes the cat smaller because the bound effect's shader zooms its UV sampling outward from center (higher scale = wider/more zoomed-out texture region), which is standard "distance = farther away = smaller" semantics, not a broadcast failure. No code fix needed.
-Neon Cafe lofi ("Lofi Cafe")  | 2370927443 | 04 10 NEW-05 NEW-08 NEW-14    | PARTIAL — confirmed 2026-08-17 via --screenshot + --render-debug skip-object isolation: renders beautifully overall (neon signage, correct clock and date), but the chalkboard-shaped "now playing" prop shows a solid black rectangle. NOT the composelayer object (3479, ruled out directly) and NOT the _rt_FullFrameBuffer hazard family — root-caused to object 2562 ("Cube"), a media-thumbnail display whose base cutout image (models/workshop/3200298808/Sans_titre__2_-removebg-preview.json) shows through because both its overlay effects ("Current/Previous album cover", bound to the {"name":"$mediaThumbnail","type":"system"} usertexture) stay hidden via mediaThumbnailChanged()'s event.hasThumbnail, which is always false since lwe doesn't implement MPRIS thumbnail retrieval — this is NEW-14, now confirmed with a real sighting instead of just a parsing-level concern. Old PLACEHOLDER status was stale.
+Neon Cafe lofi ("Lofi Cafe")  | 2370927443 | 04 10 NEW-05 NEW-08 NEW-32    | PARTIAL — confirmed 2026-08-17 via --screenshot + --render-debug skip-object isolation: renders beautifully overall (neon signage, correct clock and date), but the chalkboard-shaped "now playing" prop (object 2562, "Cube") shows a solid black rectangle. NOT the composelayer object (3479, ruled out directly) and NOT the _rt_FullFrameBuffer hazard family. Re-verified with a REAL art-providing MPRIS player active (VLC, confirmed via direct D-Bus query to expose a valid mpris:artUrl) — MPRIS thumbnail retrieval itself works correctly end-to-end (NEW-14 confirmed working: hasThumbnail=true, valid decoded file), but the black rectangle persists unchanged regardless. Real root cause is NEW-32: the overlay effects' visibility is driven by a script directly on the effect's own "visible" field (mediaThumbnailChanged setting thisObject.visible), and CImage never registers that script with the script engine (queueScript() is only ever called for pass constants/text/object properties, never for an effect's own visible field) — so it never executes and the effect stays hidden at its static default regardless of real media data. Old PLACEHOLDER status was stale, but this is still a real bug (NEW-32), not RENDERS.
 Gwen Stacy                    | 3002198572 | 04(0021u)✓ 09 NEW-05✓ NEW-08✓ | RENDERS — confirmed 2026-08-17 via --screenshot: head/hair/torso/arm all correctly connected and proportioned, no scattered limbs. Old BROKEN status was stale (MDLV0019 puppet fix already landed).
 Sky of Zelda                  | 1977866140 | 04✓ NEW-05✓ NEW-08✓ NEW-38✓   | RENDERS
 Scarlet Witch                 | 2186389461 | 04✓ NEW-05✓ NEW-08✓ NEW-36 NEW-38✓ | RENDERS
