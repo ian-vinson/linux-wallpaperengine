@@ -13,7 +13,30 @@ Last updated: 2026-08-17 (session 6 — NEW-38 root-caused and fixed: colorBlend
   itself then root-caused and FIXED: ColorBuilder::parse()'s ambiguous "no decimal
   point -> 0-255 integer" heuristic silently misparsed whole-number float colors
   like "1 1 1" (documented valid white) as near-black — removed the int-notation
-  branch entirely; TechnoBeat's black rectangle confirmed gone via --screenshot)
+  branch entirely; TechnoBeat's black rectangle confirmed gone via --screenshot;
+  full test-matrix re-verification pass via --screenshot on 13 more wallpapers:
+  Gengar 100+/Zelda BotW/JDM Anime/Anime Bunk all stale PARTIAL-or-worse statuses
+  corrected to RENDERS; Shiina Mashiro upgraded from GREY to PARTIAL (CJK glyph
+  bug on weekday label survives, not blocking); Music Cat re-confirmed PARTIAL/
+  NEW-09; Mono No Aware re-confirmed BROKEN (giant cat); Chainsaw Man Reze
+  downgraded PARTIAL->BROKEN (camera renders from inside the model); Lofi Cafe
+  and Windows 7 Remastered both newly confirmed PARTIAL with solid-black-
+  rectangle symptoms that LOOK like the NEW-38/NEW-39 _rt_FullFrameBuffer
+  hazard family but, on actual isolation testing (--render-debug skip-object,
+  not guessing from the screenshot alone), are BOTH something else entirely:
+  Windows 7's black box is object 147, a solidlayer child of a parent object
+  whose own `visible` (a user-toggle) defaults to false -- lwe never
+  propagates parent visibility to children at all, so hidden-by-default UI
+  groups render anyway (NEW bug, logged as NEW-40); Lofi Cafe's black box is
+  object 2562, a media-thumbnail ("album cover") display whose cutout base
+  image shows through because both of its $mediaThumbnail overlay effects
+  stay hidden (lwe doesn't implement MPRIS thumbnail retrieval) -- this is
+  the already-tracked NEW-14, now confirmed with a real-world sighting.
+  Correcting the instinct to lump all "solid black rectangle" symptoms into
+  one hazard family: three near-identical-looking bugs (TechnoBeat, Windows 7,
+  Lofi Cafe) turned out to have three unrelated root causes. Jake Adventure
+  Time (untracked, no baseline) logged as UNKNOWN, too dark/noisy to judge
+  without a reference render)
 Mural version: 0.2.0 (GUI) / 0.3.0-alpha (lwe fork in progress)
 lwe fork: https://github.com/ian-vinson/linux-wallpaperengine
 lwe upstream: https://github.com/Almamu/linux-wallpaperengine
@@ -51,6 +74,7 @@ TIER 2 — PARSER FIXES (few hours each, contained scope)
   18. NEW-14     usertextures field + $mediaThumbnail fallback
   19. NEW-28     instance field on image objects
   20. NEW-39     gradient_color community effect renders solid black (TechnoBeat) [FIXED]
+  21. NEW-40     parent `visible` property not propagated to child objects (Windows 7)
 
 TIER 3 — RENDERING FIXES (significant work, high impact)
   20. NEW-08     autosize: true in model JSONs (grey screen fix)          [FIXED @ a768428]
@@ -294,6 +318,21 @@ NEW-14: usertextures field on effect passes                         [PENDING / T
   system: {"name":"$mediaThumbnail","type":"system"} → MPRIS album art
   system: {"name":"$mediaPreviousThumbnail","type":"system"}
   Fix: Parse without crash; fall back to textures[i] when no user image.
+  CONFIRMED real-world sighting 2026-08-17 on Lofi Cafe (2370927443): object
+  2562 ("Cube") is a "now playing" album-art display -- its two overlay
+  effects ("Current/Previous album cover") both key off {"name":
+  "$mediaThumbnail","type":"system"} and only turn visible via a
+  mediaThumbnailChanged() script callback (thisObject.visible =
+  event.hasThumbnail). Since lwe never fires that event (no MPRIS thumbnail
+  retrieval implemented), hasThumbnail is permanently false, both effects
+  stay hidden, and the object's own base cutout image (a "removebg" PNG
+  frame meant to sit behind the album art) shows through as a solid black
+  rectangle -- confirmed via --render-debug skip-object=2562 removing it.
+  Not a crash or parse failure (this codebase already parses usertextures
+  fine), but the fallback behavior described above is still unimplemented:
+  there's no path that ever supplies a real thumbnail, so any workshop
+  wallpaper using this common "album art frame" pattern will show this
+  exact black-rectangle symptom by default.
 
 NEW-15: ledsource field on image objects                            [PENDING / TIER 1]
   bool, hardware LED lighting hint. Safe to ignore, must parse.
@@ -596,6 +635,36 @@ NEW-39: TechnoBeat's "gradient_color" community effect (workshop 2552475732)    
     TechnoBeat's own scene.pkg -- extracted via --pkg-validate + manual offset
     read for the initial shader-source investigation, not modified).
 
+NEW-40: A parent object's `visible` property is never propagated to its    [PENDING / TIER 2]
+        children -- hidden-by-default UI groups render anyway
+  Repro: --bg 3514379430 (Windows 7 Remastered), default config, screenshot.
+  A solid black rectangle appears bottom-right of the screen. Isolated via
+  --render-debug skip-object to object 147 ("Uniforme", models/util/
+  solidlayer.json, shader "flat", scene.json color "0.00000 0.00000 0.00000"
+  -- a genuine, correctly-parsed black, NOT the NEW-39/ColorBuilder bug).
+  Object 147's own scene.json entry has no `visible` key at all (defaults to
+  true). Its PARENT, object 141 ("220_sin_titulo_20250702023324"), has
+  `"visible": {"user": "customimagewindow", "value": false}` -- an opt-in
+  "custom image window" feature meant to stay hidden until the user enables
+  it via a toggle property. Two sibling text objects (112, 695, both also
+  children of 141) show the placeholder value "idk_but_look_at_this.gif" for
+  the exact same reason -- confirmed visible in the same screenshot as small
+  text above the black box.
+  Root cause: nothing in the render path checks a parent's `visible` value
+  when deciding whether to draw a child -- CObject.cpp's parent-chain walk
+  (used for transform resolution, see resolveTransform()/localTransform())
+  is never consulted for visibility, and CImage/CText each only check their
+  OWN `visible` property (CImage.cpp:105/924, CText.cpp:111/415). A hidden
+  parent's children draw unconditionally.
+  Fix (not yet implemented): when evaluating an object's effective
+  visibility, walk up the parent chain (the same lookup CObject already has)
+  and require every ancestor's `visible` to also be true, not just the
+  object's own.
+  Files: src/WallpaperEngine/Render/CObject.cpp/.h (parent-chain walk to
+    extend), src/WallpaperEngine/Render/Objects/CImage.cpp:105,924,
+    src/WallpaperEngine/Render/Objects/CText.cpp:111,415 (each object's own
+    visibility check -- needs the parent-chain check added alongside).
+
 ===================================================================
 PHASE 3 — NEW FLAGS FOR MURAL
 ===================================================================
@@ -642,10 +711,10 @@ Wallpaper                     | ID         | Primary Issues                | Sta
 Cat (simple scene)            | 2891436791 | baseline                      | RENDERS
 Fishing frogs (video 4K)      | 3737237256 | baseline                      | RENDERS
 GTA 6 Girl (video)            | 3314492008 | Issue 01                      | RENDERS
-Gengar 100+ Palettes          | 3300031038 | 20✓ 21✓ NEW-01 10?            | PARTIAL
-Chainsaw Man Reze             | 3577990983 | 03✓ 11✓ NEW-12(visible)       | PARTIAL
+Gengar 100+ Palettes          | 3300031038 | 20✓ 21✓ NEW-01 10?            | RENDERS — confirmed 2026-08-17 via --screenshot: full Gengar illustration, live clock ("17 AUG 2026 14:42") and MPRIS-style track widget ("Bubbled Arachnid") all render correctly. Old PARTIAL status was stale.
+Chainsaw Man Reze             | 3577990983 | 03✓ 11✓ NEW-12(visible)       | BROKEN — confirmed 2026-08-17 via --screenshot: camera renders from effectively inside/on top of the model — extreme close-up of blurry, indistinguishable dark-red triangular shapes, no recognizable character silhouette. Wrong camera distance/FOV, worse than the old PARTIAL status suggested.
 Cyberpunk Lucy                | 3521337568 | 04 07 08 NEW-02               | GREY
-Zelda BotW                    | 1207182909 | NEW-03 NEW-12(volume)         | PARTIAL
+Zelda BotW                    | 1207182909 | NEW-03 NEW-12(volume)         | RENDERS — confirmed 2026-08-17 via --screenshot: clean illustration with particle/glow effects, nothing visibly broken (NEW-12 is an audio-volume issue, not visible in a screenshot). Old PARTIAL status was stale.
 Ocarina of Time               | 3737268876 | 04 07 NEW-04                  | UNTESTED
 Maxwell Cat (Dingus)          | 2916644233 | 04(0018) 05 NEW-06            | UNTESTED
                               |            | NEW-11 NEW-12 NEW-13          |
@@ -655,9 +724,9 @@ Perfect Wallpaper (web)       | 884307090  | NEW-07 + DRM tripwire         | STA
 Heckdivers (web/React)        | 3235505289 | NEW-07b (viewport only)       | NEAR WORKING
 Real-Time World Map (web)     | 3100731584 | NEW-07a (props only)          | BLANK
 Subaru (Hololive)             | 3448290956 | 04 10 NEW-05 NEW-08           | GREY
-Shiina Mashiro                | 3351163962 | 04(0021u) 10 NEW-08           | GREY
+Shiina Mashiro                | 3351163962 | 04(0021u) 10 NEW-08           | PARTIAL — confirmed 2026-08-17 via --screenshot: character/background render correctly, clock/date work ("14:43 2026.08.17"), but a CJK glyph rendering bug on the weekday label — "下午"/"Afternoon" render stacked with a stray strikethrough-looking overlap, and the weekday text shows mojibake/tofu boxes (missing glyphs) instead of a real day name. Old GREY status was stale.
 Music Cat                     | 2149068390 | 04(0013)✓ NEW-09              | PARTIAL — confirmed 2026-08-17 via --screenshot: renders correctly (cat, headphones, music notes, background all correct) but cat is tiny/small in frame instead of filling it — Distance slider (scalar "scale" property) never broadcasts to the constantshadervalues.scale vec2 it's bound to (NEW-09), not a NEW-29 issue
-Neon Cafe lofi                | (various)  | 04 10 NEW-05 NEW-08           | PLACEHOLDER
+Neon Cafe lofi ("Lofi Cafe")  | 2370927443 | 04 10 NEW-05 NEW-08 NEW-14    | PARTIAL — confirmed 2026-08-17 via --screenshot + --render-debug skip-object isolation: renders beautifully overall (neon signage, correct clock and date), but the chalkboard-shaped "now playing" prop shows a solid black rectangle. NOT the composelayer object (3479, ruled out directly) and NOT the _rt_FullFrameBuffer hazard family — root-caused to object 2562 ("Cube"), a media-thumbnail display whose base cutout image (models/workshop/3200298808/Sans_titre__2_-removebg-preview.json) shows through because both its overlay effects ("Current/Previous album cover", bound to the {"name":"$mediaThumbnail","type":"system"} usertexture) stay hidden via mediaThumbnailChanged()'s event.hasThumbnail, which is always false since lwe doesn't implement MPRIS thumbnail retrieval — this is NEW-14, now confirmed with a real sighting instead of just a parsing-level concern. Old PLACEHOLDER status was stale.
 Gwen Stacy                    | 3002198572 | 04(0021u)✓ 09 NEW-05✓ NEW-08✓ | RENDERS — confirmed 2026-08-17 via --screenshot: head/hair/torso/arm all correctly connected and proportioned, no scattered limbs. Old BROKEN status was stale (MDLV0019 puppet fix already landed).
 Sky of Zelda                  | 1977866140 | 04✓ NEW-05✓ NEW-08✓ NEW-38✓   | RENDERS
 Scarlet Witch                 | 2186389461 | 04✓ NEW-05✓ NEW-08✓ NEW-36 NEW-38✓ | RENDERS
@@ -665,14 +734,15 @@ Gengar 2                      | 3244466773 | 04✓(0020) NEW-05✓ NEW-08✓ NEW
 TechnoBeat                    | 2249718613 | 04(0013)✓ NEW-05✓ NEW-08✓ NEW-39✓ | RENDERS — confirmed 2026-08-17 via --screenshot: NEW-39 fixed (ColorBuilder::parse's ambiguous int/float heuristic misparsed "1 1 1" gradient colors as near-black); object 598's black rectangle gone, character renders normally behind it.
 Porsche 911 GT3 (clock)        | 3044659344 | NEW-29✓                       | RENDERS — confirmed 2026-08-17 via --screenshot + live instrumentation: clock text renders correct live wall-clock time (captured showing "12:46" at 12:46:59 actual time), updates ~30x/sec matching --fps 30. NEW-29's update() hook confirmed fully working, no fix needed.
 Senran Kagura GIF             | (none)     | 04(0001) NEW-05 NEW-08 NEW-33 | CORNER
-Windows 7 Remastered          | 3514379430 | 10 NEW-08 NEW-12(all types)   | GREY
-JDM Anime (vinyl/MPRIS)       | 3430675494 | 10 NEW-08 NEW-12 NEW-28       | OFF-SCREEN
+Windows 7 Remastered          | 3514379430 | 10 NEW-08 NEW-12(all types) NEW-40 | PARTIAL — confirmed 2026-08-17 via --screenshot + --render-debug skip-object isolation: Windows 7 logo/background/particles render correctly, but a large solid black rectangle bottom-right (next to text labels reading "idk_but_look_at_this.gif" — themselves just an artist's text note, not a real GIF player). NOT the _rt_FullFrameBuffer hazard — root-caused to object 147 ("Uniforme", a solidlayer with a genuine, correctly-parsed color of "0 0 0"), a child of object 141 whose own `visible` property (user toggle "customimagewindow") defaults to false; lwe never propagates a parent's visible=false down to its children, so this whole hidden-by-default UI group (147 plus sibling text objects 112/695) renders anyway. New bug, logged as NEW-40. Old GREY status was stale.
+JDM Anime (vinyl/MPRIS)       | 3430675494 | 10 NEW-08 NEW-12 NEW-28       | RENDERS — confirmed 2026-08-17 via --screenshot: full rain-soaked Supra + character illustration, correctly framed. Small blank white rectangle bottom-left (empty MPRIS media-widget placeholder), minor. Old OFF-SCREEN status was stale.
 Stardew Valley Day/Night      | various    | 10 NEW-05 NEW-08 NEW-21+      | GREY
-Anime Bunk (bedroom)          | 2134765860 | 10 NEW-08 NEW-29 NEW-30       | GREY
+Anime Bunk (bedroom)          | 2134765860 | 10 NEW-08 NEW-29 NEW-30       | RENDERS — confirmed 2026-08-17 via --screenshot: full cozy-bedroom scene, correct live clock ("14:44:11") and date ("Monday, August 17"), no visible defects. Old GREY status was stale.
 Steam Summer Sale 2023        | 3000562427 | NEW-29 NEW-30 NEW-32          | STATIC
 Floating Cat                  | 3367988661 | NEW-12(visible) NEW-29        | NO CLOCK
 Pixels (fake OS desktop)      | 3122339805 | 10 NEW-08 NEW-12 NEW-26 NEW-29| GREY
-Mono No Aware (giant cat)     | 3416122407 | 10(parallaxDepth mag)         | GIANT CAT
+Mono No Aware (giant cat)     | 3416122407 | 10(parallaxDepth mag)         | BROKEN — confirmed 2026-08-17 via --screenshot: cat is still massively oversized, overlapping the "MONDAY 17 AUG 2026" text and the car model. parallaxDepth magnification bug confirmed still open.
+Jake Adventure Time ("jake.") | 3353695150 | untracked                     | UNKNOWN — confirmed 2026-08-17 via --screenshot: extremely dark, noisy scene — a faint smiley face barely visible through heavy TV-static-like grain, plus a stray "1" digit fragment at the top-right edge (looks like a partially-rendered clock/text element). Can't tell if the darkness/noise level is the intended art style or a rendering bug without a reference (e.g. Windows preview or Wallpaper Engine's own render).
 Blue Archive Yuuka (4K)       | 3253330537 | 10 NEW-05 NEW-08 NEW-12       | GREY
 Chinese Lofi Dragon           | 3233141951 | NEW-30(SceneScript music sel) | ALL SONGS
 Zelda Ambient Music           | 1339064732 | NEW-12(volume on sound)       | CUTS OUT
