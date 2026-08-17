@@ -857,7 +857,7 @@ void CImage::setupPasses () {
 }
 
 bool CImage::shouldRenderFinalPass (bool isLastPass) const {
-    if (!isLastPass || !this->getImage ().visible->value->getBool ()) {
+    if (!isLastPass || !this->getImage ().visible->value->getBool () || !this->ancestorsVisible (this->getImage ())) {
 	return false;
     }
 
@@ -921,7 +921,7 @@ void CImage::render () {
 	return;
     }
 
-    if (!this->getImage ().visible->value->getBool ()) {
+    if (!this->getImage ().visible->value->getBool () || !this->ancestorsVisible (this->getImage ())) {
 	return;
     }
 

@@ -48,6 +48,17 @@ protected:
      */
     [[nodiscard]] static ResolvedTransform localTransform (const Object& object);
 
+    /**
+     * Walks the object's parent chain (if any) and requires every ancestor to be visible.
+     * Each object type keeps its own "visible" (image.visible, text.visible, etc, falling back
+     * to the generic ObjectData::groupVisible for types with no dedicated field, e.g. Sound) --
+     * this only checks ANCESTORS, not the object itself, so callers combine it with their own
+     * existing visible check (e.g. `image.visible->value->getBool() && ancestorsVisible(image)`).
+     * Nothing previously walked this chain for visibility (only resolveTransform did, for
+     * transforms), so a parent's visible=false was never propagated to its children -- see NEW-40.
+     */
+    [[nodiscard]] bool ancestorsVisible (const Object& object) const;
+
 private:
     Wallpapers::CScene& m_scene;
     const Object& m_object;

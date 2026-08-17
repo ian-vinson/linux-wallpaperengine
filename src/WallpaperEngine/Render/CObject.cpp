@@ -21,6 +21,22 @@ glm::vec2 rotateVec2 (const glm::vec2& value, float angle) {
     const float sinAngle = std::sin (angle);
     return { value.x * cosAngle - value.y * sinAngle, value.x * sinAngle + value.y * cosAngle };
 }
+
+bool localVisibility (const Object& object) {
+    if (object.is<Image> ()) {
+	return object.as<Image> ()->visible->value->getBool ();
+    }
+    if (object.is<Text> ()) {
+	return object.as<Text> ()->visible->value->getBool ();
+    }
+    if (object.is<Particle> ()) {
+	return object.as<Particle> ()->visible->value->getBool ();
+    }
+    if (object.is<Model3D> ()) {
+	return object.as<Model3D> ()->visible->value->getBool ();
+    }
+    return object.groupVisible->value->getBool ();
+}
 } // namespace
 
 CObject::CObject (Wallpapers::CScene& scene, const Object& object) :
@@ -94,4 +110,30 @@ CObject::ResolvedTransform CObject::resolveTransform (const Object& object) cons
     }
 
     return resolved;
+}
+
+bool CObject::ancestorsVisible (const Object& object) const {
+    constexpr int kMaxParentDepth = 32;
+
+    const Object* current = &object;
+    int depth = 0;
+
+    while (current->parent.has_value ()) {
+	if (depth++ > kMaxParentDepth) {
+	    sLog.error ("Parent visibility chain is too deep; possible cycle at object id=", current->id);
+	    break;
+	}
+
+	const auto* parentObject = this->getScene ().getObject (current->parent.value ());
+	if (parentObject == nullptr) {
+	    break;
+	}
+
+	current = &parentObject->getObject ();
+	if (!localVisibility (*current)) {
+	    return false;
+	}
+    }
+
+    return true;
 }
