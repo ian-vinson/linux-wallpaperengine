@@ -2,7 +2,11 @@ MURAL — LWE COMPATIBILITY ISSUES TRACKER
 ==========================================
 Last updated: 2026-08-17 (session 6 — NEW-38 root-caused and fixed: colorBlendMode
   pass self-referential alpha read; ISSUE-04/NEW-05/NEW-08 confirmed fixed at a768428;
-  NEW-29 confirmed already fully implemented, no code change needed — see its entry)
+  NEW-29 confirmed already fully implemented, no code change needed — see its entry;
+  test matrix re-verified via --screenshot for Porsche 911 GT3/Music Cat/Gwen Stacy/
+  TechnoBeat — Porsche and Gwen Stacy now RENDERS (stale statuses), Music Cat's zoom
+  issue confirmed as NEW-09 not NEW-29, TechnoBeat shows a new black-rectangle symptom
+  distinct from its old grey-screen entry, under active investigation)
 Mural version: 0.2.0 (GUI) / 0.3.0-alpha (lwe fork in progress)
 lwe fork: https://github.com/ian-vinson/linux-wallpaperengine
 lwe upstream: https://github.com/Almamu/linux-wallpaperengine
@@ -560,13 +564,14 @@ Heckdivers (web/React)        | 3235505289 | NEW-07b (viewport only)       | NEA
 Real-Time World Map (web)     | 3100731584 | NEW-07a (props only)          | BLANK
 Subaru (Hololive)             | 3448290956 | 04 10 NEW-05 NEW-08           | GREY
 Shiina Mashiro                | 3351163962 | 04(0021u) 10 NEW-08           | GREY
-Music Cat                     | 2149068390 | 04(0013) NEW-09               | PARTIAL
+Music Cat                     | 2149068390 | 04(0013)✓ NEW-09              | PARTIAL — confirmed 2026-08-17 via --screenshot: renders correctly (cat, headphones, music notes, background all correct) but cat is tiny/small in frame instead of filling it — Distance slider (scalar "scale" property) never broadcasts to the constantshadervalues.scale vec2 it's bound to (NEW-09), not a NEW-29 issue
 Neon Cafe lofi                | (various)  | 04 10 NEW-05 NEW-08           | PLACEHOLDER
-Gwen Stacy                    | 3002198572 | 04(0021u) 09 NEW-05 NEW-08    | BROKEN
+Gwen Stacy                    | 3002198572 | 04(0021u)✓ 09 NEW-05✓ NEW-08✓ | RENDERS — confirmed 2026-08-17 via --screenshot: head/hair/torso/arm all correctly connected and proportioned, no scattered limbs. Old BROKEN status was stale (MDLV0019 puppet fix already landed).
 Sky of Zelda                  | 1977866140 | 04✓ NEW-05✓ NEW-08✓ NEW-38✓   | RENDERS
 Scarlet Witch                 | 2186389461 | 04✓ NEW-05✓ NEW-08✓ NEW-36 NEW-38✓ | RENDERS
 Gengar 2                      | 3244466773 | 04✓(0020) NEW-05✓ NEW-08✓ NEW-38✓ | RENDERS
-TechnoBeat                    | 2249718613 | 04(0013) NEW-05 NEW-08        | GREY (untested this session — PKG variant PKGV0013 confirmed OK via Music Cat, but TechnoBeat itself not re-screenshotted)
+TechnoBeat                    | 2249718613 | 04(0013)✓ NEW-05✓ NEW-08✓ NEW-?? | BROKEN — confirmed 2026-08-17 via --screenshot: NOT the old grey-screen symptom. Shows a solid black rectangle covering most of the frame's center, character faintly visible through it, over an otherwise-correct light-grey background. Log shows the Simple_Audio_Bars effect shader being swapped for a zcompat compatibility version repeatedly. New, distinct, not-yet-root-caused bug — under active investigation.
+Porsche 911 GT3 (clock)        | 3044659344 | NEW-29✓                       | RENDERS — confirmed 2026-08-17 via --screenshot + live instrumentation: clock text renders correct live wall-clock time (captured showing "12:46" at 12:46:59 actual time), updates ~30x/sec matching --fps 30. NEW-29's update() hook confirmed fully working, no fix needed.
 Senran Kagura GIF             | (none)     | 04(0001) NEW-05 NEW-08 NEW-33 | CORNER
 Windows 7 Remastered          | 3514379430 | 10 NEW-08 NEW-12(all types)   | GREY
 JDM Anime (vinyl/MPRIS)       | 3430675494 | 10 NEW-08 NEW-12 NEW-28       | OFF-SCREEN
