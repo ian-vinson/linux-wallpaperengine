@@ -9,14 +9,16 @@ using namespace WallpaperEngine::Data::Parsers;
 using namespace WallpaperEngine::Data::Utils;
 
 std::vector<MdlvMeshBlock> WallpaperEngine::Data::Parsers::findMdlvMeshBlocks (
-    const BinaryReader& reader, size_t markerSize, size_t endOffset, size_t meshHeaderSize, size_t vertexStride
+    const BinaryReader& reader, size_t markerSize, size_t endOffset, size_t meshHeaderSize
 ) {
     std::vector<MdlvMeshBlock> blocks;
     size_t offset = markerSize;
 
     while (offset + meshHeaderSize + sizeof (uint32_t) < endOffset) {
-	reader.base ().seekg (static_cast<std::streamoff> (offset + sizeof (uint32_t)), std::ios::beg);
+	reader.base ().seekg (static_cast<std::streamoff> (offset), std::ios::beg);
+	const uint32_t candidateFlags = reader.nextUInt32 ();
 	const uint32_t candidateVertexBytes = reader.nextUInt32 ();
+	const size_t vertexStride = skinnedVertexStrideForFlags (candidateFlags);
 	const size_t verticesOffset = offset + meshHeaderSize;
 	const size_t indexLengthOffset = verticesOffset + candidateVertexBytes;
 
@@ -37,7 +39,8 @@ std::vector<MdlvMeshBlock> WallpaperEngine::Data::Parsers::findMdlvMeshBlocks (
 	}
 
 	blocks.push_back (
-	    MdlvMeshBlock { .headerOffset = offset, .vertexBytes = candidateVertexBytes, .indexBytes = candidateIndexBytes }
+	    MdlvMeshBlock { .headerOffset = offset, .flags = candidateFlags, .vertexBytes = candidateVertexBytes,
+			     .indexBytes = candidateIndexBytes }
 	);
 	// Jump past this block instead of just +1 -- consecutive blocks don't overlap, and a naive
 	// +1 continuation risks re-matching a spurious "block" inside data we already consumed.

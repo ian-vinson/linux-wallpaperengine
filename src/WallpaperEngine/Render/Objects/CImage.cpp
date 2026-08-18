@@ -67,16 +67,18 @@ std::optional<glm::vec3> findMagentaCompositeTint (const Image& image, const std
     return std::nullopt;
 }
 
-// Delegates to the shared MDLV block scanner (WallpaperEngine::Data::Parsers::findMdlvMeshBlocks,
-// also used by ObjectParser's static "model"-keyed 3D object loader), returning every mesh
-// sub-block found between markerSize and the MDLS marker. Puppet files like Chainsaw Man Reze's
-// sl_puppet.mdl carry multiple MDLV mesh blocks (one per body part) before MDLS -- all of them
-// must be merged into a single mesh, not just the first, or the puppet renders with missing/
-// disconnected parts.
+// Delegates to the shared MDLV block scanner (WallpaperEngine::Data::Parsers::findMdlvMeshBlocks),
+// returning every mesh sub-block found between markerSize and the MDLS marker. Each block carries
+// its own flags word, from which the scanner already derives that block's vertex stride (see
+// skinnedVertexStrideForFlags() in MdlvMeshParser.h) -- most puppet files use the confirmed 80-byte
+// stride, but some (e.g. Chainsaw Man Reze's sl_puppet.mdl, NEW-42) carry one extra 4-byte
+// per-vertex attribute and need 84. Puppet files can also carry multiple real MDLV mesh blocks
+// (one per body part) before MDLS -- all of them must be merged into a single mesh, not just the
+// first, or the puppet renders with missing/disconnected parts (NEW-41).
 std::vector<MdlvMeshBlock> findPuppetMeshBlocks (
-    const BinaryReader& reader, size_t markerSize, size_t mdlsOffset, size_t meshHeaderSize, size_t vertexStride
+    const BinaryReader& reader, size_t markerSize, size_t mdlsOffset, size_t meshHeaderSize
 ) {
-    return findMdlvMeshBlocks (reader, markerSize, mdlsOffset, meshHeaderSize, vertexStride);
+    return findMdlvMeshBlocks (reader, markerSize, mdlsOffset, meshHeaderSize);
 }
 }
 
@@ -366,9 +368,11 @@ bool CImage::loadPuppetMesh (const glm::vec2& size) {
 
 	constexpr size_t markerSize = 9;
 	constexpr size_t meshHeaderSize = sizeof (uint32_t) * 2;
-	constexpr size_t vertexStride = 80;
 	constexpr size_t positionOffset = 0;
-	constexpr size_t uvOffset = 72;
+	// The uv pair is always the last 8 bytes of a skinned vertex, regardless of stride -- derived,
+	// not hardcoded, so the 84-byte variant (NEW-42) reads its uv from the correct offset (76)
+	// without needing its own separate constant.
+	const auto uvOffsetForStride = [] (size_t vertexStride) { return vertexStride - sizeof (float) * 2; };
 
 	const std::string puppetVersion
 	    = data.size () >= markerSize ? std::string (data.data (), strlen ("MDLV0021")) : "";
@@ -390,7 +394,7 @@ bool CImage::loadPuppetMesh (const glm::vec2& size) {
 	auto meshBuffer = std::make_unique<char[]> (data.size ());
 	std::copy (data.begin (), data.end (), meshBuffer.get ());
 	const BinaryReader reader (std::make_shared<MemoryStream> (std::move (meshBuffer), data.size ()));
-	const auto meshBlocks = findPuppetMeshBlocks (reader, markerSize, mdlsOffset, meshHeaderSize, vertexStride);
+	const auto meshBlocks = findPuppetMeshBlocks (reader, markerSize, mdlsOffset, meshHeaderSize);
 	if (meshBlocks.empty ()) {
 	    sLog.error ("Could not find a usable MDLV mesh block in ", *this->getImage ().model->puppet);
 	    return false;
@@ -403,6 +407,8 @@ bool CImage::loadPuppetMesh (const glm::vec2& size) {
 	this->m_puppetRawPositions.clear ();
 
 	for (const auto& block : meshBlocks) {
+	    const size_t vertexStride = skinnedVertexStrideForFlags (block.flags);
+	    const size_t uvOffset = uvOffsetForStride (vertexStride);
 	    const size_t vertexCount = block.vertexBytes / vertexStride;
 	    const size_t verticesOffset = block.headerOffset + meshHeaderSize;
 	    const size_t indicesOffset = verticesOffset + block.vertexBytes + sizeof (uint32_t);
