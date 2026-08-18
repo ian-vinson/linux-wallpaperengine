@@ -100,6 +100,40 @@ Last updated: 2026-08-17 (session 6 — NEW-38 root-caused and fixed: colorBlend
   shows the actual cover image via --screenshot. Re-screenshotted Windows 7
   Remastered/TechnoBeat/Gengar 100+ for regressions -- none. Full test
   suite still passes. NEW-32 marked FIXED, commit ce34c15.)
+  Session 11: implement NEW-41's multi-block merge. Shipped: CImage's
+  puppet-mesh loader now merges every MDLV block the shared scanner finds
+  (previously kept blocks.front() only), validating each block's indices
+  independently so one bad block can't discard the rest -- commit 2896969.
+  Regression-verified via --screenshot (pixel-identical before/after) on
+  both known single-block puppets, Gwen Stacy and Cyberpunk Lucy -- no
+  change, as expected. Chainsaw Man Reze itself is UNCHANGED by this fix:
+  re-checked all 11 of sl_puppet.mdl's scanner-found "blocks" post-merge,
+  every one still fails index validation, confirming they really are
+  scanner false positives and not a genuine multi-part rig -- ruling out
+  "just merge the blocks" as sufficient for this specific file. Went
+  deeper via direct byte-level comparison of sl_puppet.mdl against
+  gwe2_puppet.mdl and Lucy_puppet.mdl (both confirmed-working): all three
+  share one identical top-level format (same "MDLV00xx\0" + preamble +
+  embedded material-path-string structure; grepped ObjectParser.cpp/
+  ModelParser.cpp/project-wide for other "MDL"/"TEXV"/"PKGV" magics --
+  no alternate puppet parser exists anywhere in the codebase). The real
+  mesh block's header sits at a fixed offset (material-path string's null
+  terminator + 29 bytes) in all three files: for Gwen and Lucy this holds
+  flags word 0x0180000f, and walking vertex data + index data from there
+  with the existing hardcoded 80-byte stride lands EXACTLY on Gwen's MDLS
+  offset (zero-byte gap) -- strong confirmation the offset formula itself
+  is right. Chainsaw Man Reze's sl_puppet.mdl has NO 0x0180000f anywhere
+  in the file; at the identical formula offset it instead holds
+  0x0181000e (two bits different), and the vertexBytes count that follows
+  divides evenly by 84, not 80 (3741 vertices exactly) -- the actual
+  reason the existing parser's hardcoded stride=80 constant misreads this
+  file's real block as garbage. Not yet implemented (would need the uv/
+  position field offsets re-derived for an 84-byte layout and a real
+  --screenshot confirmation against preview.gif) -- corrected NEW-41's
+  diagnosis in place of the prior "format not yet identified" guess with
+  this precise, actionable next step. NEW-41 downgraded from PENDING to
+  PARTIALLY FIXED (merge fix shipped and safe; Reze's specific failure
+  mode identified but not yet fixed).
 Mural version: 0.2.0 (GUI) / 0.3.0-alpha (lwe fork in progress)
 lwe fork: https://github.com/ian-vinson/linux-wallpaperengine
 lwe upstream: https://github.com/Almamu/linux-wallpaperengine
@@ -146,7 +180,7 @@ TIER 3 — RENDERING FIXES (significant work, high impact)
   23. ISSUE-08   VolumeLight quad billboard objects
   24. NEW-01     Paper Effect blend mode mapping
   25. NEW-09     Scalar→vecN broadcast for user property→shader uniform  [WONTFIX -- already works]
-  26. NEW-41     Multi-block puppet meshes only load their first MDLV block (35+ wallpapers affected)
+  26. NEW-41     Multi-block puppet meshes only load their first MDLV block [MERGE FIXED @ 2896969; Reze's 84-byte-stride variant still open]
 
 TIER 4 — ORTHOGRAPHIC PROJECTION (Issue-10 and related)
   27. ISSUE-10   perspectiveoverridefov ignored when orthogonalprojection set
@@ -856,8 +890,9 @@ NEW-40: A parent object's `visible` property is never propagated to its    [FIXE
     src/WallpaperEngine/Render/Objects/CImage.cpp (shouldRenderFinalPass(),
     render()), src/WallpaperEngine/Render/Objects/CText.cpp (render()).
 
-NEW-41: Multi-block puppet meshes only ever load their FIRST MDLV block --  [PENDING / TIER 3]
-        confirmed to affect 35+ installed wallpapers, not just one
+NEW-41: Multi-block puppet meshes only ever load their FIRST MDLV block --  [PARTIALLY FIXED / TIER 3]
+        merge fix shipped and verified safe; Chainsaw Man Reze specifically
+        still broken, root-caused to a distinct 84-byte vertex stride variant
   Repro: --bg 3577990983 (Chainsaw Man Reze), default config, screenshot.
   Symptom initially looked like a broken/misplaced 3D camera -- the whole
   screen fills with a few large, blurry, dark-red/pink triangular shapes,
@@ -871,46 +906,69 @@ NEW-41: Multi-block puppet meshes only ever load their FIRST MDLV block --  [PEN
   ("sl", models/sl.json, autosize:true + puppet:"models/sl_puppet.mdl") is
   responsible for 100% of the abstract shapes -- skipping it leaves only
   the plain background, correctly rendered.
-  Root cause chain:
-    - The wallpaper's own log shows "Invalid puppet mesh index 58368 in
-      models/sl_puppet.mdl" -- CImage::loadPuppetMesh() aborts (returns
-      false), so this object falls back to a plain non-puppet quad sized
-      to the full autosize texture dimensions (3840x2867, confirmed via
-      direct TEXV0005 header decode) with NO puppet-mesh-driven scale-down
-      applied -- rendering the character at native pixel-per-world-unit
-      scale instead of the deliberately smaller/composed scale the puppet
-      mesh's own vertex data would have produced. This alone is enough to
-      explain the extreme-zoom appearance.
-    - Why the puppet mesh fails to load: CImage.cpp's own comment on
-      findPuppetMeshBlock() documents that it "keeps only the first
-      [MDLV] block found, preserving this function's original single-block
-      behavior exactly" -- deliberately never combining multiple detected
-      blocks. Re-running the shared block scanner's exact algorithm
-      (findMdlvMeshBlocks(), see src/WallpaperEngine/Data/Parsers/
-      MdlvMeshParser.cpp) against sl_puppet.mdl directly (Python
-      reimplementation, byte-for-byte matching offsets/constants) finds
-      11 separate MDLV mesh blocks before its MDLS marker, ranging from
-      32 to 144 vertices each -- nowhere near enough detail for a
-      3840x2867 character portrait. The first block (144 vertices/30
-      triangles, at file offset 46326) is what gets used as "the" puppet
-      mesh; some of its own 30 index values reference vertex indices as
-      high as 58368, far outside even that block's own 144-vertex range --
-      meaning this "block" isn't self-consistent mesh data at all, most
-      likely a false-positive match from the scanner's loose validity
-      heuristic (vertexBytes % stride == 0, indexBytes % 6 == 0, offsets
-      in bounds) triggering on unrelated bytes (bone/weight data, or
-      another block's tail) rather than a genuine, separate sub-mesh.
-    - This is NOT a blanket MDLV0023-version problem: Cyberpunk Lucy's
-      puppet (models/Lucy_puppet.mdl, also MDLV0023) was directly checked
-      the same way and has exactly ONE clean 2589-vertex/13569-index
-      block -- loads and presumably renders fine with the existing
-      front()-only logic, same as Gwen Stacy's working MDLV0019 puppet
-      (4631 vertices, single block, confirmed via its own success log line
-      "Loaded puppet mesh ... vertices=4631 indices=26997"). The bug is
-      specific to puppet files whose real content spans multiple blocks
-      before their MDLS marker (whether that's a genuine multi-part rig
-      or a scanner false-positive was not conclusively determined in this
-      investigation).
+  FIX SHIPPED (this session, commit 2896969): CImage::loadPuppetMesh() and
+  its findPuppetMeshBlock() helper only ever kept blocks.front() from the
+  shared scanner (findMdlvMeshBlocks(), MdlvMeshParser.cpp) -- genuinely
+  multi-part puppet rigs with more than one valid MDLV sub-block would
+  silently lose every part after the first. Rewrote both to merge ALL
+  scanner-found blocks into one combined vertex/texcoord/index buffer,
+  offsetting each block's indices by the running vertex count (mirroring
+  how Model3DData already stores multiple submeshes for static 3D models).
+  Each block's indices are validated independently before merging --
+  finding one block later necessitated this: a bad block is now skipped
+  (logged, running total unaffected) instead of aborting the whole mesh,
+  since the scanner can still produce false-positive blocks (see below).
+  Regression-verified via --screenshot, before/after, pixel-identical:
+  Gwen Stacy (3002198572, gwe2_puppet.mdl MDLV0019, single block, 4631
+  vertices/26997 indices) and Cyberpunk Lucy (3521337568, Lucy_puppet.mdl
+  MDLV0023, single block, 2589 vertices/13569 indices) both still load
+  their one real block exactly as before -- no regression.
+  Chainsaw Man Reze itself is UNCHANGED by the merge fix (still falls back
+  to the oversized non-puppet quad) because none of the 11 "blocks" the
+  scanner finds in sl_puppet.mdl are real -- confirmed by re-checking each
+  one post-merge: every single one fails index validation (indices far
+  outside that block's own vertex range), so the merge correctly rejects
+  all 11 and the object falls back exactly as it did pre-fix. This matches
+  the previous session's suspicion that these were scanner false positives,
+  not genuine sub-meshes, and rules out "just merge the blocks" as a
+  complete fix for this file.
+  Deeper root cause, found this session via direct byte-level comparison
+  of sl_puppet.mdl against the two known-good files (gwe2_puppet.mdl,
+  Lucy_puppet.mdl): all three share the identical top-level format --
+  "MDLV0023\0"/"MDLV0019\0" magic, then a fixed preamble (three header
+  ints + one null-terminated embedded material path, e.g.
+  "materials/sl.json") -- so this is NOT a different file format, and
+  ObjectParser.cpp/ModelParser.cpp have no other puppet/model binary
+  parser besides this one (grepped for "MDL"/"TEXV"/"PKGV" magics
+  project-wide; the only other recognized formats are TEXV0005 textures
+  and PKGV package archives, both unrelated). The real mesh sub-block's
+  header sits at a fixed offset relative to the material path string's
+  null terminator (null_offset + 29) in all three files -- for Gwen and
+  Lucy this offset holds flags word 0x0180000f followed immediately by a
+  vertexBytes count that divides evenly by the existing hardcoded 80-byte
+  stride (370480/80=4631 and 207120/80=2589 exactly, both matching their
+  known-good vertex counts) and, for Gwen, whose single block IS the
+  entire mesh region, walking vertex data + a 4-byte index-length prefix +
+  index data from there lands EXACTLY on the MDLS offset (424555), a
+  perfect zero-byte-gap confirmation this offset formula is correct.
+  Chainsaw Man Reze's sl_puppet.mdl has NO occurrence of 0x0180000f
+  anywhere in the file (confirmed by exhaustive search) -- but at the
+  exact same null_offset+29 formula position it instead holds
+  0x0181000e: two bits different from the known-good flags word (an
+  extra 0x0100 bit set, and the low 0x0001 bit clear). The vertexBytes
+  count immediately after (314244) does NOT divide evenly by 80 (the
+  very "Invalid puppet mesh index" symptom's ultimate cause), but DOES
+  divide evenly by 84 -- exactly 3741 vertices, a plausible count for a
+  detailed character puppet. This strongly suggests sl_puppet.mdl's real
+  block uses an 84-byte-stride vertex layout (four extra bytes per vertex,
+  consistent with the extra flag bit -- plausibly one more bone weight/
+  index slot) that CImage's hardcoded vertexStride=80 constant has no way
+  to select. Not yet implemented or verified end-to-end (would need the
+  uv/position field offsets re-derived for an 84-byte layout, since the
+  existing uvOffset=72 constant assumes the 80-byte layout, plus a real
+  --screenshot confirmation against preview.gif); flagging as the precise,
+  actionable next step rather than the previous session's "format not yet
+  identified."
   Scale of impact: scanned all 74 installed wallpapers using any puppet
   mesh (via --pkg-validate + direct TEXV/MDLV header reads, no full
   render needed). Version breakdown across 226 total puppet files found:
@@ -918,26 +976,15 @@ NEW-41: Multi-block puppet meshes only ever load their FIRST MDLV block --  [PEN
   MDLV0017=12, MDLV0014=1. MDLV0023 is comfortably the single most common
   version (roughly half of all puppet references), and 35 of the 74
   puppet-using wallpapers include at least one MDLV0023 puppet -- each of
-  those is a candidate for this exact failure mode if its file happens to
-  span multiple blocks the way sl_puppet.mdl does (not yet individually
-  re-screenshotted/confirmed one by one; that would be the natural next
-  step). Separately, MDLV0013/0014/0017 (26 references total) aren't in
-  loadPuppetMesh()'s supported-version allowlist at all and fail
-  immediately with "Unsupported puppet model header" -- a simpler, related
-  gap in the same area, also unfixed.
-  Not fixed this session: a correct fix needs to (a) either merge all
-  detected MDLV blocks into one combined vertex/index buffer (offsetting
-  each block's indices by the running vertex count, mirroring how
-  Model3DData already stores multiple submeshes for static 3D models) or
-  (b) find a more reliable way to distinguish real mesh blocks from
-  scanner false-positives for this file structure -- and either approach
-  needs verifying against sl_puppet.mdl's own preview.gif as ground truth,
-  plus a regression pass against the confirmed-working single-block
-  puppets (Gwen Stacy, Cyberpunk Lucy) before it can be trusted. Flagging
-  for a dedicated session rather than guessing at a fix with this much
-  downstream risk.
+  those is a candidate for either the (now-fixed) multi-block-merge
+  failure mode or the (still-open) 84-byte-stride variant, not yet
+  individually re-screenshotted/confirmed one by one. Separately,
+  MDLV0013/0014/0017 (26 references total) aren't in loadPuppetMesh()'s
+  supported-version allowlist at all and fail immediately with
+  "Unsupported puppet model header" -- a simpler, related gap in the same
+  area, also unfixed.
   Files: src/WallpaperEngine/Render/Objects/CImage.cpp (loadPuppetMesh(),
-    findPuppetMeshBlock()), src/WallpaperEngine/Data/Parsers/
+    findPuppetMeshBlocks()), src/WallpaperEngine/Data/Parsers/
     MdlvMeshParser.cpp/.h (shared findMdlvMeshBlocks() scanner).
 
 ===================================================================
@@ -987,7 +1034,7 @@ Cat (simple scene)            | 2891436791 | baseline                      | REN
 Fishing frogs (video 4K)      | 3737237256 | baseline                      | RENDERS
 GTA 6 Girl (video)            | 3314492008 | Issue 01                      | RENDERS
 Gengar 100+ Palettes          | 3300031038 | 20✓ 21✓ NEW-01 10?            | RENDERS — confirmed 2026-08-17 via --screenshot: full Gengar illustration, live clock ("17 AUG 2026 14:42") and MPRIS-style track widget ("Bubbled Arachnid") all render correctly. Old PARTIAL status was stale.
-Chainsaw Man Reze             | 3577990983 | 03✓ 11✓ NEW-12(visible) NEW-41 | BROKEN — root-caused 2026-08-17 to NEW-41: NOT a camera issue — object 31's puppet mesh (models/sl_puppet.mdl, MDLV0023) fails to load ("Invalid puppet mesh index 58368"), falling back to a plain quad at full autosize texture scale (3840x2867) with no puppet-driven scale-down, producing the extreme-close-up appearance. Confirmed via preview.gif comparison and skip-object isolation. Root cause: loadPuppetMesh() only uses the first of 11 detected MDLV blocks in this file. Affects 35+ other installed wallpapers with MDLV0023 puppets (unconfirmed individually). Not fixed this session — see NEW-41.
+Chainsaw Man Reze             | 3577990983 | 03✓ 11✓ NEW-12(visible) NEW-41 | BROKEN — root-caused 2026-08-17 to NEW-41: NOT a camera issue — object 31's puppet mesh (models/sl_puppet.mdl, MDLV0023) fails to load ("Invalid puppet mesh index 58368"), falling back to a plain quad at full autosize texture scale (3840x2867) with no puppet-driven scale-down, producing the extreme-close-up appearance. Confirmed via preview.gif comparison and skip-object isolation. 2026-08-18: NEW-41's multi-block merge fix (commit 2896969) does NOT change this wallpaper — re-verified all 11 of sl_puppet.mdl's scanner-found blocks are false positives, none pass index validation even post-merge. Deeper root cause identified: sl_puppet.mdl's real mesh block uses an 84-byte vertex stride (flags 0x0181000e, vertexBytes 314244 = 3741 verts exactly), not the 80-byte stride every other confirmed-working puppet in this codebase uses (flags 0x0180000f) — CImage's hardcoded vertexStride=80 constant has no way to select it. Still BROKEN; see NEW-41 for the full derivation.
 Cyberpunk Lucy                | 3521337568 | 04 07 08 NEW-02               | GREY
 Zelda BotW                    | 1207182909 | NEW-03 NEW-12(volume)         | RENDERS — confirmed 2026-08-17 via --screenshot: clean illustration with particle/glow effects, nothing visibly broken (NEW-12 is an audio-volume issue, not visible in a screenshot). Old PARTIAL status was stale.
 Ocarina of Time               | 3737268876 | 04 07 NEW-04                  | UNTESTED
