@@ -67,27 +67,16 @@ std::optional<glm::vec3> findMagentaCompositeTint (const Image& image, const std
     return std::nullopt;
 }
 
-struct PuppetMeshBlock {
-    size_t headerOffset = 0;
-    uint32_t vertexBytes = 0;
-    uint32_t indexBytes = 0;
-};
-
 // Delegates to the shared MDLV block scanner (WallpaperEngine::Data::Parsers::findMdlvMeshBlocks,
-// also used by ObjectParser's static "model"-keyed 3D object loader) and keeps only the first
-// block found, preserving this function's original single-block behavior exactly.
-std::optional<PuppetMeshBlock> findPuppetMeshBlock (
+// also used by ObjectParser's static "model"-keyed 3D object loader), returning every mesh
+// sub-block found between markerSize and the MDLS marker. Puppet files like Chainsaw Man Reze's
+// sl_puppet.mdl carry multiple MDLV mesh blocks (one per body part) before MDLS -- all of them
+// must be merged into a single mesh, not just the first, or the puppet renders with missing/
+// disconnected parts.
+std::vector<MdlvMeshBlock> findPuppetMeshBlocks (
     const BinaryReader& reader, size_t markerSize, size_t mdlsOffset, size_t meshHeaderSize, size_t vertexStride
 ) {
-    const auto blocks = findMdlvMeshBlocks (reader, markerSize, mdlsOffset, meshHeaderSize, vertexStride);
-
-    if (blocks.empty ()) {
-	return std::nullopt;
-    }
-
-    return PuppetMeshBlock { .headerOffset = blocks.front ().headerOffset,
-			     .vertexBytes = blocks.front ().vertexBytes,
-			     .indexBytes = blocks.front ().indexBytes };
+    return findMdlvMeshBlocks (reader, markerSize, mdlsOffset, meshHeaderSize, vertexStride);
 }
 }
 
@@ -401,50 +390,82 @@ bool CImage::loadPuppetMesh (const glm::vec2& size) {
 	auto meshBuffer = std::make_unique<char[]> (data.size ());
 	std::copy (data.begin (), data.end (), meshBuffer.get ());
 	const BinaryReader reader (std::make_shared<MemoryStream> (std::move (meshBuffer), data.size ()));
-	const auto meshBlock = findPuppetMeshBlock (reader, markerSize, mdlsOffset, meshHeaderSize, vertexStride);
-	if (!meshBlock.has_value ()) {
+	const auto meshBlocks = findPuppetMeshBlocks (reader, markerSize, mdlsOffset, meshHeaderSize, vertexStride);
+	if (meshBlocks.empty ()) {
 	    sLog.error ("Could not find a usable MDLV mesh block in ", *this->getImage ().model->puppet);
 	    return false;
 	}
 
-	const size_t vertexCount = meshBlock->vertexBytes / vertexStride;
-	const size_t verticesOffset = meshBlock->headerOffset + meshHeaderSize;
-	const size_t indicesOffset = verticesOffset + meshBlock->vertexBytes + sizeof (uint32_t);
-	const size_t indexCount = meshBlock->indexBytes / sizeof (uint16_t);
 	std::vector<GLfloat> texcoords;
 	std::vector<GLushort> indices;
+	size_t skippedBlocks = 0;
 
 	this->m_puppetRawPositions.clear ();
-	this->m_puppetRawPositions.reserve (vertexCount * 3);
-	texcoords.reserve (vertexCount * 2);
-	indices.reserve (indexCount);
 
-	for (size_t index = 0; index < vertexCount; index++) {
-	    const size_t vertexOffset = verticesOffset + index * vertexStride;
-	    reader.base ().seekg (static_cast<std::streamoff> (vertexOffset + positionOffset), std::ios::beg);
-	    const float x = reader.nextFloat ();
-	    const float y = reader.nextFloat ();
-	    const float z = reader.nextFloat ();
-	    reader.base ().seekg (static_cast<std::streamoff> (vertexOffset + uvOffset), std::ios::beg);
-	    const float u = reader.nextFloat ();
-	    const float v = reader.nextFloat ();
+	for (const auto& block : meshBlocks) {
+	    const size_t vertexCount = block.vertexBytes / vertexStride;
+	    const size_t verticesOffset = block.headerOffset + meshHeaderSize;
+	    const size_t indicesOffset = verticesOffset + block.vertexBytes + sizeof (uint32_t);
+	    const size_t indexCount = block.indexBytes / sizeof (uint16_t);
 
-	    this->m_puppetRawPositions.push_back (x);
-	    this->m_puppetRawPositions.push_back (y);
-	    this->m_puppetRawPositions.push_back (z);
-	    texcoords.push_back (u);
-	    texcoords.push_back (v);
+	    // Read this block's indices into a local buffer first and validate them before touching
+	    // any shared state -- the block scanner's heuristics can still produce an occasional
+	    // false-positive block (valid-looking length prefixes over garbage data), and a single
+	    // bad block must not throw away every other successfully-parsed mesh block.
+	    std::vector<GLushort> blockIndices;
+	    blockIndices.reserve (indexCount);
+	    reader.base ().seekg (static_cast<std::streamoff> (indicesOffset), std::ios::beg);
+	    bool blockValid = true;
+	    for (size_t index = 0; index < indexCount; index++) {
+		uint16_t value = 0;
+		reader.next (reinterpret_cast<char*> (&value), sizeof (value));
+		if (value >= vertexCount) {
+		    blockValid = false;
+		    break;
+		}
+		blockIndices.push_back (value);
+	    }
+
+	    if (!blockValid || blockIndices.empty ()) {
+		sLog.error (
+		    "Skipping invalid MDLV mesh block at offset ", block.headerOffset, " in ",
+		    *this->getImage ().model->puppet
+		);
+		skippedBlocks++;
+		continue;
+	    }
+
+	    const auto indexBase = static_cast<GLushort> (this->m_puppetRawPositions.size () / 3);
+
+	    this->m_puppetRawPositions.reserve (this->m_puppetRawPositions.size () + vertexCount * 3);
+	    texcoords.reserve (texcoords.size () + vertexCount * 2);
+	    indices.reserve (indices.size () + blockIndices.size ());
+
+	    for (size_t index = 0; index < vertexCount; index++) {
+		const size_t vertexOffset = verticesOffset + index * vertexStride;
+		reader.base ().seekg (static_cast<std::streamoff> (vertexOffset + positionOffset), std::ios::beg);
+		const float x = reader.nextFloat ();
+		const float y = reader.nextFloat ();
+		const float z = reader.nextFloat ();
+		reader.base ().seekg (static_cast<std::streamoff> (vertexOffset + uvOffset), std::ios::beg);
+		const float u = reader.nextFloat ();
+		const float v = reader.nextFloat ();
+
+		this->m_puppetRawPositions.push_back (x);
+		this->m_puppetRawPositions.push_back (y);
+		this->m_puppetRawPositions.push_back (z);
+		texcoords.push_back (u);
+		texcoords.push_back (v);
+	    }
+
+	    for (const uint16_t value : blockIndices) {
+		indices.push_back (static_cast<GLushort> (value + indexBase));
+	    }
 	}
 
-	reader.base ().seekg (static_cast<std::streamoff> (indicesOffset), std::ios::beg);
-	for (size_t index = 0; index < indexCount; index++) {
-	    uint16_t value = 0;
-	    reader.next (reinterpret_cast<char*> (&value), sizeof (value));
-	    if (value >= vertexCount) {
-		sLog.error ("Invalid puppet mesh index ", value, " in ", *this->getImage ().model->puppet);
-		return false;
-	    }
-	    indices.push_back (value);
+	if (indices.empty ()) {
+	    sLog.error ("Could not find a usable MDLV mesh block in ", *this->getImage ().model->puppet);
+	    return false;
 	}
 
 	this->updatePuppetPositionBuffer (size);
@@ -460,7 +481,8 @@ bool CImage::loadPuppetMesh (const glm::vec2& size) {
 	this->m_puppetIndexCount = static_cast<GLsizei> (indices.size ());
 	sLog.out (
 	    "Loaded puppet mesh ", *this->getImage ().model->puppet, " version=", puppetVersion,
-	    " vertices=", vertexCount, " indices=", this->m_puppetIndexCount
+	    " blocks=", meshBlocks.size () - skippedBlocks, "/", meshBlocks.size (),
+	    " vertices=", this->m_puppetRawPositions.size () / 3, " indices=", this->m_puppetIndexCount
 	);
 
 	return true;
