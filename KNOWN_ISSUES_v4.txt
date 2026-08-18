@@ -134,6 +134,33 @@ Last updated: 2026-08-17 (session 6 — NEW-38 root-caused and fixed: colorBlend
   this precise, actionable next step. NEW-41 downgraded from PENDING to
   PARTIALLY FIXED (merge fix shipped and safe; Reze's specific failure
   mode identified but not yet fixed).
+  Session 12: rejected a false "Unity AssetBundle" hypothesis for
+  sl_puppet.mdl offered without evidence (direct byte inspection already
+  showed "MDLV0023\x00" magic and zero "UnityFS" occurrences anywhere in
+  the file -- logged the real finding as NEW-42 instead of a fabricated
+  one). Implemented NEW-42: skinnedVertexStrideForFlags() in
+  MdlvMeshParser.h now derives vertex stride from each block's own flags
+  word (bit 0x00010000 -> 84 bytes, else the confirmed 80) instead of
+  CImage hardcoding 80 for every file; uv offset is derived as
+  (vertexStride - 8) rather than a separate hardcoded constant. This also
+  made findMdlvMeshBlocks() dramatically more precise as a side effect --
+  re-run against all three test files it now finds exactly one real block
+  each (previously 11 false positives in sl_puppet.mdl). Commit 8548453.
+  Chainsaw Man Reze's puppet mesh now parses correctly and verifiably
+  sanely (3741 vertices/20088 indices, all indices in valid range, x/y
+  bounds and u/v both sane) -- confirmed via --screenshot log line and
+  direct byte-level bounds checking. Gwen Stacy/Cyberpunk Lucy regression-
+  verified via --screenshot, pixel-identical to before. However Chainsaw
+  Man Reze's character still does not visually render (--render-debug
+  object=31 in isolation is solid black) -- quick investigation traced
+  this toward object 31's `origin` being a scripted property
+  (createScriptProperties() + custom shake/sway update() function reading
+  scriptproperties.baseX/baseY) rather than the mesh data itself;
+  animationlayers on the same object were checked and ruled out (parsed
+  into the Object model but confirmed to have zero renderer consumers
+  anywhere in the codebase -- inert). Not root-caused this session --
+  this is a separate bug from NEW-41/NEW-42's scope (which is now fully
+  fixed and verified) and needs its own investigation/issue number.
 Mural version: 0.2.0 (GUI) / 0.3.0-alpha (lwe fork in progress)
 lwe fork: https://github.com/ian-vinson/linux-wallpaperengine
 lwe upstream: https://github.com/Almamu/linux-wallpaperengine
@@ -181,7 +208,7 @@ TIER 3 — RENDERING FIXES (significant work, high impact)
   24. NEW-01     Paper Effect blend mode mapping
   25. NEW-09     Scalar→vecN broadcast for user property→shader uniform  [WONTFIX -- already works]
   26. NEW-41     Multi-block puppet meshes only load their first MDLV block [MERGE FIXED @ 2896969; Reze's 84-byte-stride variant still open]
-  27. NEW-42     MDLV puppet parser hardcodes 80-byte vertex stride, breaks 84-byte variant (Chainsaw Man Reze)
+  27. NEW-42     MDLV puppet parser hardcodes 80-byte vertex stride, breaks 84-byte variant (Chainsaw Man Reze) [FIXED @ 8548453]
 
 TIER 4 — ORTHOGRAPHIC PROJECTION (Issue-10 and related)
   27. ISSUE-10   perspectiveoverridefov ignored when orthogonalprojection set
@@ -988,39 +1015,75 @@ NEW-41: Multi-block puppet meshes only ever load their FIRST MDLV block --  [PAR
     findPuppetMeshBlocks()), src/WallpaperEngine/Data/Parsers/
     MdlvMeshParser.cpp/.h (shared findMdlvMeshBlocks() scanner).
 
-NEW-42: MDLV puppet parser hardcodes 80-byte vertex stride, breaks         [PENDING / TIER 3]
+NEW-42: MDLV puppet parser hardcodes 80-byte vertex stride, breaks         [FIXED]
         84-byte variant
   Wallpaper: Chainsaw Man Reze (3577990983).
   sl_puppet.mdl is standard MDLV0023 format (confirmed via direct byte
   inspection -- "MDLV0023\x00" magic at offset 0, single MDLV block,
   single MDLS marker; ruled out an earlier Unity AssetBundle hypothesis --
   no "UnityFS" signature anywhere in the 2,229,097-byte file). The parser
-  fails because it hardcodes vertexStride=80 (matching flags word
+  failed because it hardcoded vertexStride=80 (matching flags word
   0x0180000f, confirmed correct via Gwen Stacy/Cyberpunk Lucy, both of
   which land exactly on their MDLS marker with this stride) but this
   file's real mesh block uses an 84-byte skinned-vertex stride instead
   (flags word 0x0181000e at the same structural offset -- material path
-  string's null terminator + 29 bytes -- two bits different from the
-  known-good flags word). The 4-byte stride difference causes every
-  vertex read after the first to be misaligned, producing garbage
-  geometry -- this is the proximate cause of NEW-41's "Invalid puppet
-  mesh index 58368" symptom and the resulting extreme-close-up/camera-
-  inside-model appearance for this wallpaper.
-  Fix scope: derive vertex stride dynamically from the flags field rather
-  than hardcoding 80. The flags bitmask encodes which vertex attributes
-  are present and their sizes; map flag bits to their attribute sizes and
-  sum them to get the correct stride, then re-derive the uv/position
-  field offsets for the 84-byte layout (existing uvOffset=72 constant
-  assumes the 80-byte layout, so it will need adjusting when stride
-  differs). This is a small, contained change in the MDLV vertex reader,
-  not a new file format -- see NEW-41 for the full block-header-offset
-  derivation this depends on.
+  string's null terminator + 29 bytes). The two flags words differ by
+  exactly bits 0x00000001 and 0x00010000 (0x0180000f ^ 0x0181000e =
+  0x00010001, confirmed by direct computation, correcting an earlier
+  "two bits, unidentified" guess). The 4-byte stride difference caused
+  every vertex read after the first to be misaligned, producing garbage
+  geometry -- the proximate cause of NEW-41's "Invalid puppet mesh index
+  58368" symptom and the resulting extreme-close-up/camera-inside-model
+  appearance for this wallpaper.
+  FIX SHIPPED: bit 0x00010000 is the differentiator -- when set, one
+  extra 4-byte per-vertex attribute is present (skinnedVertexStrideForFlags()
+  in MdlvMeshParser.h now returns 84 instead of 80 when this bit is set).
+  findMdlvMeshBlocks() now reads each candidate block's own flags word
+  and derives ITS stride from that, instead of trusting a single caller-
+  supplied stride for every candidate in the file -- this incidentally
+  also made the scanner far more precise: re-run against all three test
+  files, it now finds EXACTLY ONE block in each (Gwen: 4631 vertices/
+  26997 indices, gap-to-MDLS=0; Lucy: 2589 vertices/13569 indices; Reze:
+  3741 vertices/20088 indices, all indices in valid 0..3740 range) --
+  the 11 false-positive "blocks" NEW-41 previously found in sl_puppet.mdl
+  no longer appear at all, because none of their flags words produce a
+  stride under which their own vertexBytes/indexBytes pass validation.
+  uv field offset is now derived as (vertexStride - 8) rather than a
+  separate hardcoded constant, since direct sampling confirmed the uv
+  pair is always the last 8 bytes of the vertex regardless of stride
+  (offset 72 for stride 80, 76 for stride 84 -- both verified to produce
+  clean, small-variance 0..1 UV values across neighboring vertices;
+  offset 72 on an 84-byte vertex instead produced u=0.0 constantly, a
+  clear misalignment tell).
+  Regression-verified via --screenshot: Gwen Stacy and Cyberpunk Lucy
+  unchanged (pixel-identical, same vertex/index counts as before this
+  session's fixes).
+  Chainsaw Man Reze's mesh now loads correctly (log line: "Loaded puppet
+  mesh models/sl_puppet.mdl version=MDLV0023 blocks=1/1 vertices=3741
+  indices=20088"), and the parsed geometry is verifiably sane (x/y bounds
+  roughly -1200..1200, z=0 flat mesh, u/v fully within 0..1, all 20088
+  indices within the valid 0..3740 vertex range) -- the vertex-stride bug
+  is conclusively fixed. HOWEVER the character still does not visually
+  appear in a --screenshot of the full scene or of object 31 in isolation
+  (--render-debug object=31 renders solid black). This is NOT the same
+  bug: quick investigation traced object 31's `origin` to a scripted
+  property using createScriptProperties() with a custom update() function
+  (shake/sway effect around a base position read from user-configured
+  scriptproperties.baseX/baseY = "1657"/"1080") plus 4 animationlayers
+  (parsed into the Object model but confirmed to have no renderer
+  consumer anywhere in the codebase -- inert metadata, ruled out as the
+  cause). Whether the scripted origin is landing the object off-screen,
+  some other per-object gate is suppressing it, or something else
+  entirely was not root-caused this session -- flagging as a separate,
+  not-yet-numbered follow-up rather than scope-creeping into it here.
   Affected: any MDLV0023 (or other MDLV version) puppet where the
   creator's skinned mesh has an attribute layout that produces a non-80-
   byte stride. Not yet surveyed across the other 35 MDLV0023-puppet
   wallpapers found in NEW-41's scan.
-  Files: src/WallpaperEngine/Render/Objects/CImage.cpp (loadPuppetMesh(),
-    vertexStride/uvOffset constants).
+  Files: src/WallpaperEngine/Data/Parsers/MdlvMeshParser.h/.cpp
+    (MdlvMeshBlock.flags, skinnedVertexStrideForFlags(),
+    findMdlvMeshBlocks()), src/WallpaperEngine/Render/Objects/CImage.cpp
+    (loadPuppetMesh(), findPuppetMeshBlocks()).
 
 ===================================================================
 PHASE 3 — NEW FLAGS FOR MURAL
@@ -1069,7 +1132,7 @@ Cat (simple scene)            | 2891436791 | baseline                      | REN
 Fishing frogs (video 4K)      | 3737237256 | baseline                      | RENDERS
 GTA 6 Girl (video)            | 3314492008 | Issue 01                      | RENDERS
 Gengar 100+ Palettes          | 3300031038 | 20✓ 21✓ NEW-01 10?            | RENDERS — confirmed 2026-08-17 via --screenshot: full Gengar illustration, live clock ("17 AUG 2026 14:42") and MPRIS-style track widget ("Bubbled Arachnid") all render correctly. Old PARTIAL status was stale.
-Chainsaw Man Reze             | 3577990983 | 03✓ 11✓ NEW-12(visible) NEW-41 | BROKEN — root-caused 2026-08-17 to NEW-41: NOT a camera issue — object 31's puppet mesh (models/sl_puppet.mdl, MDLV0023) fails to load ("Invalid puppet mesh index 58368"), falling back to a plain quad at full autosize texture scale (3840x2867) with no puppet-driven scale-down, producing the extreme-close-up appearance. Confirmed via preview.gif comparison and skip-object isolation. 2026-08-18: NEW-41's multi-block merge fix (commit 2896969) does NOT change this wallpaper — re-verified all 11 of sl_puppet.mdl's scanner-found blocks are false positives, none pass index validation even post-merge. Deeper root cause identified: sl_puppet.mdl's real mesh block uses an 84-byte vertex stride (flags 0x0181000e, vertexBytes 314244 = 3741 verts exactly), not the 80-byte stride every other confirmed-working puppet in this codebase uses (flags 0x0180000f) — CImage's hardcoded vertexStride=80 constant has no way to select it. Still BROKEN; see NEW-41 for the full derivation.
+Chainsaw Man Reze             | 3577990983 | 03✓ 11✓ NEW-12(visible) NEW-41 NEW-42 | BROKEN — root-caused 2026-08-17 to NEW-41: NOT a camera issue — object 31's puppet mesh (models/sl_puppet.mdl, MDLV0023) fails to load ("Invalid puppet mesh index 58368"), falling back to a plain quad at full autosize texture scale (3840x2867) with no puppet-driven scale-down, producing the extreme-close-up appearance. Confirmed via preview.gif comparison and skip-object isolation. 2026-08-18: NEW-41's multi-block merge fix (commit 2896969) does NOT change this wallpaper — re-verified all 11 of sl_puppet.mdl's scanner-found blocks are false positives. Root cause fully identified and FIXED as NEW-42 (commit 8548453): sl_puppet.mdl's real mesh block uses an 84-byte vertex stride (flags 0x0181000e) that CImage's parser now derives dynamically instead of hardcoding 80 — the mesh itself now loads correctly (3741 vertices/20088 indices, geometry verified sane). Still BROKEN overall, though: the character does not visually appear even in isolation (--render-debug object=31 is solid black) — traced to what looks like a separate, unrelated scripted-origin issue (object 31's `origin` uses createScriptProperties() with a custom shake/sway update() function), not yet root-caused. See NEW-41/NEW-42 for the full derivation.
 Cyberpunk Lucy                | 3521337568 | 04 07 08 NEW-02               | GREY
 Zelda BotW                    | 1207182909 | NEW-03 NEW-12(volume)         | RENDERS — confirmed 2026-08-17 via --screenshot: clean illustration with particle/glow effects, nothing visibly broken (NEW-12 is an audio-volume issue, not visible in a screenshot). Old PARTIAL status was stale.
 Ocarina of Time               | 3737268876 | 04 07 NEW-04                  | UNTESTED
