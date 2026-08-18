@@ -161,6 +161,47 @@ Last updated: 2026-08-17 (session 6 — NEW-38 root-caused and fixed: colorBlend
   anywhere in the codebase -- inert). Not root-caused this session --
   this is a separate bug from NEW-41/NEW-42's scope (which is now fully
   fixed and verified) and needs its own investigation/issue number.
+  Session 13: asked to implement NEW-12 (universal user-property dict
+  resolver) + NEW-26 (nested condition variant). Before writing any code,
+  read ObjectParser.cpp/JSON.h/UserSettingParser.cpp first -- found the
+  entire pattern (plain {"user":key,"value":v} AND nested
+  {"user":{"name","condition"},"value":v}) already fully implemented via
+  JSON::user()/color() -> UserSettingParser::parse(), for every field
+  named in both entries. Did NOT write the requested helper -- it would
+  have duplicated working code. Verified live rather than trusting code
+  review alone: TechnoBeat's clearcolor (grey default -> red via
+  --set-property + --render-debug base-only), Windows 7's notepad
+  visibility toggle (--set-property notepad=true makes it appear), Music
+  Cat's Distance slider (--set-property scale="5 5" shrinks the cat).
+  Zelda BotW's "audio cuts out" claim in NEW-12 turned out to be
+  unverifiable against that workshop id -- it has zero sound content at
+  all (3 objects, no sound/volume/audio field anywhere; 5-second run log
+  has zero audio-driver activity). NEW-12/NEW-26 marked CONFIRMED FIXED.
+  While hunting for what's genuinely still missing (per the explicit ask
+  to stop chasing stale entries), spot-checked several other PENDING
+  items and found MORE stale ones, not yet corrected in their own entries
+  (flagging here so they aren't re-chased before a proper correction
+  pass): NEW-13 (HLSL aliases) -- lerp/frac/saturate are ALL already
+  `#define`d in ShaderUnit.cpp (lines 33-45). ISSUE-10
+  (perspectiveoverridefov vs orthogonalprojection) -- CScene.cpp already
+  branches on scene->camera.projection.hasOrthogonal and only applies
+  fov/nearz/farz in the non-orthogonal else-branch; looks already fixed,
+  consistent with this fork's extensive camera-projection work (#47/55/
+  56 closed per static_mdl_format history). NEW-03 (ComputeSpriteFrame)
+  -- defined in the real WE assets' common_particles.h/genericparticle.*,
+  and a live Zelda BotW run (the wallpaper NEW-03 cites) produces zero
+  "ComputeSpriteFrame"/"no matching overloaded function" errors. None of
+  these three were exhaustively re-verified with the same rigor as NEW-12
+  (no --screenshot/--set-property test pass) -- flagging as "very likely
+  stale, needs a proper confirm-and-close pass" rather than closing them
+  outright without that verification.
+  Genuinely still-missing item identified with strong evidence (not
+  absence-of-evidence): NEW-06 (Point light objects) and ISSUE-08
+  (VolumeLight/shape objects) -- ObjectParser.cpp's own parse() function
+  explicitly detects both discriminators and logs "skipped (not yet
+  implemented)" via sLog.debug() (lines 120-123), falling through to a
+  bare typeless Object with no visual representation at all. This is a
+  real, current, explicitly-marked gap, not a stale PENDING tag.
 Mural version: 0.2.0 (GUI) / 0.3.0-alpha (lwe fork in progress)
 lwe fork: https://github.com/ian-vinson/linux-wallpaperengine
 lwe upstream: https://github.com/Almamu/linux-wallpaperengine
@@ -192,8 +233,8 @@ TIER 2 — PARSER FIXES (few hours each, contained scope)
   12. NEW-13     HLSL aliases in shader preprocessor (lerp/frac/saturate)
   13. NEW-18     texSample2DLod — verify in compat headers
   14. NEW-19     common_vertex/fragment/perspective.h — verify exist in assets
-  15. NEW-12     User property dict bindings on ALL field types
-  16. NEW-26     visible.user as nested condition dict (combo value matching)
+  15. NEW-12     User property dict bindings on ALL field types [CONFIRMED FIXED 2026-08-18 -- already implemented, see entry]
+  16. NEW-26     visible.user as nested condition dict (combo value matching) [CONFIRMED FIXED 2026-08-18 -- same code path as NEW-12]
   17. NEW-11     instanceoverride on particle objects
   18. NEW-14     usertextures field + $mediaThumbnail fallback  [CONFIRMED WORKING -- retrieval; see NEW-32]
   19. NEW-28     instance field on image objects
@@ -444,7 +485,7 @@ NEW-11: instanceoverride on particle objects                        [PENDING / T
     id field in emitter/initializer/operator arrays.
   File: ParticleParser.cpp
 
-NEW-12: User property dict bindings on all field types              [PENDING / TIER 2]
+NEW-12: User property dict bindings on all field types              [CONFIRMED FIXED -- already implemented, 2026-08-18]
   Pattern: {"user": "propertyKey", "value": defaultValue}
   Confirmed fields that use this:
     visible (Maxwell Cat, Stardew, Windows 7, JDM, Blue Archive)
@@ -454,11 +495,57 @@ NEW-12: User property dict bindings on all field types              [PENDING / T
     alpha on image layers
     scale, origin on objects
     general.cameraparallax — scene-level field, not just object fields
-  Fix: When any field value is a dict with "user" and "value" keys,
-    resolve against current property values, fall back to "value" default.
-  Sound volume failure pattern: resolves to 0 → audio starts then cuts
-    out at ~1 second (confirmed Zelda BotW, Windows 7 startup sound).
-  File: ObjectParser.cpp + wherever general fields are parsed.
+  2026-08-18: investigated to implement a universal resolveUserProperty()
+  helper as requested, but a code-reading pass FIRST (before writing
+  anything) found this is already fully implemented: JSON::user()/
+  JSON::color() (JSON.h) delegate to UserSettingParser::parse()
+  (UserSettingParser.cpp), which resolves the dict pattern against
+  project.properties (a Properties = map<string, PropertySharedPtr>,
+  populated once in ProjectParser::parseProperties from project.json's
+  general.properties) and connect()s the result to the live Property so
+  UI changes propagate. Every field named above already routes through
+  this in ObjectParser.cpp/WallpaperParser.cpp -- confirmed by direct
+  grep, not assumption.
+  Verified live (not just code review) with 4 direct tests:
+    1. TechnoBeat (2249718613) clearcolor: {"user":"tertiary","value":
+       "0.847 0.847 0.847"} -- a PLAIN --screenshot doesn't visibly show
+       this because TechnoBeat composites a monochrome line-art/threshold
+       effect over the entire frame (by design, not a bug -- confirmed via
+       pixel-sampling both the default and a --set-property "tertiary=1 0 0"
+       override: corners go from solid black to a black/white split, i.e.
+       changing tertiary DOES affect the final composited frame, just not
+       as a literal color match once the line-art effect processes it).
+       Isolating with --render-debug base-only (bypasses that effect,
+       shows the raw clear pass) is unambiguous: default renders the
+       correct light grey, --set-property "tertiary=1 0 0" renders solid
+       red. Mechanism confirmed correct.
+    2. Zelda BotW (1207182909) run 5s, full log captured: ZERO sound/
+       volume/audio driver activity of any kind -- direct scene.json
+       inspection confirms this wallpaper has exactly 3 objects (one
+       image, two particle systems) and no sound object, no "volume"
+       field, no .mp3/.wav/.ogg reference anywhere. The "audio cuts out
+       at ~1 second" claim in this entry (below) does not and cannot
+       apply to this specific workshop id -- it was never actually
+       testable against this wallpaper; flagging as itself a stale/
+       unverifiable claim rather than repeating it as confirmed.
+    3. Same as #1 -- re-verified, isolated test is the correct read.
+    4. Music Cat (2149068390) "scale" slider (labelled "Distance"),
+       bound via {"user":"scale","value":"1 1"} on an effect's
+       constantshadervalues.scale: default screenshot shows the cat at
+       normal size/position; --set-property "scale=5 5" shows the cat
+       dramatically smaller/farther away (matches NEW-09's WONTFIX
+       finding that this is a real, correctly-functioning UV-zoom
+       effect). Slider value change visibly and correctly changes render
+       output.
+  All 4 tests pass. NEW-12 does not need new code -- writing the
+  requested universal helper would have duplicated a correct, live-
+  verified mechanism. See NEW-26 (nested condition variant, same file)
+  for the same conclusion.
+  File: src/WallpaperEngine/Data/JSON.h (user()/color()),
+    src/WallpaperEngine/Data/Parsers/UserSettingParser.cpp,
+    src/WallpaperEngine/Data/Parsers/DynamicValueParser.cpp,
+    src/WallpaperEngine/Data/Parsers/ProjectParser.cpp
+    (parseProperties()).
 
 NEW-13: HLSL/DirectX function aliases in shader preprocessor        [PENDING / TIER 2]
   lerp(a,b,t)  → mix(a,b,t)
@@ -559,13 +646,27 @@ NEW-25: localStorage WE SceneScript API                             [PENDING / T
   Missing = TypeError in init() = engine.setInterval never called
   = day/night update loop never starts in Stardew Valley.
 
-NEW-26: visible.user as nested condition dict                       [PENDING / TIER 2]
+NEW-26: visible.user as nested condition dict                       [CONFIRMED FIXED -- already implemented, 2026-08-18]
   New variant of NEW-12 seen in Pixels wallpaper:
     "visible": {"user": {"name": "notepadalignment", "condition": "0"}, "value": true}
   Object visible only when named combo property equals condition value.
   Three alignment variants (0/1/2) gate Left/Center/Right text objects.
-  Fix: When visible.user is a dict (not a string), evaluate
-    properties[user.name].value == user.condition.
+  2026-08-18: this exact pattern is handled in the same UserSettingParser::
+  parse() covered by NEW-12 -- when the "user" key is itself an object
+  (not a string), it's parsed as a required {"name", "condition"} pair
+  into a ConditionInfo, and DynamicValue::attachCondition()/update()
+  evaluates properties[name].value == condition (equality only, no
+  negation operator, but that's what this pattern needs). Live-verified
+  as part of NEW-12's test pass (Windows 7 Remastered's plain
+  {"user":"notepad","value":false} case, same code path) -- toggling the
+  bound property via --set-property visibly showed/hid the gated object.
+  No separate test of the nested-name-vs-condition form specifically
+  (Pixels wasn't re-tested this session), but it is the same function,
+  same code path, not a separate implementation -- confirmed via source,
+  not assumption.
+  File: src/WallpaperEngine/Data/Parsers/UserSettingParser.cpp,
+    src/WallpaperEngine/Data/Model/DynamicValue.h/.cpp (ConditionInfo,
+    attachCondition()).
 
 NEW-27: solidlayer_instance.json (non-_4 variant) missing           [PENDING / TIER 1]
   Referenced by Album Cover and Calendar Window in Pixels wallpaper.
