@@ -209,6 +209,7 @@ TIER 3 — RENDERING FIXES (significant work, high impact)
   25. NEW-09     Scalar→vecN broadcast for user property→shader uniform  [WONTFIX -- already works]
   26. NEW-41     Multi-block puppet meshes only load their first MDLV block [MERGE FIXED @ 2896969; Reze's 84-byte-stride variant still open]
   27. NEW-42     MDLV puppet parser hardcodes 80-byte vertex stride, breaks 84-byte variant (Chainsaw Man Reze) [FIXED @ 8548453]
+  28. NEW-43     Chainsaw Man Reze character invisible after NEW-42's mesh fix -- root cause not yet identified
 
 TIER 4 — ORTHOGRAPHIC PROJECTION (Issue-10 and related)
   27. ISSUE-10   perspectiveoverridefov ignored when orthogonalprojection set
@@ -1085,6 +1086,42 @@ NEW-42: MDLV puppet parser hardcodes 80-byte vertex stride, breaks         [FIXE
     findMdlvMeshBlocks()), src/WallpaperEngine/Render/Objects/CImage.cpp
     (loadPuppetMesh(), findPuppetMeshBlocks()).
 
+NEW-43: Chainsaw Man Reze character invisible after puppet mesh fix       [PENDING]
+  Wallpaper: Chainsaw Man Reze (3577990983).
+  After NEW-42's fix (vertex stride), the puppet mesh now parses
+  correctly (3741 vertices/20088 indices, geometry verified sane -- see
+  NEW-42) but the character still doesn't render, in either a full-scene
+  --screenshot or --render-debug object=31 in isolation (solid black
+  either way). Object 31's `origin` is a scripted property using
+  createScriptProperties() with a custom shake/sway update() function
+  reading scriptproperties.baseX/baseY ("1657"/"1080"), which was the
+  first suspect.
+  Checked and ruled out this session: createScriptProperties() is NOT
+  missing -- ScriptPropertiesObject.cpp has real implementations of
+  createScriptProperties/addText/addSlider/finish (NEW-24's own PENDING
+  status in this file's TIER 5 list appears stale, not current -- worth
+  re-verifying/correcting separately, same as NEW-09/NEW-14 previously).
+  More directly: a live run's full log (2964 lines) has zero ScriptEngine
+  errors for "origin_31" (ScriptableObject::registerProperty's
+  name+"_"+id convention) or any "scriptProperties" mention at all -- the
+  only ScriptEngine errors in the entire run are the unrelated
+  visible_100/106/107/113/509 TypeErrors. The script does not throw.
+  animationlayers on the same object were also checked and ruled out
+  (parsed into the Object model, zero renderer consumers anywhere in the
+  codebase -- inert metadata either way).
+  So the "blocked on NEW-24" hypothesis floated for this entry does NOT
+  hold up under direct verification and is deliberately NOT recorded as
+  the cause here. The real cause is still unidentified: could be the
+  scripted origin resolving to a value that's still wrong for some other
+  reason (not a throw), a rendering-side gate (alpha/visibility/blend/
+  culling) unrelated to origin at all, or something else entirely. Not
+  root-caused this session.
+  Fix scope: instrument the actual resolved origin/visible/alpha values
+  reaching object 31 at render time (not just whether its scripts throw)
+  to find where the object actually ends up or why it's not drawing.
+  Status: PENDING, root cause not yet identified. NOT confirmed blocked
+  on any other tracked issue.
+
 ===================================================================
 PHASE 3 — NEW FLAGS FOR MURAL
 ===================================================================
@@ -1132,7 +1169,7 @@ Cat (simple scene)            | 2891436791 | baseline                      | REN
 Fishing frogs (video 4K)      | 3737237256 | baseline                      | RENDERS
 GTA 6 Girl (video)            | 3314492008 | Issue 01                      | RENDERS
 Gengar 100+ Palettes          | 3300031038 | 20✓ 21✓ NEW-01 10?            | RENDERS — confirmed 2026-08-17 via --screenshot: full Gengar illustration, live clock ("17 AUG 2026 14:42") and MPRIS-style track widget ("Bubbled Arachnid") all render correctly. Old PARTIAL status was stale.
-Chainsaw Man Reze             | 3577990983 | 03✓ 11✓ NEW-12(visible) NEW-41 NEW-42 | BROKEN — root-caused 2026-08-17 to NEW-41: NOT a camera issue — object 31's puppet mesh (models/sl_puppet.mdl, MDLV0023) fails to load ("Invalid puppet mesh index 58368"), falling back to a plain quad at full autosize texture scale (3840x2867) with no puppet-driven scale-down, producing the extreme-close-up appearance. Confirmed via preview.gif comparison and skip-object isolation. 2026-08-18: NEW-41's multi-block merge fix (commit 2896969) does NOT change this wallpaper — re-verified all 11 of sl_puppet.mdl's scanner-found blocks are false positives. Root cause fully identified and FIXED as NEW-42 (commit 8548453): sl_puppet.mdl's real mesh block uses an 84-byte vertex stride (flags 0x0181000e) that CImage's parser now derives dynamically instead of hardcoding 80 — the mesh itself now loads correctly (3741 vertices/20088 indices, geometry verified sane). Still BROKEN overall, though: the character does not visually appear even in isolation (--render-debug object=31 is solid black) — traced to what looks like a separate, unrelated scripted-origin issue (object 31's `origin` uses createScriptProperties() with a custom shake/sway update() function), not yet root-caused. See NEW-41/NEW-42 for the full derivation.
+Chainsaw Man Reze             | 3577990983 | 03✓ 11✓ NEW-12(visible) NEW-41 NEW-42 NEW-43 | BROKEN — root-caused 2026-08-17 to NEW-41: NOT a camera issue — object 31's puppet mesh (models/sl_puppet.mdl, MDLV0023) fails to load ("Invalid puppet mesh index 58368"), falling back to a plain quad at full autosize texture scale (3840x2867) with no puppet-driven scale-down, producing the extreme-close-up appearance. Confirmed via preview.gif comparison and skip-object isolation. 2026-08-18: NEW-41's multi-block merge fix (commit 2896969) does NOT change this wallpaper — re-verified all 11 of sl_puppet.mdl's scanner-found blocks are false positives. Root cause fully identified and FIXED as NEW-42 (commit 8548453): sl_puppet.mdl's real mesh block uses an 84-byte vertex stride (flags 0x0181000e) that CImage's parser now derives dynamically instead of hardcoding 80 — the mesh itself now loads correctly (3741 vertices/20088 indices, geometry verified sane). Still BROKEN overall, though: the character does not visually appear even in isolation (--render-debug object=31 is solid black) — logged as NEW-43. Object 31's scripted origin (createScriptProperties() + custom shake/sway update()) was the first suspect but is directly ruled out: createScriptProperties/addText/addSlider/finish are all implemented, and a full run log has zero ScriptEngine errors for "origin_31" or any scriptProperties mention. Root cause of the invisibility genuinely not yet identified — see NEW-43.
 Cyberpunk Lucy                | 3521337568 | 04 07 08 NEW-02               | GREY
 Zelda BotW                    | 1207182909 | NEW-03 NEW-12(volume)         | RENDERS — confirmed 2026-08-17 via --screenshot: clean illustration with particle/glow effects, nothing visibly broken (NEW-12 is an audio-volume issue, not visible in a screenshot). Old PARTIAL status was stale.
 Ocarina of Time               | 3737268876 | 04 07 NEW-04                  | UNTESTED
