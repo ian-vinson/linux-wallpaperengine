@@ -181,6 +181,7 @@ TIER 3 — RENDERING FIXES (significant work, high impact)
   24. NEW-01     Paper Effect blend mode mapping
   25. NEW-09     Scalar→vecN broadcast for user property→shader uniform  [WONTFIX -- already works]
   26. NEW-41     Multi-block puppet meshes only load their first MDLV block [MERGE FIXED @ 2896969; Reze's 84-byte-stride variant still open]
+  27. NEW-42     MDLV puppet parser hardcodes 80-byte vertex stride, breaks 84-byte variant (Chainsaw Man Reze)
 
 TIER 4 — ORTHOGRAPHIC PROJECTION (Issue-10 and related)
   27. ISSUE-10   perspectiveoverridefov ignored when orthogonalprojection set
@@ -986,6 +987,40 @@ NEW-41: Multi-block puppet meshes only ever load their FIRST MDLV block --  [PAR
   Files: src/WallpaperEngine/Render/Objects/CImage.cpp (loadPuppetMesh(),
     findPuppetMeshBlocks()), src/WallpaperEngine/Data/Parsers/
     MdlvMeshParser.cpp/.h (shared findMdlvMeshBlocks() scanner).
+
+NEW-42: MDLV puppet parser hardcodes 80-byte vertex stride, breaks         [PENDING / TIER 3]
+        84-byte variant
+  Wallpaper: Chainsaw Man Reze (3577990983).
+  sl_puppet.mdl is standard MDLV0023 format (confirmed via direct byte
+  inspection -- "MDLV0023\x00" magic at offset 0, single MDLV block,
+  single MDLS marker; ruled out an earlier Unity AssetBundle hypothesis --
+  no "UnityFS" signature anywhere in the 2,229,097-byte file). The parser
+  fails because it hardcodes vertexStride=80 (matching flags word
+  0x0180000f, confirmed correct via Gwen Stacy/Cyberpunk Lucy, both of
+  which land exactly on their MDLS marker with this stride) but this
+  file's real mesh block uses an 84-byte skinned-vertex stride instead
+  (flags word 0x0181000e at the same structural offset -- material path
+  string's null terminator + 29 bytes -- two bits different from the
+  known-good flags word). The 4-byte stride difference causes every
+  vertex read after the first to be misaligned, producing garbage
+  geometry -- this is the proximate cause of NEW-41's "Invalid puppet
+  mesh index 58368" symptom and the resulting extreme-close-up/camera-
+  inside-model appearance for this wallpaper.
+  Fix scope: derive vertex stride dynamically from the flags field rather
+  than hardcoding 80. The flags bitmask encodes which vertex attributes
+  are present and their sizes; map flag bits to their attribute sizes and
+  sum them to get the correct stride, then re-derive the uv/position
+  field offsets for the 84-byte layout (existing uvOffset=72 constant
+  assumes the 80-byte layout, so it will need adjusting when stride
+  differs). This is a small, contained change in the MDLV vertex reader,
+  not a new file format -- see NEW-41 for the full block-header-offset
+  derivation this depends on.
+  Affected: any MDLV0023 (or other MDLV version) puppet where the
+  creator's skinned mesh has an attribute layout that produces a non-80-
+  byte stride. Not yet surveyed across the other 35 MDLV0023-puppet
+  wallpapers found in NEW-41's scan.
+  Files: src/WallpaperEngine/Render/Objects/CImage.cpp (loadPuppetMesh(),
+    vertexStride/uvOffset constants).
 
 ===================================================================
 PHASE 3 — NEW FLAGS FOR MURAL
