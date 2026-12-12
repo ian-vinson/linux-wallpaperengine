@@ -3,9 +3,14 @@
 #include "WallpaperEngine/Audio/AudioContext.h"
 #include "WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.h"
 #include "WallpaperEngine/Data/Model/DynamicValue.h"
+#include "WallpaperEngine/Data/Model/Project.h"
+#include "WallpaperEngine/Data/Model/Property.h"
+#include "WallpaperEngine/Data/Utils/ScopeGuard.h"
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Render/Camera.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
+
+#include <ranges>
 
 using namespace WallpaperEngine::Scripting;
 
@@ -73,6 +78,105 @@ JSValue engine_get_canvas_size (JSContext* ctx, JSValueConst this_val, int argc,
     DynamicValue value (glm::vec2 (scene.getWidth (), scene.getHeight ()));
 
     return engine->getEngine ().getAdapters ().vec2->instantiate (value, true);
+}
+
+static int engine_userproperties_get_own_property (
+    JSContext* ctx, JSPropertyDescriptor* desc, JSValueConst obj, JSAtom atom
+) {
+    JSClassID classId = 0;
+    auto* engineObject = static_cast<EngineObject*> (JS_GetAnyOpaque (obj, &classId));
+
+    if (engineObject == nullptr) {
+	return 0;
+    }
+
+    const char* name = JS_AtomToCString (ctx, atom);
+
+    if (name == nullptr) {
+	return -1;
+    }
+
+    WallpaperEngine::Data::Utils::ScopeGuard guard ([=] { JS_FreeCString (ctx, name); });
+
+    const auto& properties = engineObject->getScene ().getScene ().project.properties;
+    const auto it = properties.find (name);
+
+    if (it == properties.end () || !it->second) {
+	return 0;
+    }
+
+    if (desc != nullptr) {
+	desc->flags = JS_PROP_ENUMERABLE;
+	desc->value = engineObject->getEngine ().dynamicToJs (*it->second);
+	desc->getter = JS_UNDEFINED;
+	desc->setter = JS_UNDEFINED;
+    }
+
+    return 1;
+}
+
+static int engine_userproperties_get_own_property_names (
+    JSContext* ctx, JSPropertyEnum** ptab, uint32_t* plen, JSValueConst obj
+) {
+    JSClassID classId = 0;
+    auto* engineObject = static_cast<EngineObject*> (JS_GetAnyOpaque (obj, &classId));
+
+    if (engineObject == nullptr) {
+	*ptab = nullptr;
+	*plen = 0;
+	return 0;
+    }
+
+    const auto& properties = engineObject->getScene ().getScene ().project.properties;
+
+    if (properties.empty ()) {
+	*ptab = nullptr;
+	*plen = 0;
+	return 0;
+    }
+
+    auto* tab = static_cast<JSPropertyEnum*> (js_malloc (ctx, sizeof (JSPropertyEnum) * properties.size ()));
+
+    if (tab == nullptr) {
+	return -1;
+    }
+
+    uint32_t i = 0;
+
+    for (const auto& [key, prop] : properties) {
+	if (!prop) {
+	    continue;
+	}
+
+	JSAtom atom = JS_NewAtom (ctx, key.c_str ());
+
+	if (atom == JS_ATOM_NULL) {
+	    for (uint32_t j = 0; j < i; ++j) {
+		JS_FreeAtom (ctx, tab[j].atom);
+	    }
+	    js_free (ctx, tab);
+	    return -1;
+	}
+
+	tab[i].is_enumerable = true;
+	tab[i].atom = atom;
+	++i;
+    }
+
+    *ptab = tab;
+    *plen = i;
+    return 0;
+}
+
+static int engine_userproperties_set_property (
+    JSContext* ctx, JSValueConst obj, JSAtom atom, JSValueConst val, JSValueConst receiver, int flags
+) {
+    if (flags & JS_PROP_THROW) {
+	JS_ThrowTypeError (ctx, "engine.userProperties is read-only");
+	return -1;
+    }
+
+    return 0;
 }
 
 JSValue engine_stop_interval (
@@ -324,7 +428,7 @@ JSValue engine_register_audio_buffers (JSContext* ctx, JSValueConst this_val, in
 }
 
 EngineObject::EngineObject (ScriptEngine& engine, Render::Wallpapers::CScene& scene) :
-    m_scene (scene), m_engine (engine), m_instanceId (++EngineInstanceId), m_classId (0) {
+    m_scene (scene), m_engine (engine), m_instanceId (++EngineInstanceId), m_classId (0), m_userPropertiesClassId (0) {
     engineInstances.emplace (this->m_instanceId, *this);
 
     this->m_definition = { .class_name = "IEngine" };
@@ -333,6 +437,21 @@ EngineObject::EngineObject (ScriptEngine& engine, Render::Wallpapers::CScene& sc
     this->m_instance = JS_NewObjectClass (this->m_engine.getContext (), this->m_classId);
 
     JS_DupValue (this->m_engine.getContext (), this->m_instance);
+
+    this->m_userPropertiesExotic = {
+	.get_own_property = engine_userproperties_get_own_property,
+	.get_own_property_names = engine_userproperties_get_own_property_names,
+	.set_property = engine_userproperties_set_property,
+    };
+    this->m_userPropertiesDefinition = {
+	.class_name = "IUserProperties",
+	.exotic = &this->m_userPropertiesExotic,
+    };
+    JS_NewClassID (this->m_engine.getRuntime (), &this->m_userPropertiesClassId);
+    JS_NewClass (this->m_engine.getRuntime (), this->m_userPropertiesClassId, &this->m_userPropertiesDefinition);
+    this->m_userProperties = JS_NewObjectClass (this->m_engine.getContext (), this->m_userPropertiesClassId);
+    JS_SetOpaque (this->m_userProperties, this);
+    JS_DupValue (this->m_engine.getContext (), this->m_userProperties);
 
     // set properties
     JS_SetOpaque (this->m_instance, this);
@@ -441,6 +560,9 @@ EngineObject::EngineObject (ScriptEngine& engine, Render::Wallpapers::CScene& sc
 	),
 	JS_PROP_ENUMERABLE
     );
+    JS_DefinePropertyValueStr (
+	this->m_engine.getContext (), this->m_instance, "userProperties", this->m_userProperties, JS_PROP_ENUMERABLE
+    );
 }
 
 EngineObject::~EngineObject () {
@@ -460,6 +582,8 @@ EngineObject::~EngineObject () {
     this->m_timeouts.clear ();
     this->m_audioBuffers.clear ();
 
+    JS_SetOpaque (this->m_userProperties, nullptr);
+    JS_FreeValue (this->m_engine.getContext (), this->m_userProperties);
     JS_FreeValue (this->m_engine.getContext (), this->m_instance);
 }
 
