@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a local HTML page from capture.py results, with each engine beside the reference.
 
-  report.py RESULTS_DIR [--set test-set.json] [--reference DIR]
+  report.py RESULTS_DIR [--set test-set.json] [--reference DIR] [--engines base,final]
 
 A reference is DIR/<id>/ref-<seconds>.png; without one the wallpaper's own preview is shown,
 labelled as a guide only. Scores flag likely problems for a person to look at, nothing more.
@@ -26,7 +26,7 @@ def difference(a, b):
 
 
 def frames(folder, name):
-    return sorted(folder.glob(f"{name}-*.png"), key=lambda p: float(p.stem.rsplit("-", 1)[1]))
+    return sorted(folder.glob(f"{name}-[0-9]*.png"), key=lambda p: float(p.stem.rsplit("-", 1)[1]))
 
 
 def flags(folder, name):
@@ -53,6 +53,7 @@ def main():
     parser.add_argument("results", type=Path)
     parser.add_argument("--set", type=Path)
     parser.add_argument("--reference", type=Path)
+    parser.add_argument("--engines", type=lambda s: s.split(","), help="only show these, in this order")
     args = parser.parse_args()
     root = args.results.resolve()
     about = json.loads(args.set.read_text()) if args.set else {}
@@ -61,6 +62,8 @@ def main():
     summary, body = {}, []
     for folder in sorted(p for p in root.iterdir() if p.is_dir()):
         names = sorted((p.stem for p in folder.glob("*.json")), key=lambda n: (order.get(n, 9), n))
+        if args.engines:
+            names = [n for n in args.engines if n in names]
         if not names:
             continue
         wid, info = folder.name, about.get(folder.name, {})
