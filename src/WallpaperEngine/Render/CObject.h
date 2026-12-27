@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
 #include "WallpaperEngine/Render/Helpers/ContextAware.h"
@@ -47,6 +48,9 @@ protected:
      * parent chain. Used as the per-node step of resolveTransform.
      */
     [[nodiscard]] static ResolvedTransform localTransform (const Object& object);
+
+    /** Where the object is in a 3D scene, with everything it belongs to */
+    [[nodiscard]] glm::mat4 worldMatrix (const Object& object) const;
 
     /**
      * Walks the object's parent chain (if any) and requires every ancestor to be visible.

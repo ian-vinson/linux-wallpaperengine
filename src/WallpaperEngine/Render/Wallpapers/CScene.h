@@ -94,6 +94,8 @@ public:
 protected:
     void renderFrame (const glm::ivec4& viewport) override;
     void updateMouse (const glm::ivec4& viewport);
+    /** Looks through the camera placed in the scene, if there is one and it is switched on */
+    void updateCamera ();
 
     friend class CWallpaper;
 

@@ -46,6 +46,9 @@ public:
      */
     void resize (uint32_t realWidth, uint32_t realHeight, uint32_t textureWidth, uint32_t textureHeight);
 
+    /** Adds a depth buffer, so near things hide the ones behind them. Only 3D scenes need it. */
+    void addDepthbuffer ();
+
 private:
     GLuint m_framebuffer = GL_NONE;
     GLuint m_depthbuffer = GL_NONE;

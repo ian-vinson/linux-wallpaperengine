@@ -3,6 +3,8 @@
 #include <cmath>
 #include <utility>
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/rotate_vector.hpp>
 #undef GLM_ENABLE_EXPERIMENTAL
@@ -110,6 +112,32 @@ CObject::ResolvedTransform CObject::resolveTransform (const Object& object) cons
     }
 
     return resolved;
+}
+
+glm::mat4 CObject::worldMatrix (const Object& object) const {
+    constexpr int kMaxParentDepth = 32;
+    glm::mat4 result (1.0f);
+    const Object* current = &object;
+
+    for (int depth = 0; depth <= kMaxParentDepth; depth++) {
+	const auto* model = current->is<Model3D> () ? current->as<Model3D> () : nullptr;
+	const glm::vec3 scale = (model ? model->scale : current->groupScale)->value->getVec3 ();
+	const glm::vec3 angles = (model ? model->angles : current->groupAngles)->value->getVec3 ();
+
+	glm::mat4 local = glm::translate (glm::mat4 (1.0f), current->origin->value->getVec3 ());
+	local = glm::rotate (local, angles.z, glm::vec3 (0.0f, 0.0f, 1.0f));
+	local = glm::rotate (local, angles.y, glm::vec3 (0.0f, 1.0f, 0.0f));
+	local = glm::rotate (local, angles.x, glm::vec3 (1.0f, 0.0f, 0.0f));
+	result = glm::scale (local, scale) * result;
+
+	const auto* parent = current->parent.has_value () ? this->getScene ().getObject (*current->parent) : nullptr;
+	if (parent == nullptr) {
+	    break;
+	}
+	current = &parent->getObject ();
+    }
+
+    return result;
 }
 
 bool CObject::ancestorsVisible (const Object& object) const {

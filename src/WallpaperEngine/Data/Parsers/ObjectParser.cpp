@@ -973,8 +973,8 @@ CameraObjectUniquePtr ObjectParser::parseCamera (const JSON& it, const Project& 
     return std::make_unique<CameraObject> (
 	std::move (base),
 	CameraObjectData {
-	    .cameraName = it.optional<std::string> ("camera", "default"),
 	    .zoom = it.user ("zoom", project.properties, 1.0f),
+	    .fov = it.user ("fov", project.properties, 50.0f),
 	}
     );
 }

@@ -130,7 +130,7 @@ void StringPrinter::printCameraObject (const CameraObject& camera) {
     this->m_out << "Camera:";
     this->increaseIndentation ();
     this->lineEnd ();
-    this->m_out << "Camera name: " << camera.cameraName;
+    this->m_out << "Zoom: " << camera.zoom->value->getFloat ();
     this->decreaseIndentation ();
 }
 

@@ -96,6 +96,29 @@ CFBO::~CFBO () {
     // free opengl texture and framebuffer
     glDeleteTextures (1, &this->m_texture);
     glDeleteFramebuffers (1, &this->m_framebuffer);
+    glDeleteRenderbuffers (1, &this->m_depthbuffer);
+}
+
+void CFBO::addDepthbuffer () {
+    GLint previousFramebuffer = 0;
+    glGetIntegerv (GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
+
+    if (this->m_depthbuffer == GL_NONE) {
+	glGenRenderbuffers (1, &this->m_depthbuffer);
+    }
+    glBindRenderbuffer (GL_RENDERBUFFER, this->m_depthbuffer);
+    glRenderbufferStorage (
+	GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, static_cast<GLsizei> (this->m_resolution.x),
+	static_cast<GLsizei> (this->m_resolution.y)
+    );
+    glBindRenderbuffer (GL_RENDERBUFFER, 0);
+
+    glBindFramebuffer (GL_FRAMEBUFFER, this->m_framebuffer);
+    glFramebufferRenderbuffer (GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, this->m_depthbuffer);
+    if (glCheckFramebufferStatus (GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+	sLog.exception ("Framebuffers are not properly set");
+    }
+    glBindFramebuffer (GL_FRAMEBUFFER, previousFramebuffer);
 }
 
 const std::string& CFBO::getName () const { return this->m_name; }
@@ -175,6 +198,10 @@ void CFBO::resize (uint32_t realWidth, uint32_t realHeight, uint32_t textureWidt
     frame->height2 = realHeight;
     frame->width1 = textureWidth;
     frame->width2 = realWidth;
+
+    if (this->m_depthbuffer != GL_NONE) {
+	this->addDepthbuffer ();
+    }
 }
 
 void CFBO::incrementUsageCount () const { }

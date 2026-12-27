@@ -94,7 +94,7 @@ nlohmann::json JsonPrinter::printParticle (const Particle& particle) {
 }
 
 nlohmann::json JsonPrinter::printCameraObject (const CameraObject& camera) {
-    return { { "cameraName", camera.cameraName } };
+    return { { "zoom", camera.zoom->value->getFloat () } };
 }
 
 nlohmann::json JsonPrinter::printModel (const ModelStruct& model) {

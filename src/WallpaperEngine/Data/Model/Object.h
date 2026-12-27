@@ -627,8 +627,10 @@ public:
 };
 
 struct CameraObjectData {
-    std::string cameraName;
+    /** How much closer it is, only for flat scenes */
     UserSettingUniquePtr zoom;
+    /** Vertical field of view in degrees, only for 3D scenes */
+    UserSettingUniquePtr fov;
 };
 
 class CameraObject : public Object, public CameraObjectData {

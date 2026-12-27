@@ -12,6 +12,16 @@ class CScene;
 }
 
 namespace WallpaperEngine::Render {
+/** How a scene is seen while no camera placed in it is switched on. Scripts can change it. */
+struct SceneView {
+    /** In a flat scene, the point that's in the lower left corner */
+    glm::vec3 eye = { 0.0f, 0.0f, 0.0f };
+    glm::vec3 center = { 0.0f, 0.0f, -1.0f };
+    glm::vec3 up = { 0.0f, 1.0f, 0.0f };
+    /** Only for flat scenes, around the middle of the screen */
+    float zoom = 1.0f;
+};
+
 using namespace WallpaperEngine::Data::Model;
 
 class Camera {
@@ -21,7 +31,16 @@ public:
 
     void setOrthogonalProjection (float width, float height);
     void setPerspectiveProjection (const float width, const float height, const float fov, const float near, const float far);
-    void applyObjectCamera (const glm::vec3& eye, float zoom);
+
+    /** Looks at another part of a flat scene. The offset is from the scene's centre, up is positive. */
+    void setView (const glm::vec2& offset, float zoom);
+    /** Looks from another place in a 3D scene, along the negative Z axis of the given matrix */
+    void setView (const glm::mat4& world, float fov);
+    /** Back to how the scene is seen without a camera placed in it */
+    void resetView ();
+
+    [[nodiscard]] const SceneView& getSceneView () const;
+    void setSceneView (const SceneView& view);
 
     [[nodiscard]] const glm::vec3& getCenter () const;
     [[nodiscard]] const glm::vec3& getEye () const;
@@ -40,6 +59,8 @@ private:
     float m_width;
     float m_height;
     bool m_isOrthogonal = false;
+    glm::vec3 m_eye = {};
+    SceneView m_sceneView = {};
     glm::mat4 m_projection = {};
     glm::mat4 m_lookat = {};
     const SceneData::Camera& m_camera;

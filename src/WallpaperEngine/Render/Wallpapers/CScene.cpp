@@ -1,3 +1,4 @@
+#include "WallpaperEngine/Render/Objects/CCamera.h"
 #include "WallpaperEngine/Render/Objects/CImage.h"
 #include "WallpaperEngine/Render/Objects/CModel.h"
 #include "WallpaperEngine/Render/Objects/CParticle.h"
@@ -101,10 +102,7 @@ CScene::CScene (
         // code -- real 3D scenes instead just use the scene's normal fov/nearz/farz fields, same
         // as every other camera-driven computation in this codebase. Confirmed zero regression
         // across the other 435 wallpapers (line-by-line pass/fail diff against baseline, not just
-        // aggregate counts). Necessary but not sufficient for Ocarina of Time (3737268876) to
-        // visually render its castle courtyard under default runtime -- any "camera"-type scene
-        // object (it has 11) makes applyObjectCamera() unconditionally rebuild an orthographic
-        // projection afterward, silently overriding this. That's issue #56, not fixed here.
+        // aggregate counts).
         const float screenW = this->getContext ().getOutput ().getFullWidth ();
         const float screenH = this->getContext ().getOutput ().getFullHeight ();
         const float fov = scene->camera.projection.fov->value->getFloat ();
@@ -115,6 +113,9 @@ CScene::CScene (
 
     // setup framebuffers here as they're required for the scene setup
     this->setupFramebuffers ();
+    if (!this->m_camera->isOrthogonal ()) {
+	std::const_pointer_cast<CFBO> (this->m_sceneFBO)->addDepthbuffer ();
+    }
 
     const uint32_t sceneWidth = this->m_camera->getWidth ();
     const uint32_t sceneHeight = this->m_camera->getHeight ();
@@ -323,14 +324,7 @@ Render::CObject* CScene::dispatchObjectType (const Object& object) {
     } else if (object.is<Model3D> ()) {
 	renderObject = new Objects::CModel (*this, *object.as<Model3D> ());
     } else if (object.is<CameraObject> ()) {
-	const auto& cam = *object.as<CameraObject> ();
-	if (cam.cameraName == "default" && cam.origin && cam.origin->value) {
-	    float zoom = (cam.zoom && cam.zoom->value) ? cam.zoom->value->getFloat () : 1.0f;
-	    if (!getenv ("LWE_DISABLE_CAMERA_OBJECT")) {
-		this->m_camera->applyObjectCamera (cam.origin->value->getVec3 (), zoom);
-	    }
-	}
-	return nullptr;
+	renderObject = new Objects::CCamera (*this, *object.as<CameraObject> ());
     } else {
 	sLog.debug ("Unknown object type, creating placeholder, empty object: ", object.id);
 	renderObject = new CObject (*this, object);
@@ -659,6 +653,8 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
     // before anything below that iterates m_objectsByRenderOrder.
     this->processPendingDestructions ();
 
+    this->updateCamera ();
+
     // update main textures for images
     for (const auto& cur : this->m_objectsByRenderOrder) {
 	if (!cur->is<Objects::CImage> ()) {
@@ -713,6 +709,18 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 
 	cur->render ();
     }
+}
+
+void CScene::updateCamera () {
+    // the last visible one counts, so a camera that's switched on goes before one that's always there
+    for (const auto* object : this->m_objectsByRenderOrder | std::views::reverse) {
+	const auto* camera = object->is<Objects::CCamera> () ? object->as<Objects::CCamera> () : nullptr;
+	if (camera != nullptr && camera->isActive ()) {
+	    camera->apply ();
+	    return;
+	}
+    }
+    this->m_camera->resetView ();
 }
 
 void CScene::updateMouse (const glm::ivec4& viewport) {

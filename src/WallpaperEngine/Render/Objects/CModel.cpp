@@ -54,21 +54,8 @@ glm::vec4 CModel::getColor4 () const { return { this->m_color, this->m_alpha }; 
 const glm::vec3& CModel::getCompositeColor () const { return this->m_color; }
 
 void CModel::updateModelMatrix () {
-    const glm::vec3 origin = this->getModel ().origin->value->getVec3 ();
-    const glm::vec3 scale = this->getModel ().scale->value->getVec3 ();
-    const glm::vec3 angles = this->getModel ().angles->value->getVec3 ();
-
-    glm::mat4 model (1.0f);
-    model = glm::translate (model, origin);
-    // Same rotation order/axis-negation convention as CParticle::updateMatrices() -- accounts for
-    // this engine's Y-flipped coordinate system.
-    model = glm::rotate (model, -angles.z, glm::vec3 (0.0f, 0.0f, 1.0f));
-    model = glm::rotate (model, angles.y, glm::vec3 (0.0f, 1.0f, 0.0f));
-    model = glm::rotate (model, -angles.x, glm::vec3 (1.0f, 0.0f, 0.0f));
-    model = glm::scale (model, scale);
-
-    this->m_modelMatrix = model;
-    this->m_normalModelMatrix = glm::inverseTranspose (glm::mat3 (model));
+    this->m_modelMatrix = this->worldMatrix (this->getModel ());
+    this->m_normalModelMatrix = glm::inverseTranspose (glm::mat3 (this->m_modelMatrix));
     this->m_viewProjectionMatrix = this->getScene ().getCamera ().getProjection () * this->getScene ().getCamera ().getLookAt ();
     this->m_modelViewProjectionMatrix = this->m_viewProjectionMatrix * this->m_modelMatrix;
     this->m_modelViewProjectionMatrixInverse = glm::inverse (this->m_modelViewProjectionMatrix);
@@ -185,13 +172,16 @@ void CModel::setup () {
 void CModel::render () {
     this->advanceAnimationTime ();
 
-    if (!this->getModel ().visible->value->getBool ()) {
+    if (!this->getModel ().visible->value->getBool () || !this->ancestorsVisible (this->getModel ())) {
 	return;
     }
 
     this->updateModelMatrix ();
 
+    // the scene is drawn upside down, which also turns the triangles around
+    glFrontFace (GL_CW);
     for (const auto& sub : this->m_subMeshes) {
 	sub.pass->render ();
     }
+    glFrontFace (GL_CCW);
 }
