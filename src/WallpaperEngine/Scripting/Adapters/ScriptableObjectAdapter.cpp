@@ -1,5 +1,7 @@
 #include "ScriptableObjectAdapter.h"
 
+#include "EffectAdapter.h"
+
 #include <cstring>
 #include <stdexcept>
 #include <utility>
@@ -438,6 +440,14 @@ JSValue scriptableobject_property_get (JSContext* ctx, JSValueConst obj_val, JSA
 
     if (strcmp (name, "getChildren") == 0) {
 	return JS_NewCFunction (ctx, scriptableobject_get_children, "getChildren", 0);
+    }
+
+    if (strcmp (name, "getEffect") == 0) {
+	return JS_NewCFunction (ctx, layer_get_effect, "getEffect", 1);
+    }
+
+    if (strcmp (name, "getEffectCount") == 0) {
+	return JS_NewCFunction (ctx, layer_get_effect_count, "getEffectCount", 0);
     }
 
     if (strcmp (name, "getParent") == 0) {

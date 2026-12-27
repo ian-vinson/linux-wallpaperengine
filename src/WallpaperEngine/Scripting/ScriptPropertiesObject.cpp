@@ -48,14 +48,21 @@ JSValue scriptproperties_property_get (JSContext* ctx, JSValueConst obj_val, JSA
 	auto& properties = container->value.getProperties ();
 	const auto it = properties.find (name);
 
+	const auto defaultIt = container->defaults.find (name);
+
 	if (it != properties.end ()) {
+	    // text options stay text, even if they look like a number or a vector
+	    const auto& text = it->second->value->getSourceText ();
+	    if (text.has_value () && it->second->property == nullptr && defaultIt != container->defaults.end ()
+		&& JS_IsString (defaultIt->second)) {
+		return JS_NewString (ctx, text->c_str ());
+	    }
+
 	    return container->object.getEngine ().dynamicToJs (*it->second->value);
 	}
 
 	// No JSON-provided override for this name — fall back to the default given to
 	// .addSlider()/.addCheckbox()/etc. when the script declared the property.
-	const auto defaultIt = container->defaults.find (name);
-
 	if (defaultIt != container->defaults.end ()) {
 	    return JS_DupValue (ctx, defaultIt->second);
 	}

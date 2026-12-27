@@ -26,6 +26,7 @@ DynamicValueUniquePtr DynamicValueParser::parse (const json& data, const Propert
 
     // actual value parsing
     if (valueIt.is_string ()) {
+	value->setSourceText (valueIt.get<std::string> ());
 	if (expectColor) {
 	    value->update (Builders::ColorBuilder::parse (valueIt), DynamicValue::UpdateSource::Initialization);
 	} else {

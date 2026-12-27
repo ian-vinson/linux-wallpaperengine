@@ -326,8 +326,8 @@ Render::CObject* CScene::dispatchObjectType (const Object& object) {
     } else if (object.is<CameraObject> ()) {
 	renderObject = new Objects::CCamera (*this, *object.as<CameraObject> ());
     } else {
-	sLog.debug ("Unknown object type, creating placeholder, empty object: ", object.id);
-	renderObject = new CObject (*this, object);
+	// groups, lights and everything not supported yet: their scripts and timelines still have to run
+	renderObject = new Scripting::ScriptableObject (*this, object);
     }
 
     // Every registerProperty() call across this object's full constructor chain (base

@@ -4,7 +4,10 @@
 #include "ScriptEngine.h"
 #include "ScriptableObject.h"
 #include "WallpaperEngine/Data/Utils/ScopeGuard.h"
+#include "WallpaperEngine/Render/Camera.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
+
+#include <cmath>
 
 using namespace WallpaperEngine::Scripting;
 
@@ -338,16 +341,90 @@ JSValue scene_create_layer (JSContext* ctx, JSValueConst this_val, int argc, JSV
     return container->getEngine ().getAdapters ().object->instantiate (*object->as<ScriptableObject> ());
 }
 
+// layers can be given as themselves or by their name
+ScriptableObject* resolve_layer (JSContext* ctx, const SceneObject& container, JSValueConst layer) {
+    if (!JS_IsString (layer)) {
+	return WallpaperEngine::Scripting::Adapters::ScriptableObjectAdapter::extract (layer);
+    }
+
+    const char* name = JS_ToCString (ctx, layer);
+    ScopeGuard guard ([=] { JS_FreeCString (ctx, name); });
+
+    for (auto* object : container.getScene ().getObjectsByRenderOrder ()) {
+	if (name != nullptr && object->getObject ().name == name && object->is<ScriptableObject> ()) {
+	    return object->as<ScriptableObject> ();
+	}
+    }
+
+    return nullptr;
+}
+
+JSValue scene_get_camera_transforms (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
+    auto* container = get_opaque (this_val);
+    const auto& view = container->getScene ().getCamera ().getSceneView ();
+    const JSValue result = JS_NewObject (ctx);
+
+    const auto vector = [&] (const char* name, const glm::vec3& value) {
+	DynamicValue copy (value);
+	JS_SetPropertyStr (ctx, result, name, container->getEngine ().getAdapters ().vec3->instantiate (copy, true));
+    };
+    vector ("eye", view.eye);
+    vector ("center", view.center);
+    vector ("up", view.up);
+    JS_SetPropertyStr (ctx, result, "zoom", JS_NewFloat64 (ctx, view.zoom));
+
+    return result;
+}
+
+JSValue scene_set_camera_transforms (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
+    if (argc < 1 || !JS_IsObject (argv[0])) {
+	return JS_NewBool (ctx, false);
+    }
+
+    auto& camera = get_opaque (this_val)->getScene ().getCamera ();
+    auto view = camera.getSceneView ();
+
+    // whatever is left out or isn't a number stays as it is
+    const auto number = [ctx] (JSValueConst object, const char* name, float& target) {
+	const JSValue value = JS_GetPropertyStr (ctx, object, name);
+	double result = 0.0;
+	if (JS_IsNumber (value) && JS_ToFloat64 (ctx, &result, value) == 0 && std::isfinite (result)) {
+	    target = static_cast<float> (result);
+	}
+	JS_FreeValue (ctx, value);
+    };
+    const auto vector = [&] (const char* name, glm::vec3& target) {
+	const JSValue value = JS_GetPropertyStr (ctx, argv[0], name);
+	if (JS_IsObject (value)) {
+	    number (value, "x", target.x);
+	    number (value, "y", target.y);
+	    number (value, "z", target.z);
+	}
+	JS_FreeValue (ctx, value);
+    };
+    vector ("eye", view.eye);
+    vector ("center", view.center);
+    vector ("up", view.up);
+    number (argv[0], "zoom", view.zoom);
+
+    // there is no direction to look in otherwise
+    if (glm::length (glm::cross (view.center - view.eye, view.up)) > 0.0f) {
+	camera.setSceneView (view);
+    }
+
+    return JS_NewBool (ctx, true);
+}
+
 JSValue scene_get_layer_index (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
     if (argc < 1) {
 	return JS_ThrowTypeError (ctx, "getLayerIndex() expects one argument");
     }
 
     auto* container = get_opaque (this_val);
-    auto* scriptable = WallpaperEngine::Scripting::Adapters::ScriptableObjectAdapter::extract (argv[0]);
+    const auto* scriptable = resolve_layer (ctx, *container, argv[0]);
 
     if (scriptable == nullptr) {
-	return JS_ThrowTypeError (ctx, "getLayerIndex() argument must be a layer object");
+	return JS_NewInt32 (ctx, -1);
     }
 
     return JS_NewInt32 (ctx, container->getScene ().getRenderOrderIndex (*scriptable));
@@ -359,10 +436,10 @@ JSValue scene_sort_layer (JSContext* ctx, JSValueConst this_val, int argc, JSVal
     }
 
     auto* container = get_opaque (this_val);
-    auto* scriptable = WallpaperEngine::Scripting::Adapters::ScriptableObjectAdapter::extract (argv[0]);
+    auto* scriptable = resolve_layer (ctx, *container, argv[0]);
 
     if (scriptable == nullptr) {
-	return JS_ThrowTypeError (ctx, "sortLayer() first argument must be a layer object");
+	return JS_NewBool (ctx, false);
     }
 
     int index = 0;
@@ -512,6 +589,16 @@ SceneObject::SceneObject (ScriptEngine& engine, Render::Wallpapers::CScene& scen
     JS_DefinePropertyValueStr (
 	this->m_engine.getContext (), this->m_instance, "createLayer",
 	JS_NewCFunction (this->m_engine.getContext (), scene_create_layer, "createLayer", 1), JS_PROP_ENUMERABLE
+    );
+    JS_DefinePropertyValueStr (
+	this->m_engine.getContext (), this->m_instance, "getCameraTransforms",
+	JS_NewCFunction (this->m_engine.getContext (), scene_get_camera_transforms, "getCameraTransforms", 0),
+	JS_PROP_ENUMERABLE
+    );
+    JS_DefinePropertyValueStr (
+	this->m_engine.getContext (), this->m_instance, "setCameraTransforms",
+	JS_NewCFunction (this->m_engine.getContext (), scene_set_camera_transforms, "setCameraTransforms", 1),
+	JS_PROP_ENUMERABLE
     );
     JS_DefinePropertyValueStr (
 	this->m_engine.getContext (), this->m_instance, "getLayerIndex",

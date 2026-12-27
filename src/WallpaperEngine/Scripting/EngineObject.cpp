@@ -25,7 +25,9 @@ JSValue engine_open_user_shortcut (JSContext* ctx, JSValueConst this_val, int ar
 }
 
 JSValue engine_get_frametime (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
-    return JS_NewFloat64 (ctx, g_Time - g_TimeLast);
+    // no time has passed yet in the first frame, but scripts divide by it
+    const float passed = g_Time - g_TimeLast;
+    return JS_NewFloat64 (ctx, passed > 1e-6f ? passed : 1.0f / 60.0f);
 }
 
 JSValue engine_get_runtime (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {

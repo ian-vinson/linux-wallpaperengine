@@ -60,6 +60,10 @@ const bool& DynamicValue::getBool () const { return this->m_bool; }
 
 const std::string& DynamicValue::getString () const { return this->m_string; }
 
+const std::optional<std::string>& DynamicValue::getSourceText () const { return this->m_sourceText; }
+
+void DynamicValue::setSourceText (std::string text) { this->m_sourceText = std::move (text); }
+
 DynamicValue::UnderlyingType DynamicValue::getType () const { return this->m_type; }
 
 std::string DynamicValue::toString () const {

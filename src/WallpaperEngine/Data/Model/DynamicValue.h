@@ -70,6 +70,9 @@ public:
     [[nodiscard]] const bool& getBool () const;
     [[nodiscard]] const std::string& getString () const;
     [[nodiscard]] UnderlyingType getType () const;
+    /** What was written in the file, if it was a text. "1, 2" becomes a vector otherwise. */
+    [[nodiscard]] const std::optional<std::string>& getSourceText () const;
+    void setSourceText (std::string text);
     [[nodiscard]] virtual std::string toString () const;
 
     virtual void update (float newValue, UpdateSource source);
@@ -166,6 +169,7 @@ private:
     int m_int = 0;
     bool m_bool = false;
     std::string m_string;
+    std::optional<std::string> m_sourceText;
     UnderlyingType m_type = Null;
     std::optional<ConditionInfo> m_condition = std::nullopt;
     /** All the properties this script takes in */

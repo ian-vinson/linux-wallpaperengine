@@ -5,7 +5,9 @@
 #include <string>
 
 #include "WallpaperEngine/Data/Builders/ColorBuilder.h"
+#include "WallpaperEngine/Data/Builders/VectorBuilder.h"
 #include "WallpaperEngine/Data/Model/Property.h"
+#include "WallpaperEngine/Data/Parsers/DynamicValueParser.h"
 #include "WallpaperEngine/Data/Parsers/PropertyParser.h"
 
 using WallpaperEngine::Data::Builders::ColorBuilder;
@@ -89,4 +91,23 @@ TEST_CASE ("Web pages get options with the type the author used") {
 
     CHECK (web (numbers) == JSON (2));
     CHECK (web (texts) == JSON ("2"));
+}
+
+TEST_CASE ("Vectors are separated by spaces, commas or both") {
+    using WallpaperEngine::Data::Builders::VectorBuilder;
+
+    for (const auto* text : { "0.25 0.5 1", "0.25,0.5,1", "0.25, 0.5, 1" }) {
+	CHECK (VectorBuilder::parse<glm::vec3> (text) == glm::vec3 (0.25f, 0.5f, 1.0f));
+    }
+    CHECK_THROWS (VectorBuilder::parse<glm::vec3> ("0.25,0.5"));
+}
+
+TEST_CASE ("Texts that look like a vector can still be read as they were written") {
+    using WallpaperEngine::Data::Parsers::DynamicValueParser;
+
+    const auto value = DynamicValueParser::parse (JSON ("0.5, 1, 1"), WallpaperEngine::Data::Model::Properties {}, false);
+
+    CHECK (value->getVec3 () == glm::vec3 (0.5f, 1.0f, 1.0f));
+    CHECK (value->getSourceText () == "0.5, 1, 1");
+    CHECK_FALSE (DynamicValueParser::parse (JSON (5), WallpaperEngine::Data::Model::Properties {}, false)->getSourceText ().has_value ());
 }

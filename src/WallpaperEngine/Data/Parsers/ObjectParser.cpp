@@ -296,7 +296,7 @@ ImageEffectUniquePtr ObjectParser::parseEffect (const JSON& it, const Project& p
     const auto& passsOverrides = it.optional ("passes");
     return std::make_unique<ImageEffect> (ImageEffect {
 	.id = it.optional<int> ("id", -1),
-	.name = it.optional<std::string> ("name", "Effect without name"),
+	.name = it.optional<std::string> ("name", ""),
 	.visible = it.user ("visible", project.properties, true),
 	.passOverrides = passsOverrides.has_value () ? parseEffectPassOverrides (passsOverrides.value (), project)
 						     : std::vector<ImageEffectPassOverrideUniquePtr> {},
