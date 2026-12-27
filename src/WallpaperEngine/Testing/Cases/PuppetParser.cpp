@@ -1,0 +1,176 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
+
+#include "WallpaperEngine/Data/Parsers/PuppetParser.h"
+
+using namespace WallpaperEngine::Data::Parsers;
+
+namespace {
+/** Writes small puppet files, one triangle on two bones: the root and a child 10 to the right */
+struct File {
+    std::vector<char> data = {};
+
+    template <typename T> File& add (const T& value) {
+	const auto* bytes = reinterpret_cast<const char*> (&value);
+	this->data.insert (this->data.end (), bytes, bytes + sizeof (value));
+	return *this;
+    }
+
+    File& text (const std::string& value) {
+	this->data.insert (this->data.end (), value.c_str (), value.c_str () + value.size () + 1);
+	return *this;
+    }
+
+    File& mesh (const uint32_t flags, const bool ownFlags = true) {
+	const size_t position = (flags & 0x10000) ? 4 : 3;
+	const size_t skipped = ((flags & 0x2) ? 3 : 0) + ((flags & 0x4) ? 4 : 0);
+	const bool skinned = (flags & 0x1800000) != 0;
+	const auto stride = static_cast<uint32_t> ((position + skipped + (skinned ? 8 : 0) + 2) * 4);
+
+	this->add<uint32_t> (ownFlags ? flags : 0).add<uint32_t> (stride * 3);
+	for (const auto& corner : { glm::vec2 (0, 0), glm::vec2 (10, 0), glm::vec2 (20, 0) }) {
+	    this->add (corner);
+	    for (size_t index = 2; index < position + skipped; index++) {
+		this->add (0.0f);
+	    }
+	    if (skinned) {
+		// the last corner hangs on the child bone
+		this->add (glm::uvec4 (corner.x > 15.0f ? 1 : 0, 0, 0, 0)).add (glm::vec4 (1, 0, 0, 0));
+	    }
+	    this->add (corner / 20.0f);
+	}
+	return this->add<uint32_t> (6).add<uint16_t> (0).add<uint16_t> (1).add<uint16_t> (2);
+    }
+
+    File& skeleton (const std::string& settings = "") {
+	this->text ("MDLS0004").add<uint32_t> (0).add<uint32_t> (2);
+	this->text ("").add<uint32_t> (0).add<int32_t> (-1).add<uint32_t> (64).add (glm::mat4 (1.0f)).text (settings);
+	return this->text ("")
+	    .add<uint32_t> (0)
+	    .add<int32_t> (0)
+	    .add<uint32_t> (64)
+	    .add (glm::translate (glm::mat4 (1.0f), glm::vec3 (10, 0, 0)))
+	    .text (settings);
+    }
+
+    /** The child bone turns by the given angle over the given number of frames */
+    File& animation (const uint32_t id, const std::string& mode, const float angle, const int frames) {
+	this->add (id).add<uint32_t> (0).text ("Animation").text (mode).add (10.0f);
+	this->add<uint32_t> (frames - 1).add<uint32_t> (0).add<uint32_t> (2);
+	for (int bone = 0; bone < 2; bone++) {
+	    this->add<uint32_t> (0).add<uint32_t> (frames * 36);
+	    for (int frame = 0; frame < frames; frame++) {
+		const float turn = angle * static_cast<float> (frame) / static_cast<float> (frames - 1);
+		this->add (glm::vec3 (bone * 10.0f, 0, 0)).add (glm::vec3 (0, 0, bone * turn)).add (glm::vec3 (1.0f));
+	    }
+	}
+	return *this;
+    }
+};
+
+bool near (const glm::vec2& a, const glm::vec2& b) { return glm::length (a - b) < 0.001f; }
+
+constexpr float QuarterTurn = 1.57079633f;
+}
+
+TEST_CASE ("Puppet vertex layouts follow the flags stored with the mesh") {
+    // every combination found in real files
+    for (const uint32_t flags : { 0x180000fu, 0x181000eu, 0x1800009u, 0xfu, 0x9u }) {
+	const auto model = PuppetModel::parse (File ().text ("MDLV0023").add (flags).mesh (flags).data);
+	REQUIRE (model.positions.size () == 3);
+	CHECK (near (model.positions[2], { 20, 0 }));
+	CHECK (near (model.texcoords[1], { 0.5f, 0 }));
+    }
+}
+
+TEST_CASE ("The oldest puppets only have flags at the start of the file") {
+    const auto model
+	= PuppetModel::parse (File ().text ("MDLV0013").add<uint32_t> (0x1800009).mesh (0x1800009, false).data);
+    CHECK (near (model.positions[2], { 20, 0 }));
+}
+
+TEST_CASE ("Puppets with several meshes are merged into one") {
+    const auto model = PuppetModel::parse (
+	File ().text ("MDLV0021").add<uint32_t> (0x180000f).mesh (0x180000f).add<uint32_t> (0).mesh (0x180000f).data
+    );
+    CHECK (model.meshBlocks == 2);
+    CHECK (model.indices == std::vector<uint16_t> { 0, 1, 2, 3, 4, 5 });
+}
+
+TEST_CASE ("Files without a puppet mesh are rejected") {
+    CHECK_THROWS (PuppetModel::parse ({}));
+    CHECK_THROWS (PuppetModel::parse (File ().text ("PKGV0001").add<uint32_t> (0).data));
+    CHECK_THROWS (PuppetModel::parse (File ().text ("MDLV0023").add<uint32_t> (0x180000f).data));
+}
+
+TEST_CASE ("Animations are found behind bone settings and extra curves") {
+    File file;
+    file.text ("MDLV0023").add<uint32_t> (0x180000f).mesh (0x180000f).skeleton ("{\"ik\":1}");
+    file.text ("MDLA0006").add<uint32_t> (0).add<uint32_t> (2).animation (7, "loop", 0.0f, 3);
+    file.add (glm::vec4 (0.25f)).animation (9, "mirror", 0.0f, 3);
+    const auto model = PuppetModel::parse (file.data);
+
+    REQUIRE (model.bones.size () == 2);
+    REQUIRE (model.animations.size () == 2);
+    CHECK (model.findAnimation (9)->mode == PuppetPlayMode::Mirror);
+    CHECK (model.findAnimation (8) == nullptr);
+}
+
+TEST_CASE ("A cut off animation keeps the mesh and the complete animations") {
+    File file;
+    file.text ("MDLV0023").add<uint32_t> (0x180000f).mesh (0x180000f).skeleton ();
+    file.text ("MDLA0006").add<uint32_t> (0).add<uint32_t> (2).animation (1, "loop", 0.0f, 3);
+    file.animation (2, "loop", 0.0f, 3);
+    file.data.resize (file.data.size () - 20);
+    const auto model = PuppetModel::parse (file.data);
+
+    CHECK (model.positions.size () == 3);
+    CHECK (model.animations.size () == 1);
+}
+
+TEST_CASE ("Puppet bones move the vertices attached to them") {
+    File file;
+    file.text ("MDLV0023").add<uint32_t> (0x180000f).mesh (0x180000f).skeleton ();
+    file.text ("MDLA0006").add<uint32_t> (0).add<uint32_t> (1).animation (1, "single", QuarterTurn, 3);
+    const auto model = PuppetModel::parse (file.data);
+    const auto* turn = model.findAnimation (1);
+    REQUIRE (turn != nullptr);
+
+    CHECK (near (model.pose ({})[2], { 20, 0 }));
+    CHECK (near (model.pose ({ { turn, 0.0f } })[2], { 20, 0 }));
+
+    // 10 away from the child bone at (10, 0), turned a quarter
+    const auto turned = model.pose ({ { turn, 2.0f } });
+    CHECK (near (turned[2], { 10, 10 }));
+    CHECK (near (turned[1], { 10, 0 }));
+
+    // half the weight is half the turn, and additive layers go on top
+    const glm::vec2 half (10 + 10 * std::cos (QuarterTurn / 2), 10 * std::sin (QuarterTurn / 2));
+    CHECK (near (model.pose ({ { turn, 2.0f, 0.5f } })[2], half));
+    CHECK (near (model.pose ({ { turn, 1.0f }, { turn, 1.0f, 1.0f, true } })[2], { 10, 10 }));
+}
+
+TEST_CASE ("Puppet play modes") {
+    PuppetAnimation animation { .fps = 10.0f, .tracks = { std::vector<PuppetKeyframe> (5) } };
+    const auto at = [&animation] (const float time, const float rate = 1.0f) {
+	return std::round (animation.framePosition (time, rate) * 100.0f) / 100.0f;
+    };
+
+    CHECK (at (0.5f) == 1.0f);
+    CHECK (at (0.1f, -1.0f) == 3.0f);
+
+    animation.mode = PuppetPlayMode::Mirror;
+    CHECK (at (0.5f) == 3.0f);
+    CHECK (at (0.9f) == 1.0f);
+
+    animation.mode = PuppetPlayMode::Single;
+    CHECK (at (0.1f, 2.0f) == 2.0f);
+    CHECK (at (9.0f) == 4.0f);
+}

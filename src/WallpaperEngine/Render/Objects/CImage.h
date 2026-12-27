@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CRenderable.h"
+#include "WallpaperEngine/Data/Parsers/PuppetParser.h"
 #include "WallpaperEngine/Render/CObject.h"
 #include "WallpaperEngine/Render/Objects/Effects/CPass.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
@@ -70,7 +71,9 @@ protected:
 
 private:
     bool loadPuppetMesh (const glm::vec2& size);
-    void updatePuppetPositionBuffer (const glm::vec2& size);
+    [[nodiscard]] std::vector<Data::Parsers::PuppetPlayback> getPuppetPlayback () const;
+    [[nodiscard]] glm::vec2 computePuppetCanvasSize (const glm::vec2& size) const;
+    void updatePuppetPositionBuffer ();
     void setupPuppetGeometryCallback (Effects::CPass* pass) const;
     ResolvedTransform updateGeometryBuffers ();
     [[nodiscard]] glm::vec2 resolveGeometrySize (float sceneWidth, float sceneHeight, glm::vec3& origin) const;
@@ -94,9 +97,12 @@ private:
     GLuint m_puppetSpacePosition = GL_NONE;
     GLuint m_puppetTexCoord = GL_NONE;
     GLuint m_puppetIndices = GL_NONE;
-    GLsizei m_puppetIndexCount = 0;
     bool m_hasPuppetMesh = false;
-    std::vector<GLfloat> m_puppetRawPositions = {};
+    bool m_puppetDrawsToScene = false;
+    Data::Parsers::PuppetModel m_puppet = {};
+    /** size of the layer without the extra space its animations may need, which m_puppetSize includes */
+    glm::vec2 m_puppetLayerSize = {};
+    glm::vec2 m_puppetSize = {};
 
     glm::mat4 m_modelViewProjectionScreen = {};
     glm::mat4 m_modelViewProjectionPass = {};
