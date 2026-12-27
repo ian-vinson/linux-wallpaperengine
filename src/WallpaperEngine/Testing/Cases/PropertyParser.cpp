@@ -69,3 +69,24 @@ TEST_CASE ("Particle colors are converted from bytes, other colors are left alon
 
     CHECK (ColorBuilder::parse ("1 1 1").r == 1.0f);
 }
+
+TEST_CASE ("Web pages get options with the type the author used") {
+    const auto web = [] (const JSON& data) { return PropertyParser::parse (data, "option")->toWeb (); };
+
+    CHECK (web ({ { "type", "bool" }, { "text", "" }, { "value", true } }) == JSON (true));
+    CHECK (
+	web ({ { "type", "slider" }, { "text", "" }, { "min", 0 }, { "max", 1 }, { "step", 0.1 }, { "value", 0.3 } })
+	== JSON (0.3)
+    );
+    CHECK (web ({ { "type", "color" }, { "text", "" }, { "value", "1 0.5 0" } }) == JSON ("1 0.5 0"));
+
+    const JSON numbers = JSON::parse (
+	R"({"type":"combo","text":"","value":2,"options":[{"label":"a","value":1},{"label":"b","value":2}]})"
+    );
+    const JSON texts = JSON::parse (
+	R"({"type":"combo","text":"","value":"2","options":[{"label":"a","value":"1"},{"label":"b","value":"2"}]})"
+    );
+
+    CHECK (web (numbers) == JSON (2));
+    CHECK (web (texts) == JSON ("2"));
+}

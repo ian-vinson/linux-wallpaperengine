@@ -874,6 +874,8 @@ void WallpaperApplication::applyProperties (
 
     if (auto* scene = dynamic_cast<Render::Wallpapers::CScene*> (wallpaperIt->second.get ())) {
 	scene->getScriptEngine ().notifyUserPropertiesChanged (changed);
+    } else if (auto* web = dynamic_cast<Render::Wallpapers::CWeb*> (wallpaperIt->second.get ())) {
+	web->propertiesChanged (changed);
     }
 }
 

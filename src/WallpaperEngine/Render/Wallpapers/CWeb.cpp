@@ -9,6 +9,11 @@
 #include "WallpaperEngine/Data/Model/Property.h"
 #include "WallpaperEngine/Data/Model/Wallpaper.h"
 
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <filesystem>
+#include <set>
 #include <sstream>
 
 using namespace WallpaperEngine::Render;
@@ -16,6 +21,7 @@ using namespace WallpaperEngine::Render::Wallpapers;
 
 using namespace WallpaperEngine::WebBrowser;
 using namespace WallpaperEngine::WebBrowser::CEF;
+using namespace WallpaperEngine::Data::Model;
 
 CWeb::CWeb (
     const Wallpaper& wallpaper, RenderContext& context, AudioContext& audioContext, WebBrowserContext& browserContext,
@@ -83,91 +89,78 @@ void CWeb::setSize (const int width, const int height) {
     this->m_browser->GetHost ()->WasResized ();
 }
 
-static std::string jsEscapeString (const std::string& s) {
-    std::string out;
-    out.reserve (s.size ());
-    for (char c : s) {
-	if (c == '"') out += "\\\"";
-	else if (c == '\\') out += "\\\\";
-	else if (c == '\n') out += "\\n";
-	else if (c == '\r') out += "\\r";
-	else out += c;
+void CWeb::run (const std::string& script) {
+    if (const CefRefPtr<CefFrame> frame = this->m_browser->GetMainFrame ()) {
+	frame->ExecuteJavaScript (script, frame->GetURL (), 0);
     }
-    return out;
+}
+
+/** What an option of type "directory" stands for: the files in it that the page can show */
+static nlohmann::json filesIn (const std::string& folder, const std::string& type) {
+    static const std::set<std::string> images = { ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".svg", ".avif" };
+    static const std::set<std::string> videos = { ".webm", ".mp4", ".ogv", ".ogg", ".m4v" };
+    constexpr std::size_t MAX_FILES = 5000;
+    std::vector<std::string> files;
+    std::error_code error;
+
+    for (auto it = std::filesystem::directory_iterator (folder, error);
+	 !error && it != std::filesystem::directory_iterator () && files.size () < MAX_FILES; it.increment (error)) {
+	std::string extension = it->path ().extension ().string ();
+	std::ranges::transform (extension, extension.begin (), [] (const unsigned char c) { return std::tolower (c); });
+
+	if (it->is_regular_file (error) && (type == "video" ? videos : images).contains (extension)) {
+	    files.push_back (it->path ().string ());
+	}
+    }
+
+    std::ranges::sort (files);
+    return files;
 }
 
 void CWeb::injectProperties () {
-    using namespace WallpaperEngine::Data::Model;
-    const auto& props = this->getWeb ().project.properties;
+    this->m_propertiesInjected = true;
+    this->sendProperties (this->getWeb ().project.properties);
+}
 
-    // Install the audio listener shim so wallpaperRegisterAudioListener(cb) captures
-    // the callback even if supportsAudioProcessing is false — avoids ReferenceErrors.
-    {
-	CefRefPtr<CefFrame> frame = this->m_browser->GetMainFrame ();
-	if (frame) {
-	    const std::string audioShim
-		= "(function(){"
-		  "window.__muralAudioCallback=null;"
-		  "window.wallpaperRegisterAudioListener=function(cb){"
-		  "window.__muralAudioCallback=cb;};"
-		  "})();";
-	    frame->ExecuteJavaScript (audioShim, frame->GetURL (), 0);
-	}
-    }
+void CWeb::sendProperties (const std::map<std::string, PropertySharedPtr>& properties) {
+    nlohmann::json values = nlohmann::json::object ();
+    nlohmann::json folders = nlohmann::json::object ();
 
-    std::ostringstream js;
-    js << "(function() {\n"
-       << "  if (!window.wallpaperPropertyListener) return;\n"
-       << "  if (!window.wallpaperPropertyListener.applyUserProperties) return;\n"
-       << "  window.wallpaperPropertyListener.applyUserProperties({\n";
-
-    bool first = true;
-    for (const auto& [key, prop] : props) {
-	// PropertyText is a display-label with no JS-visible value — skip it
-	if (dynamic_cast<const PropertyText*> (prop.get ())) {
+    for (const auto& [key, property] : properties) {
+	// only a line of text between the options
+	if (dynamic_cast<const PropertyText*> (property.get ())) {
 	    continue;
 	}
 
-	std::string valueStr;
-	if (auto* color = dynamic_cast<const PropertyColor*> (prop.get ())) {
-	    // WE convention: "r g b" space-separated floats in 0-1 range
-	    const auto& v = color->getVec4 ();
-	    std::ostringstream ss;
-	    ss << v.r << " " << v.g << " " << v.b;
-	    valueStr = ss.str ();
-	} else {
-	    valueStr = prop->toString ();
+	values[key] = { { "value", property->toWeb () } };
+
+	if (const auto* file = dynamic_cast<const PropertyFile*> (property.get ()); file) {
+	    this->m_client->allowFile (key, file->toString ());
+
+	    if (file->isDirectory) {
+		folders[key] = filesIn (file->toString (), file->fileType);
+	    }
 	}
-
-	if (!first) js << ",\n";
-	first = false;
-	js << "    \"" << jsEscapeString (key) << "\": {\"value\": \"" << jsEscapeString (valueStr) << "\"}";
     }
 
-    js << "\n  });\n"
-       << "})();\n";
+    // JSON is valid JavaScript, and "replace" makes sure of that with broken text as well
+    const auto dump = [] (const nlohmann::json& json) {
+	return json.dump (-1, ' ', true, nlohmann::json::error_handler_t::replace);
+    };
 
-    CefRefPtr<CefFrame> frame = this->m_browser->GetMainFrame ();
-    if (frame) {
-	frame->ExecuteJavaScript (js.str (), frame->GetURL (), 0);
-    }
-
-    this->m_propertiesInjected = true;
+    this->run (
+	"(function(){var l=window.wallpaperPropertyListener,d=" + dump (folders)
+	+ ";for(var k in d){var old=window.__muralFiles[k]||[];window.__muralFiles[k]=d[k];"
+	  "if(l&&l.userDirectoryFilesRemoved&&old.length)l.userDirectoryFilesRemoved(k,old);"
+	  "if(l&&l.userDirectoryFilesAddedOrChanged&&d[k].length)l.userDirectoryFilesAddedOrChanged(k,d[k]);}"
+	  "if(l&&l.applyUserProperties)l.applyUserProperties("
+	+ dump (values) + ");})();"
+    );
 }
 
-void CWeb::setPropertyValue (const std::string& key, const std::string& value) {
-    std::ostringstream js;
-    js << "(function() {\n"
-       << "  if (!window.wallpaperPropertyListener) return;\n"
-       << "  if (!window.wallpaperPropertyListener.applyUserProperties) return;\n"
-       << "  window.wallpaperPropertyListener.applyUserProperties({\n"
-       << "    \"" << jsEscapeString (key) << "\": {\"value\": \"" << jsEscapeString (value) << "\"}\n"
-       << "  });\n"
-       << "})();\n";
-
-    CefRefPtr<CefFrame> frame = this->m_browser->GetMainFrame ();
-    if (frame) {
-	frame->ExecuteJavaScript (js.str (), frame->GetURL (), 0);
+void CWeb::propertiesChanged (const std::map<std::string, PropertySharedPtr>& properties) {
+    if (this->m_propertiesInjected) {
+	this->sendProperties (properties);
     }
 }
 

@@ -94,7 +94,7 @@ PropertySharedPtr PropertyParser::parseCombo (const JSON& it, const std::string&
 	    .name = name,
 	    .text = it.optional<std::string> ("text", ""),
 	},
-	ComboData { .values = optionsMap },
+	ComboData { .values = optionsMap, .numeric = value.is_number () },
 	comboValueToString (value, name)
     );
 }
@@ -157,7 +157,8 @@ PropertySharedPtr PropertyParser::parseFile (const JSON& it, const std::string& 
 	    .name = name,
 	    .text = it.optional<std::string> ("text", ""),
 	},
-	it.optional<std::string> ("value", "")
+	it.optional<std::string> ("value", ""), it.optional<std::string> ("type", "") == "directory",
+	it.optional<std::string> ("fileType", "image")
     );
 }
 

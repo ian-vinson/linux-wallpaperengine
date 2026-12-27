@@ -5,6 +5,7 @@
 #include <glm/glm.hpp>
 
 #include <algorithm>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -37,7 +38,8 @@ public:
     [[nodiscard]] int getHeight () const override { return this->m_height; }
 
     void setSize (int width, int height);
-    void setPropertyValue (const std::string& key, const std::string& value);
+    /** Tells the page, if it's loaded. Otherwise it gets the new values once it is */
+    void propertiesChanged (const std::map<std::string, PropertySharedPtr>& properties);
 
     // Whether CEF has finished loading the main frame (CefLoadHandler::OnLoadEnd fired). CEF's
     // page load is async and can take real wall-clock time (network fetches, subprocess
@@ -52,6 +54,8 @@ protected:
     void renderFrame (const glm::ivec4& viewport) override;
     void updateMouse (const glm::ivec4& viewport);
     void injectProperties ();
+    void sendProperties (const std::map<std::string, PropertySharedPtr>& properties);
+    void run (const std::string& script);
     void injectAudio ();
     const Web& getWeb () const { return *this->getWallpaperData ().as<Web> (); }
 

@@ -5,8 +5,10 @@
 #include "DynamicValue.h"
 #include "WallpaperEngine/Logging/Log.h"
 
+#include <iomanip>
 #include <map>
 #include <nlohmann/json.hpp>
+#include <sstream>
 #include <string>
 #include <utility>
 
@@ -27,6 +29,8 @@ struct SliderData {
 
 struct ComboData {
     std::map<std::string, std::string> values;
+    /** The author wrote numbers, and web pages expect to get them back */
+    bool numeric = false;
 };
 
 class Property : public DynamicValue, public TypeCaster, public PropertyData {
@@ -35,6 +39,8 @@ public:
 
     using DynamicValue::update;
     virtual void update (const std::string& value, UpdateSource source) = 0;
+    /** The value as web pages get it. Most are text */
+    [[nodiscard]] virtual nlohmann::json toWeb () const { return this->toString (); }
     [[nodiscard]] virtual std::string dump () const = 0;
     /** Structured equivalent of dump(), for --list-properties --format=json */
     [[nodiscard]] virtual nlohmann::json dumpJson () const = 0;
@@ -49,6 +55,13 @@ public:
 
     using Property::update;
     void update (const std::string& value, UpdateSource source) override { this->update (std::stof (value), source); }
+
+    [[nodiscard]] nlohmann::json toWeb () const override {
+	// a float has about 7 digits, the rest would only be noise like 0.30000001192092896
+	std::ostringstream ss;
+	ss << std::setprecision (7) << this->getFloat ();
+	return std::stod (ss.str ());
+    }
 
     [[nodiscard]] std::string dump () const override {
 	std::stringstream ss;
@@ -80,6 +93,8 @@ public:
 	this->update (value == "true" || value == "1", source);
     }
 
+    [[nodiscard]] nlohmann::json toWeb () const override { return this->getBool (); }
+
     [[nodiscard]] std::string dump () const override {
 	std::stringstream ss;
 
@@ -104,6 +119,14 @@ public:
     using Property::update;
     void update (const std::string& value, UpdateSource source) override {
 	this->update (ColorBuilder::parse (value), source);
+    }
+
+    [[nodiscard]] nlohmann::json toWeb () const override {
+	// "r g b" from 0 to 1
+	const auto& colour = this->getVec4 ();
+	std::ostringstream ss;
+	ss << colour.r << " " << colour.g << " " << colour.b;
+	return ss.str ();
     }
 
     [[nodiscard]] std::string dump () const override {
@@ -141,6 +164,15 @@ public:
 
 	// search for the value in the combo options or default to the textual value
 	this->DynamicValue::update (value, source);
+    }
+
+    [[nodiscard]] nlohmann::json toWeb () const override {
+	if (this->numeric) {
+	    try {
+		return std::stoi (this->toString ());
+	    } catch (const std::exception&) { }
+	}
+	return this->toString ();
     }
 
     [[nodiscard]] std::string dump () const override {
@@ -221,7 +253,8 @@ private:
 
 class PropertyFile final : public Property {
 public:
-    explicit PropertyFile (PropertyData data, const std::string& value) : Property (std::move (data)) {
+    PropertyFile (PropertyData data, const std::string& value, const bool directory, std::string type) :
+	Property (std::move (data)), isDirectory (directory), fileType (std::move (type)) {
 	this->PropertyFile::update (value, UpdateSource::Initialization);
     }
 
@@ -238,8 +271,12 @@ public:
     }
 
     [[nodiscard]] nlohmann::json dumpJson () const override {
-	return { { "type", "file" }, { "text", this->text }, { "value", this->m_value } };
+	return { { "type", this->isDirectory ? "directory" : "file" }, { "text", this->text }, { "value", this->toString () } };
     }
+
+    const bool isDirectory;
+    /** "image" or "video", for directories */
+    const std::string fileType;
 
 private:
     std::string m_value;
