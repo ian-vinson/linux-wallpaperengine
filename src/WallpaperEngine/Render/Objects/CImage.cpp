@@ -1283,6 +1283,11 @@ void CImage::updateScreenSpacePosition () {
 const Image& CImage::getImage () const { return this->m_image; }
 
 glm::vec2 CImage::getSize () const {
+    // once resolved, m_size already accounts for authored, autosize and fullscreen sizes
+    if (this->m_size.x > 0.0f && this->m_size.y > 0.0f) {
+	return this->m_size;
+    }
+
     if (this->getImage ().size.x != 0.0f && this->getImage ().size.y != 0.0f) {
 	return this->getImage ().size;
     }
