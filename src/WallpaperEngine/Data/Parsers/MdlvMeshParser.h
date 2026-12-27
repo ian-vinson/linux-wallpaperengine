@@ -1,38 +1,40 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <vector>
 
-#include "WallpaperEngine/Data/Utils/BinaryReader.h"
-
 namespace WallpaperEngine::Data::Parsers {
-using namespace WallpaperEngine::Data::Utils;
-
 struct MdlvSubMesh {
     std::vector<float> positions; // 3 floats per vertex
-    std::vector<float> normals; // 3 floats per vertex -- read directly from the confirmed offset
-                                 // (12) in a static-layout (48-byte stride) block; for a skinned-
-                                 // layout (80-byte stride) block encountered in a non-MDLS file
-                                 // (not observed in practice, but handled defensively) the stored
-                                 // normal offset is unconfirmed, so these are instead computed from
-                                 // face winding, same as this parser's original behavior
+    std::vector<float> normals; // 3 floats per vertex
     std::vector<float> uvs; // 2 floats per vertex
-    std::vector<uint16_t> indices;
-    std::optional<std::string> materialPath; // nearest preceding embedded ".json" path, if any
+    std::vector<uint32_t> indices;
+    std::string materialPath;
 };
 
 struct MdlvParseResult {
     std::string version;
-    bool hasSkeleton = false; // "MDLS" marker found -- rigged/animated model, out of scope here
+    /** The model has bones, which aren't supported yet. There are no parts then. */
+    bool hasSkeleton = false;
     std::vector<MdlvSubMesh> subMeshes;
 };
 
-// Full static-mesh parse: version check, MDLS-presence detection, every mesh sub-block up to the
-// skeleton section (or EOF if none), each correlated with whichever embedded material path string
-// immediately precedes it. Used by ObjectParser::parseModel3D() both to decide routing (skeleton
-// present -> existing typeless-placeholder path, unchanged) and, when no skeleton, to build real
-// CModel geometry.
+/**
+ * Reads a 3D model from front to back:
+ *
+ *   text "MDLV0023", then as 32-bit numbers: what a vertex has, 1, how many parts
+ *   for every part:
+ *     text          its material
+ *     number        1 if the indices have 32 bits, 0 if they have 16
+ *     6 floats      the box around it (since version 17)
+ *     number        what a vertex has
+ *     number, data  bytes and vertices
+ *     number, data  bytes and indices
+ *     6 bytes       not known (since version 23)
+ *   text "MDLS...", and the bones, if there are any
+ *
+ * @throws std::runtime_error if the file is damaged or has another structure
+ */
 MdlvParseResult parseMdlv (const std::vector<char>& data);
 }

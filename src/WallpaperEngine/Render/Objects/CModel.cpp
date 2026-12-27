@@ -161,7 +161,7 @@ void CModel::setup () {
 
 	glBindBuffer (GL_ELEMENT_ARRAY_BUFFER, sub.ebo);
 	glBufferData (
-	    GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr> (subMeshData.indices.size () * sizeof (uint16_t)),
+	    GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr> (subMeshData.indices.size () * sizeof (uint32_t)),
 	    subMeshData.indices.data (), GL_STATIC_DRAW
 	);
 
@@ -172,7 +172,7 @@ void CModel::setup () {
 		glGetIntegerv (GL_VERTEX_ARRAY_BINDING, &sub.prevVAO);
 		glBindVertexArray (sub.vao);
 	    },
-	    [&sub] () { glDrawElements (GL_TRIANGLES, sub.indexCount, GL_UNSIGNED_SHORT, nullptr); },
+	    [&sub] () { glDrawElements (GL_TRIANGLES, sub.indexCount, GL_UNSIGNED_INT, nullptr); },
 	    [&sub] () { glBindVertexArray (static_cast<GLuint> (sub.prevVAO)); }
 	);
     }

@@ -647,7 +647,7 @@ struct Model3DSubMesh {
     std::vector<float> positions; // 3 floats per vertex, model-local space
     std::vector<float> normals; // 3 floats per vertex, computed from face winding
     std::vector<float> uvs; // 2 floats per vertex
-    std::vector<uint16_t> indices;
+    std::vector<uint32_t> indices;
 };
 
 struct Model3DData {

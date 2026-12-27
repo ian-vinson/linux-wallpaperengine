@@ -990,7 +990,13 @@ ObjectParser::parseModel3D (const JSON& it, const Project& project, ObjectData b
 	return nullptr;
     }
 
-    const auto mesh = parseMdlv (data);
+    MdlvParseResult mesh;
+    try {
+	mesh = parseMdlv (data);
+    } catch (const std::exception& e) {
+	sLog.error ("Cannot read model '", modelPath, "': ", e.what (), ", skipping object");
+	return nullptr;
+    }
 
     if (mesh.hasSkeleton) {
 	// Rigged/animated model -- out of scope, let the caller fall through to the existing
@@ -1011,15 +1017,13 @@ ObjectParser::parseModel3D (const JSON& it, const Project& project, ObjectData b
     for (const auto& sub : mesh.subMeshes) {
 	MaterialPassUniquePtr pass;
 
-	if (sub.materialPath.has_value ()) {
-	    try {
-		auto material = MaterialParser::load (project, *sub.materialPath);
-		if (!material->passes.empty ()) {
-		    pass = std::move (material->passes.front ());
-		}
-	    } catch (const std::exception& e) {
-		sLog.error ("Cannot load material '", *sub.materialPath, "' for model '", modelPath, "': ", e.what ());
+	try {
+	    auto material = MaterialParser::load (project, sub.materialPath);
+	    if (!material->passes.empty ()) {
+		pass = std::move (material->passes.front ());
 	    }
+	} catch (const std::exception& e) {
+	    sLog.error ("Cannot load material '", sub.materialPath, "' for model '", modelPath, "': ", e.what ());
 	}
 
 	if (pass == nullptr) {
