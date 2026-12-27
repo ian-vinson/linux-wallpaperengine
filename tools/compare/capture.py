@@ -50,6 +50,58 @@ def screen(bus):
     return Image.frombytes("RGB", size, b"".join(chunks), "raw", order, int(meta["stride"]))
 
 
+class Pointer:
+    """A still mouse pointer in the nested session, added through KWin's libei input.
+
+    Without one the engine reads the mouse as being in a corner, which pushes parallax
+    scenes off the screen. Keep the object alive for as long as the pointer is needed.
+    """
+
+    def __init__(self, bus):
+        import ctypes, dbus
+
+        self.c, self.lib = ctypes, ctypes.CDLL("libei.so.1")
+        pointer, integer = ctypes.c_void_p, ctypes.c_int
+        for name, result, arguments in (
+            ("ei_new_sender", pointer, [pointer]), ("ei_setup_backend_fd", integer, [pointer, integer]),
+            ("ei_dispatch", None, [pointer]), ("ei_get_event", pointer, [pointer]), ("ei_now", ctypes.c_uint64, [pointer]),
+            ("ei_event_get_type", integer, [pointer]), ("ei_event_get_seat", pointer, [pointer]),
+            ("ei_event_get_device", pointer, [pointer]), ("ei_event_unref", pointer, [pointer]),
+            ("ei_device_ref", pointer, [pointer]), ("ei_device_has_capability", ctypes.c_bool, [pointer, integer]),
+            ("ei_device_start_emulating", None, [pointer, ctypes.c_uint32]),
+            ("ei_device_pointer_motion_absolute", None, [pointer, ctypes.c_double, ctypes.c_double]),
+            ("ei_device_frame", None, [pointer, ctypes.c_uint64]),
+        ):
+            function = getattr(self.lib, name)
+            function.restype, function.argtypes = result, arguments
+        eis = dbus.Interface(bus.get_object("org.kde.KWin", "/org/kde/KWin/EIS/RemoteDesktop"), "org.kde.KWin.EIS.RemoteDesktop")
+        fd, _ = eis.connectToEIS(dbus.Int32(2))  # 2: pointer
+        self.ei, self.device = self.lib.ei_new_sender(None), None
+        if self.lib.ei_setup_backend_fd(self.ei, fd.take()) != 0:
+            raise RuntimeError("libei could not connect to KWin")
+        absolute, deadline = 1 << 1, time.monotonic() + 5
+        while self.device is None and time.monotonic() < deadline:
+            self.lib.ei_dispatch(self.ei)
+            while event := self.lib.ei_get_event(self.ei):
+                kind = self.lib.ei_event_get_type(event)
+                if kind == 3:  # seat added
+                    self.lib.ei_seat_bind_capabilities(pointer(self.lib.ei_event_get_seat(event)), integer(absolute), None)
+                elif kind == 8:  # device resumed
+                    device = self.lib.ei_event_get_device(event)
+                    if self.lib.ei_device_has_capability(device, absolute):
+                        self.device = self.lib.ei_device_ref(device)
+                        self.lib.ei_device_start_emulating(self.device, 1)
+                self.lib.ei_event_unref(event)
+            time.sleep(0.01)
+        if self.device is None:
+            raise RuntimeError("KWin offered no absolute pointer")
+
+    def move(self, x, y):
+        self.lib.ei_device_pointer_motion_absolute(self.device, x, y)
+        self.lib.ei_device_frame(self.device, self.lib.ei_now(self.ei))
+        self.lib.ei_dispatch(self.ei)
+
+
 def inside(job):
     """Runs inside the nested session: start the engine, take the pictures, stop the engine."""
     import dbus
@@ -57,7 +109,9 @@ def inside(job):
     bus = dbus.SessionBus()
     out = Path(job["out"])
     env = dict(os.environ, WAYLAND_DISPLAY="wl-capture")
-    result = {"times": [], "first_frame": None, "exit": None}
+    result = {"times": [], "first_frame": None, "exit": None, "pointer": job["pointer"]}
+    pointer = Pointer(bus)
+    pointer.move(*job["pointer"])
     with open(out / f"{job['name']}.log", "wb") as log:
         engine = subprocess.Popen(job["cmd"], stdout=log, stderr=log, env=env, start_new_session=True)
         started = time.monotonic()
@@ -65,6 +119,9 @@ def inside(job):
             while time.monotonic() - started < job["load_timeout"] and engine.poll() is None:
                 if screen(bus).getbbox() is not None:  # anything that is not pure black
                     result["first_frame"] = round(time.monotonic() - started, 2)
+                    # one pixel aside and back, so a window that opened under the pointer notices it
+                    pointer.move(job["pointer"][0] + 1, job["pointer"][1])
+                    pointer.move(*job["pointer"])
                     break
                 time.sleep(0.1)
             origin = time.monotonic()
@@ -100,6 +157,7 @@ def outside(args, name, binary, wallpaper):
         width, height = args.size
         job = {
             "name": name, "out": str(out), "times": args.times, "load_timeout": args.load_timeout,
+            "pointer": args.pointer or [width / 2, height / 2],
             "cmd": [binary, "--silent", "--noautomute", "--no-audio-processing", "--fps", str(args.fps),
                     "--assets-dir", str(ASSETS), "--window", f"0x0x{width}x{height}", *args.extra, str(WORKSHOP / wallpaper)],
         }
@@ -138,6 +196,7 @@ def main():
     parser.add_argument("--engine", action="append", required=True, metavar="NAME=PATH")
     parser.add_argument("--times", type=lambda s: sorted(float(x) for x in s.split(",")), default=[1.0, 4.0, 8.0])
     parser.add_argument("--size", type=lambda s: tuple(int(x) for x in s.split("x")), default=(1280, 720))
+    parser.add_argument("--pointer", type=lambda s: [float(x) for x in s.split(",")], help="X,Y of the still mouse (default: centre)")
     parser.add_argument("--fps", type=int, default=30)
     parser.add_argument("--jobs", type=int, default=6)
     parser.add_argument("--load-timeout", type=float, default=15)
