@@ -177,8 +177,8 @@ parseStage (EShLanguage stage, std::string source, const TBuiltInResource& resou
 	    sLog.error (
 		"GLSL ", stage == EShLangVertex ? "vertex" : "fragment", " unit parsing Failed: ", shader->getInfoLog ()
 	    );
-	    // for compatibility work: WALLORA_DUMP_FAILED_SHADERS=<folder> keeps the source that failed
-	    if (const char* folder = std::getenv ("WALLORA_DUMP_FAILED_SHADERS"); folder != nullptr && *folder != 0) {
+	    // for compatibility work: LWE_DUMP_FAILED_SHADERS=<folder> keeps the source that failed
+	    if (const char* folder = std::getenv ("LWE_DUMP_FAILED_SHADERS"); folder != nullptr && *folder != 0) {
 		const auto name = std::string (folder) + "/" + std::to_string (std::hash<std::string> {}(source))
 		    + (stage == EShLangVertex ? ".vert" : ".frag");
 		std::ofstream (name) << source;
