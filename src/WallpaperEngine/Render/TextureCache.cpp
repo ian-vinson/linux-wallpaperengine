@@ -17,6 +17,8 @@
 #include <cctype>
 #include <filesystem>
 #include <fstream>
+#include <set>
+#include <string>
 
 #include <stb_image.h>
 
@@ -134,7 +136,11 @@ TextureCache::resolveFile (const std::filesystem::path& path, const Assets::Asse
     int width = 0;
     int height = 0;
 
-    if (extension == ".mp4" || extension == ".webm") {
+    // everything that moves, and pictures stb_image can't read
+    static const std::set<std::string> played
+	= { ".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v", ".gif", ".webp", ".avif" };
+
+    if (played.contains (extension)) {
 	std::ifstream file (path, std::ios::binary | std::ios::ate);
 	const auto size = file ? static_cast<std::streamoff> (file.tellg ()) : 0;
 
