@@ -603,6 +603,8 @@ void CImage::setup () {
 	}
     }
 
+    const size_t passesWithoutEffects = this->m_passes.size ();
+
     // prepare the passes list
     if (!debug.baseOnly && !this->getImage ().effects.empty ()) {
 	// generate the effects used by this material
@@ -720,6 +722,16 @@ void CImage::setup () {
 		}
 	    }
 	}
+    }
+
+    // the same as above, but because none of the effects could be loaded
+    if (!debug.baseOnly && this->m_image.model->passthrough && this->m_passes.size () == passesWithoutEffects) {
+	for (const auto* pass : this->m_passes) {
+	    delete pass;
+	}
+	this->m_passes.clear ();
+	this->m_fullFrameBufferShadows.clear ();
+	return;
     }
 
     if (!debug.baseOnly) {
