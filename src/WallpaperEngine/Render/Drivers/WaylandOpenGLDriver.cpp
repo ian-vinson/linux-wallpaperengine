@@ -613,6 +613,19 @@ bool WaylandOpenGLDriver::setPointer (
     return false;
 }
 
+std::map<std::string, glm::ivec4> WaylandOpenGLDriver::getConnectedScreens () {
+    std::map<std::string, glm::ivec4> result;
+
+    for (const auto& viewport : this->m_screens) {
+	// the rest hasn't been described completely yet, or is gone
+	if (viewport->initialized && !viewport->removed && !viewport->name.empty ()) {
+	    result[viewport->name] = { viewport->globalPosition, viewport->logicalSize };
+	}
+    }
+
+    return result;
+}
+
 std::vector<std::string> WaylandOpenGLDriver::getActiveScreens () {
     std::vector<std::string> result;
 

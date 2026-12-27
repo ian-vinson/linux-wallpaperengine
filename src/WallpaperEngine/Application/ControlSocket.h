@@ -38,6 +38,11 @@ public:
     void poll ();
 
     /**
+     * Sends an event to every client that asked for them with a "subscribe" request
+     */
+    void broadcast (const nlohmann::json& event);
+
+    /**
      * @return A file descriptor that becomes readable when there's something to handle
      */
     [[nodiscard]] int fd () const;
@@ -46,6 +51,7 @@ private:
     struct Client {
 	std::string input;
 	std::string output;
+	bool subscribed = false;
     };
 
     void accept ();

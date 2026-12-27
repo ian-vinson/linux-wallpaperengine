@@ -69,6 +69,30 @@ TEST_CASE ("Control socket answers one line per request, in order") {
     close (client);
 }
 
+TEST_CASE ("Control socket sends events only to clients that asked for them") {
+    ControlSocket control (testPath (), echo);
+    const int listening = connectTo (testPath ());
+    const int other = connectTo (testPath ());
+    sendTo (listening, "{\"cmd\":\"subscribe\"}\n");
+    control.poll ();
+    control.poll ();
+    CHECK (json::parse (receive (listening))["got"] == "subscribe");
+
+    control.broadcast ({ { "event", "a" } });
+    CHECK (json::parse (receive (listening))["event"] == "a");
+    CHECK (receive (other).empty ());
+
+    // someone leaving doesn't keep the others from getting theirs
+    close (listening);
+    control.broadcast ({ { "event", "b" } });
+    control.broadcast ({ { "event", "c" } });
+    sendTo (other, "{\"cmd\":\"still here\"}\n");
+    control.poll ();
+    CHECK (json::parse (receive (other))["ok"] == true);
+
+    close (other);
+}
+
 TEST_CASE ("Control socket survives bad requests") {
     ControlSocket control (testPath (), echo);
     const int client = connectTo (testPath ());

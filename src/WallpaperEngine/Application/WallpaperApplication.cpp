@@ -497,6 +497,29 @@ void WallpaperApplication::setupControlSocket () {
     }
 }
 
+static nlohmann::json describeScreens (const std::map<std::string, glm::ivec4>& screens) {
+    nlohmann::json result = nlohmann::json::object ();
+
+    for (const auto& [name, area] : screens) {
+	result[name] = { { "x", area.x }, { "y", area.y }, { "width", area.z }, { "height", area.w } };
+    }
+
+    return result;
+}
+
+void WallpaperApplication::announceScreens () {
+    auto screens = this->m_videoDriver->getConnectedScreens ();
+
+    if (screens == this->m_announcedScreens) {
+	return;
+    }
+
+    this->m_announcedScreens = std::move (screens);
+    this->m_controlSocket->broadcast (
+	{ { "event", "connected" }, { "connected", describeScreens (this->m_announcedScreens) } }
+    );
+}
+
 std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const nlohmann::json& request) {
     const auto failure = [] (const std::string& code, const std::string& message) -> nlohmann::json {
 	return { { "ok", false }, { "code", code }, { "error", message } };
@@ -513,7 +536,22 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
 	return std::nullopt;
     }
 
-    const auto screens = this->m_videoDriver->getActiveScreens ();
+    if (command == "subscribe") {
+	return nlohmann::json {
+	    { "ok", true },
+	    { "connected", describeScreens (this->m_videoDriver->getConnectedScreens ()) },
+	};
+    }
+
+    const auto active = this->m_videoDriver->getActiveScreens ();
+    // a monitor that is off keeps its wallpaper, and shows it again once it's back
+    std::set<std::string> screens (active.begin (), active.end ());
+
+    for (const auto& screen : this->m_context.settings.general.screenBackgrounds | std::views::keys) {
+	if (this->m_backgrounds.contains (screen)) {
+	    screens.insert (screen);
+	}
+    }
 
     if (command == "status") {
 	nlohmann::json wallpapers = nlohmann::json::object ();
@@ -528,8 +566,9 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
 	return nlohmann::json {
 	    { "ok", true },
 	    { "protocol", CONTROL_PROTOCOL },
-	    { "commands", { "status", "set-wallpaper", "set-properties", "pointer" } },
+	    { "commands", { "status", "set-wallpaper", "set-properties", "pointer", "subscribe" } },
 	    { "screens", wallpapers },
+	    { "active", active },
 	    { "ready", this->m_videoDriver->getFrameCounter () > 2 && this->allWebWallpapersLoaded () },
 	};
     }
@@ -541,13 +580,18 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
     const auto screen = request.at ("screen").get<std::string> ();
     const auto current = this->m_backgrounds.find (screen);
 
-    if (std::ranges::find (screens, screen) == screens.end () || current == this->m_backgrounds.end ()) {
+    if (!screens.contains (screen) || current == this->m_backgrounds.end ()) {
 	return failure ("unknown-screen", "There's no wallpaper on screen " + screen);
     }
 
     if (command == "set-properties") {
 	this->applyProperties (screen, *current->second, request.at ("properties"));
 	return nlohmann::json { { "ok", true } };
+    }
+
+    // nothing can be loaded without a window to draw in
+    if (active.empty ()) {
+	return failure ("screens-off", "Every screen is off");
     }
 
     const std::filesystem::path path = request.at ("path").get<std::string> ();
@@ -1223,6 +1267,7 @@ void WallpaperApplication::render () {
 
     if (this->m_controlSocket) {
 	this->m_controlSocket->poll ();
+	this->announceScreens ();
     }
 
     static time_t seconds;

@@ -156,6 +156,8 @@ private:
      * Starts listening for control requests if --control-socket was used
      */
     void setupControlSocket ();
+    /** Tells clients of the control socket when screens come, go, move or change size */
+    void announceScreens ();
     /**
      * @return The answer to the request, see docs/CONTROL_SOCKET.md
      */
@@ -270,6 +272,8 @@ private:
     std::unique_ptr<WallpaperEngine::WebBrowser::WebBrowserContext> m_browserContext = nullptr;
     std::unique_ptr<WallpaperEngine::Media::MediaSource> m_mediaSource = nullptr;
     std::unique_ptr<ControlSocket> m_controlSocket = nullptr;
+    /** The screens clients of the control socket were last told about */
+    std::map<std::string, glm::ivec4> m_announcedScreens = {};
     std::mt19937 m_playlistRng { std::random_device {}() };
     std::atomic<bool> m_reloadPropertiesRequested = false;
     bool m_isPaused = false;

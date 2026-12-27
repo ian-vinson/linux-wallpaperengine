@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include "WallpaperEngine/Input/InputContext.h"
 #include "WallpaperEngine/Input/MouseInput.h"
 #include "WallpaperEngine/Render/Drivers/Output/Output.h"
@@ -96,6 +97,11 @@ public:
      * @return The screens that can show a wallpaper right now
      */
     [[nodiscard]] virtual std::vector<std::string> getActiveScreens ();
+    /**
+     * @return Position and size of every connected screen by name, whether it shows a wallpaper or not. Empty if the
+     * driver doesn't know
+     */
+    [[nodiscard]] virtual std::map<std::string, glm::ivec4> getConnectedScreens () { return {}; }
     /**
      * @param fd stop waiting for the next frame when this file descriptor has something to read, -1 for none
      */

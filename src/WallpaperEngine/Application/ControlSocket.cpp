@@ -114,6 +114,31 @@ void ControlSocket::poll () {
     }
 }
 
+void ControlSocket::broadcast (const nlohmann::json& event) {
+    const auto line = event.dump (-1, ' ', false, nlohmann::json::error_handler_t::replace) + "\n";
+
+    for (auto it = this->m_clients.begin (); it != this->m_clients.end ();) {
+	auto& [client, data] = *it;
+
+	if (!data.subscribed) {
+	    ++it;
+	    continue;
+	}
+
+	data.output += line;
+
+	// a client that never reads must not make this grow forever
+	if (!this->write (client, data) || data.output.size () > MAX_REQUEST_SIZE) {
+	    close (client);
+	    it = this->m_clients.erase (it);
+	    continue;
+	}
+
+	this->watch (client, data.output.empty () ? EPOLLIN : EPOLLIN | EPOLLOUT, false);
+	++it;
+    }
+}
+
 void ControlSocket::accept () {
     while (true) {
 	const int client = accept4 (this->m_listener, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK);
@@ -199,6 +224,8 @@ void ControlSocket::handleLine (const std::string& line, Client& data) const {
 	} else {
 	    id = request.value ("id", nlohmann::json ());
 	    answer = this->m_handler (request);
+	    data.subscribed = data.subscribed
+		|| (request["cmd"] == "subscribe" && answer.has_value () && answer->value ("ok", false));
 	}
     } catch (const nlohmann::json::exception& e) {
 	answer = failure ("bad-request", e.what ());

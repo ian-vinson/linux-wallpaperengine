@@ -73,6 +73,7 @@ public:
     void dispatchEventQueue () override;
     bool setPointer (const std::string& screen, glm::dvec2 position, bool left, bool right) override;
     [[nodiscard]] std::vector<std::string> getActiveScreens () override;
+    [[nodiscard]] std::map<std::string, glm::ivec4> getConnectedScreens () override;
     [[nodiscard]] void* getProcAddress (const char* name) const override;
 
     void onLayerClose (Output::WaylandOutputViewport*);
