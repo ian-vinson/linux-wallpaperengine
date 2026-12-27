@@ -158,6 +158,26 @@ void ApplicationContext::registerPlaylist (PlaylistDefinition&& definition) {
     this->m_configPlaylists.insert_or_assign (definition.name, std::move (definition));
 }
 
+WallpaperEngine::Render::WallpaperState::TextureUVsScaling
+ApplicationContext::parseScalingMode (const std::string& value) {
+    using Scaling = WallpaperEngine::Render::WallpaperState::TextureUVsScaling;
+
+    if (value == "stretch") {
+	return Scaling::StretchUVs;
+    }
+    if (value == "fit") {
+	return Scaling::ZoomFitUVs;
+    }
+    if (value == "fill") {
+	return Scaling::ZoomFillUVs;
+    }
+    if (value == "default") {
+	return Scaling::DefaultUVs;
+    }
+
+    throw std::invalid_argument ("Invalid scaling mode: " + value);
+}
+
 void ApplicationContext::loadPlaylistsFromConfig () {
     if (this->m_loadedConfigPlaylists) {
 	return;
@@ -417,19 +437,7 @@ void ApplicationContext::loadSettingsFromArgv () {
 	)
 	.choices ("stretch", "fit", "fill", "default")
 	.action ([this, &lastScreen] (const std::string& value) -> void {
-	    WallpaperEngine::Render::WallpaperState::TextureUVsScaling mode;
-
-	    if (value == "stretch") {
-		mode = WallpaperEngine::Render::WallpaperState::TextureUVsScaling::StretchUVs;
-	    } else if (value == "fit") {
-		mode = WallpaperEngine::Render::WallpaperState::TextureUVsScaling::ZoomFitUVs;
-	    } else if (value == "fill") {
-		mode = WallpaperEngine::Render::WallpaperState::TextureUVsScaling::ZoomFillUVs;
-	    } else if (value == "default") {
-		mode = WallpaperEngine::Render::WallpaperState::TextureUVsScaling::DefaultUVs;
-	    } else {
-		sLog.exception ("Invalid scaling mode: ", value);
-	    }
+	    const auto mode = parseScalingMode (value);
 
 	    if (this->settings.render.mode == DESKTOP_BACKGROUND) {
 		this->settings.general.screenScalings[lastScreen] = mode;
@@ -761,6 +769,14 @@ void ApplicationContext::loadSettingsFromArgv () {
 	)
 	.default_value ("")
 	.action ([this] (const std::string& value) -> void { this->settings.general.propertiesFile = value; });
+
+    configurationGroup.add_argument ("--control-socket")
+	.help (
+	    "Path of a Unix socket to listen on, used to change wallpapers and properties without restarting. See "
+	    "docs/CONTROL_SOCKET.md"
+	)
+	.default_value ("")
+	.action ([this] (const std::string& value) -> void { this->settings.general.controlSocket = value; });
 
     auto& debuggingGroup = program.add_group ("Debugging options");
 

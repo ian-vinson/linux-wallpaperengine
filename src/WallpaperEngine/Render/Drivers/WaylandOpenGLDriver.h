@@ -71,6 +71,8 @@ public:
     glm::ivec2 getFramebufferSize () const override;
     uint32_t getFrameCounter () const override;
     void dispatchEventQueue () override;
+    bool setPointer (const std::string& screen, glm::dvec2 position, bool left, bool right) override;
+    [[nodiscard]] std::vector<std::string> getActiveScreens () override;
     [[nodiscard]] void* getProcAddress (const char* name) const override;
 
     void onLayerClose (Output::WaylandOutputViewport*);
@@ -98,6 +100,8 @@ private:
     void initEGL ();
     void initGLEW ();
     void finishEGL () const;
+    /** Waits for the compositor, @return false if something else has to be handled first */
+    bool waitForEvents ();
 
     uint32_t m_frameCounter = 0;
     ApplicationContext& m_context;

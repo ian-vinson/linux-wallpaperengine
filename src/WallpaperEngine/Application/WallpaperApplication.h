@@ -6,6 +6,7 @@
 #include <random>
 
 #include "WallpaperEngine/Application/ApplicationContext.h"
+#include "WallpaperEngine/Application/ControlSocket.h"
 #include "WallpaperEngine/Assets/AssetLocator.h"
 
 #include "WallpaperEngine/Render/CWallpaper.h"
@@ -23,6 +24,10 @@
 #include "WallpaperEngine/Media/MediaSource.h"
 
 #include <set>
+
+namespace WallpaperEngine::Render {
+class CWallpaper;
+}
 
 namespace WallpaperEngine::Application {
 
@@ -117,8 +122,37 @@ private:
      * be ignored.
      *
      * @param project
+     * @param overrides values by property name
      */
-    nlohmann::json setupPropertiesForProject (const Project& project);
+    nlohmann::json
+    setupPropertiesForProject (const Project& project, const std::map<std::string, std::string>& overrides);
+    /**
+     * Changes properties of a wallpaper that's already running
+     *
+     * @param screen the key in m_backgrounds
+     * @param project
+     * @param overrides JSON object with the values by property name
+     */
+    void applyProperties (const std::string& screen, const Project& project, const nlohmann::json& overrides);
+    /**
+     * Creates the renderer for a project with the display settings of the given screen
+     */
+    std::unique_ptr<Render::CWallpaper> createWallpaper (const std::string& screen, const Project& project);
+    /**
+     * Replaces the wallpaper of a screen. Throws and keeps the current one if the new one can't be loaded
+     */
+    void showWallpaper (
+	const std::string& screen, const std::filesystem::path& path,
+	const std::map<std::string, std::string>& properties
+    );
+    /**
+     * Starts listening for control requests if --control-socket was used
+     */
+    void setupControlSocket ();
+    /**
+     * @return The answer to the request, see docs/CONTROL_SOCKET.md
+     */
+    std::optional<nlohmann::json> handleControlRequest (const nlohmann::json& request);
     /**
      * Checks whether a SIGUSR1-triggered property reload is pending and, if so, re-reads
      * --properties-file, applies any changed values, and dispatches applyUserProperties()
@@ -204,6 +238,9 @@ private:
     void ensureAudioForProject (const Project& project);
     bool makeAnyViewportCurrent () const;
 
+    /** Version of the control protocol, goes up when something stops working the way it did */
+    static constexpr int CONTROL_PROTOCOL = 1;
+
     /** The application context that contains the current app settings */
     ApplicationContext& m_context;
     /** Maps screens to backgrounds */
@@ -219,6 +256,7 @@ private:
     std::unique_ptr<WallpaperEngine::Render::Drivers::Detectors::FullScreenDetector> m_fullScreenDetector = nullptr;
     std::unique_ptr<WallpaperEngine::WebBrowser::WebBrowserContext> m_browserContext = nullptr;
     std::unique_ptr<WallpaperEngine::Media::MediaSource> m_mediaSource = nullptr;
+    std::unique_ptr<ControlSocket> m_controlSocket = nullptr;
     std::mt19937 m_playlistRng { std::random_device {}() };
     std::atomic<bool> m_reloadPropertiesRequested = false;
     bool m_isPaused = false;

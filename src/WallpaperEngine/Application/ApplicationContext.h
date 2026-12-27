@@ -49,6 +49,12 @@ public:
      */
     void loadSettingsFromArgv ();
 
+    /**
+     * @param value stretch, fit, fill or default
+     * @return The scaling mode with that name, throws if there's none
+     */
+    static WallpaperEngine::Render::WallpaperState::TextureUVsScaling parseScalingMode (const std::string& value);
+
     enum WINDOW_MODE {
 	/** Default window mode */
 	NORMAL_WINDOW = 0,
@@ -125,6 +131,8 @@ public:
 	     *  --screen-span group), e.g. {"DP-3": {"speed": "2.0"}}, so properties of the same name on different
 	     *  backgrounds don't collide. */
 	    std::string propertiesFile;
+	    /** Where to listen for control requests (--control-socket), empty to not listen at all */
+	    std::string controlSocket;
 	    /** The scaling mode for different screens */
 	    std::map<std::string, WallpaperEngine::Render::WallpaperState::TextureUVsScaling> screenScalings;
 	    /** The clamping mode for different screens */
@@ -246,6 +254,7 @@ public:
             .screenBackgrounds = {},
             .properties = {},
             .propertiesFile = "",
+            .controlSocket = "",
             .screenScalings = {},
             .screenClamps = {},
             .screenOffsetsX = {},

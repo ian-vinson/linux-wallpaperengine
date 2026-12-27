@@ -6,6 +6,7 @@
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 #include <string>
+#include <vector>
 
 namespace WallpaperEngine::Application {
 class WallpaperApplication;
@@ -80,6 +81,28 @@ public:
      * @return The input context in use by this driver
      */
     [[nodiscard]] Input::InputContext& getInputContext ();
+
+    /**
+     * Moves the pointer of a screen, for desktops that don't send the pointer to the wallpaper themselves
+     *
+     * @param screen the name of the screen
+     * @param position 0 to 1 from the top left corner
+     * @param left if the left button is pressed
+     * @param right if the right button is pressed
+     * @return if the driver could do it
+     */
+    virtual bool setPointer (const std::string& screen, glm::dvec2 position, bool left, bool right) { return false; }
+    /**
+     * @return The screens that can show a wallpaper right now
+     */
+    [[nodiscard]] virtual std::vector<std::string> getActiveScreens ();
+    /**
+     * @param fd stop waiting for the next frame when this file descriptor has something to read, -1 for none
+     */
+    void setWakeDescriptor (int fd);
+
+protected:
+    int m_wakeDescriptor = -1;
 
 private:
     /** App that owns this driver */

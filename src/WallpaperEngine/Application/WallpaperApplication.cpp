@@ -431,6 +431,164 @@ bool WallpaperApplication::selectNextCandidate (ActivePlaylist& playlist, std::s
     return false;
 }
 
+std::unique_ptr<WallpaperEngine::Render::CWallpaper>
+WallpaperApplication::createWallpaper (const std::string& screen, const Project& project) {
+    const auto& general = this->m_context.settings.general;
+    const auto& window = this->m_context.settings.render.window;
+    const auto forScreen = [&screen] (const auto& values, const auto& fallback) {
+	const auto it = values.find (screen);
+
+	return it != values.end () ? it->second : fallback;
+    };
+
+    return WallpaperEngine::Render::CWallpaper::fromWallpaper (
+	*project.wallpaper, *this->m_renderContext, *this->m_audioContext, this->m_browserContext.get (),
+	forScreen (general.screenScalings, window.scalingMode), forScreen (general.screenClamps, window.clamp),
+	forScreen (general.screenOffsetsX, window.offsetX), forScreen (general.screenOffsetsY, window.offsetY),
+	forScreen (general.screenContrasts, window.contrast), forScreen (general.screenSaturations, window.saturation),
+	forScreen (general.screenBorderColours, window.borderColour)
+    );
+}
+
+void WallpaperApplication::showWallpaper (
+    const std::string& screen, const std::filesystem::path& path, const std::map<std::string, std::string>& properties
+) {
+    if (!this->makeAnyViewportCurrent ()) {
+	throw std::runtime_error ("No viewport available");
+    }
+
+    auto project = this->loadBackground (path.string ());
+
+    this->setupPropertiesForProject (*project, properties);
+    this->ensureBrowserForProject (*project);
+    this->ensureAudioForProject (*project);
+
+    // the current wallpaper stays until the new one is completely loaded, so there's nothing to restore if this fails
+    this->m_renderContext->setWallpaper (screen, this->createWallpaper (screen, *project));
+
+    // the old wallpaper uses the old project, which means the project has to go last
+    this->m_backgrounds[screen] = std::move (project);
+    this->m_context.settings.general.screenBackgrounds[screen] = path;
+
+    std::set<std::string> scopes;
+
+    for (const auto& background : this->m_backgrounds | std::views::values) {
+	scopes.insert (background->assetLocator->scope ());
+    }
+
+    this->m_renderContext->releaseTexturesExcept (scopes);
+}
+
+void WallpaperApplication::setupControlSocket () {
+    const auto& path = this->m_context.settings.general.controlSocket;
+
+    if (path.empty ()) {
+	return;
+    }
+
+    // the wallpaper is more important than being able to control it
+    try {
+	this->m_controlSocket = std::make_unique<ControlSocket> (path, [this] (const nlohmann::json& request) {
+	    return this->handleControlRequest (request);
+	});
+	this->m_videoDriver->setWakeDescriptor (this->m_controlSocket->fd ());
+    } catch (const std::exception& e) {
+	sLog.error (e.what ());
+    }
+}
+
+std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const nlohmann::json& request) {
+    const auto failure = [] (const std::string& code, const std::string& message) -> nlohmann::json {
+	return { { "ok", false }, { "code", code }, { "error", message } };
+    };
+    const auto command = request["cmd"].get<std::string> ();
+
+    if (command == "pointer") {
+	const auto position = glm::dvec2 { request.at ("x").get<double> (), request.at ("y").get<double> () };
+
+	this->m_videoDriver->setPointer (
+	    request.at ("screen").get<std::string> (), glm::clamp (position, 0.0, 1.0), request.value ("left", false),
+	    request.value ("right", false)
+	);
+	return std::nullopt;
+    }
+
+    const auto screens = this->m_videoDriver->getActiveScreens ();
+
+    if (command == "status") {
+	nlohmann::json wallpapers = nlohmann::json::object ();
+
+	for (const auto& screen : screens) {
+	    const auto it = this->m_context.settings.general.screenBackgrounds.find (screen);
+
+	    wallpapers[screen]
+		= it != this->m_context.settings.general.screenBackgrounds.end () ? it->second.string () : "";
+	}
+
+	return nlohmann::json {
+	    { "ok", true },
+	    { "protocol", CONTROL_PROTOCOL },
+	    { "commands", { "status", "set-wallpaper", "set-properties", "pointer" } },
+	    { "screens", wallpapers },
+	    { "ready", this->m_videoDriver->getFrameCounter () > 2 && this->allWebWallpapersLoaded () },
+	};
+    }
+
+    if (command != "set-wallpaper" && command != "set-properties") {
+	return failure ("unknown-command", "Unknown command: " + command);
+    }
+
+    const auto screen = request.at ("screen").get<std::string> ();
+    const auto current = this->m_backgrounds.find (screen);
+
+    if (std::ranges::find (screens, screen) == screens.end () || current == this->m_backgrounds.end ()) {
+	return failure ("unknown-screen", "There's no wallpaper on screen " + screen);
+    }
+
+    if (command == "set-properties") {
+	this->applyProperties (screen, *current->second, request.at ("properties"));
+	return nlohmann::json { { "ok", true } };
+    }
+
+    const std::filesystem::path path = request.at ("path").get<std::string> ();
+    std::map<std::string, std::string> properties;
+
+    if (request.contains ("properties")) {
+	for (const auto& [key, value] : request["properties"].items ()) {
+	    properties[key] = value.is_string () ? value.get<std::string> () : value.dump ();
+	}
+    }
+
+    auto& scalings = this->m_context.settings.general.screenScalings;
+    const auto previousScaling = scalings.find (screen) != scalings.end ()
+	? scalings[screen]
+	: this->m_context.settings.render.window.scalingMode;
+
+    try {
+	const auto type = WallpaperEngine::Data::JSON::parseLenient (
+			      this->setupAssetLocator (path.string ())->readString ("project.json")
+	)
+			      .value ("type", std::string ());
+
+	// the browser only knows the wallpapers there were when it started
+	if (strcasecmp (type.c_str (), "web") == 0 || current->second->wallpaper->is<Web> ()) {
+	    return failure ("restart-required", "Web wallpapers can't be changed while running");
+	}
+
+	scalings[screen] = ApplicationContext::parseScalingMode (request.value ("scaling", std::string ("default")));
+	this->showWallpaper (screen, path, properties);
+    } catch (const std::exception& e) {
+	scalings[screen] = previousScaling;
+	sLog.error ("Cannot change the wallpaper on ", screen, " to ", path.string (), ": ", e.what ());
+	return failure ("load-failed", e.what ());
+    }
+
+    // whoever chose this wallpaper wants to keep it
+    this->m_activePlaylists.erase (screen);
+
+    return nlohmann::json { { "ok", true } };
+}
+
 void WallpaperApplication::advancePlaylist (
     const std::string& screen, ActivePlaylist& playlist, const std::chrono::steady_clock::time_point& now
 ) {
@@ -473,59 +631,7 @@ void WallpaperApplication::advancePlaylist (
     bool loaded = false;
 
     try {
-	if (!this->makeAnyViewportCurrent ()) {
-	    sLog.error ("Cannot switch playlist on ", screen, ": no active viewport");
-	    throw std::runtime_error ("No viewport available");
-	}
-
-	auto project = this->loadBackground (nextPath.string ());
-
-	this->setupPropertiesForProject (*project);
-	this->ensureBrowserForProject (*project);
-	this->ensureAudioForProject (*project);
-
-	this->m_backgrounds[screen] = std::move (project);
-
-	const auto scalingIt = this->m_context.settings.general.screenScalings.find (screen);
-	const auto clampIt = this->m_context.settings.general.screenClamps.find (screen);
-	const auto offsetXIt = this->m_context.settings.general.screenOffsetsX.find (screen);
-	const auto offsetYIt = this->m_context.settings.general.screenOffsetsY.find (screen);
-	const auto contrastIt = this->m_context.settings.general.screenContrasts.find (screen);
-	const auto saturationIt = this->m_context.settings.general.screenSaturations.find (screen);
-	const auto borderColourIt = this->m_context.settings.general.screenBorderColours.find (screen);
-	const auto scaling = scalingIt != this->m_context.settings.general.screenScalings.end ()
-	    ? scalingIt->second
-	    : this->m_context.settings.render.window.scalingMode;
-	const auto clamp = clampIt != this->m_context.settings.general.screenClamps.end ()
-	    ? clampIt->second
-	    : this->m_context.settings.render.window.clamp;
-	const auto offsetX = offsetXIt != this->m_context.settings.general.screenOffsetsX.end ()
-	    ? offsetXIt->second
-	    : this->m_context.settings.render.window.offsetX;
-	const auto offsetY = offsetYIt != this->m_context.settings.general.screenOffsetsY.end ()
-	    ? offsetYIt->second
-	    : this->m_context.settings.render.window.offsetY;
-	const auto contrast = contrastIt != this->m_context.settings.general.screenContrasts.end ()
-	    ? contrastIt->second
-	    : this->m_context.settings.render.window.contrast;
-	const auto saturation = saturationIt != this->m_context.settings.general.screenSaturations.end ()
-	    ? saturationIt->second
-	    : this->m_context.settings.render.window.saturation;
-	const auto borderColour = borderColourIt != this->m_context.settings.general.screenBorderColours.end ()
-	    ? borderColourIt->second
-	    : this->m_context.settings.render.window.borderColour;
-
-	if (this->m_renderContext) {
-	    this->m_renderContext->setWallpaper (
-		screen,
-		WallpaperEngine::Render::CWallpaper::fromWallpaper (
-		    *this->m_backgrounds[screen]->wallpaper, *this->m_renderContext, *this->m_audioContext,
-		    this->m_browserContext.get (), scaling, clamp, offsetX, offsetY, contrast, saturation, borderColour
-		)
-	    );
-	}
-
-	this->m_context.settings.general.screenBackgrounds[screen] = nextPath;
+	this->showWallpaper (screen, nextPath, this->m_context.settings.general.properties);
 	loaded = true;
     } catch (const std::exception& e) {
 	sLog.error ("Failed to advance playlist on ", screen, ": ", e.what ());
@@ -617,50 +723,61 @@ void WallpaperApplication::checkPropertyReload () {
 	    continue;
 	}
 
-	const auto& screenOverrides = overrides[screen];
-	std::map<std::string, PropertySharedPtr> changed;
-
-	for (const auto& [key, property] : project->properties) {
-	    if (!screenOverrides.contains (key)) {
-		continue;
-	    }
-
-	    const std::string newValue = screenOverrides[key].is_string () ? screenOverrides[key].get<std::string> ()
-									    : screenOverrides[key].dump ();
-
-	    if (newValue == property->toString ()) {
-		continue;
-	    }
-
-	    property->update (newValue, DynamicValue::UpdateSource::User);
-	    changed.emplace (key, property);
-	}
-
-	if (changed.empty ()) {
-	    continue;
-	}
-
-	const auto wallpaperIt = this->m_renderContext->getWallpapers ().find (this->resolveWallpaperLookupKey (screen));
-
-	if (wallpaperIt == this->m_renderContext->getWallpapers ().end ()) {
-	    continue;
-	}
-
-	if (auto* scene = dynamic_cast<Render::Wallpapers::CScene*> (wallpaperIt->second.get ())) {
-	    scene->getScriptEngine ().notifyUserPropertiesChanged (changed);
-	}
+	this->applyProperties (screen, *project, overrides[screen]);
     }
 }
 
-nlohmann::json WallpaperApplication::setupPropertiesForProject (const Project& project) {
+void WallpaperApplication::applyProperties (
+    const std::string& screen, const Project& project, const nlohmann::json& overrides
+) {
+    std::map<std::string, PropertySharedPtr> changed;
+
+    for (const auto& [key, property] : project.properties) {
+	if (!overrides.contains (key)) {
+	    continue;
+	}
+
+	const std::string newValue
+	    = overrides[key].is_string () ? overrides[key].get<std::string> () : overrides[key].dump ();
+
+	if (newValue == property->toString ()) {
+	    continue;
+	}
+
+	try {
+	    property->update (newValue, DynamicValue::UpdateSource::User);
+	    changed.emplace (key, property);
+	} catch (const std::exception& e) {
+	    sLog.error ("Ignoring invalid value \"", newValue, "\" for property ", key, ": ", e.what ());
+	}
+    }
+
+    if (changed.empty ()) {
+	return;
+    }
+
+    const auto wallpaperIt = this->m_renderContext->getWallpapers ().find (this->resolveWallpaperLookupKey (screen));
+
+    if (wallpaperIt == this->m_renderContext->getWallpapers ().end ()) {
+	return;
+    }
+
+    if (auto* scene = dynamic_cast<Render::Wallpapers::CScene*> (wallpaperIt->second.get ())) {
+	scene->getScriptEngine ().notifyUserPropertiesChanged (changed);
+    }
+}
+
+nlohmann::json WallpaperApplication::setupPropertiesForProject (
+    const Project& project, const std::map<std::string, std::string>& overrides
+) {
     nlohmann::json properties = nlohmann::json::object ();
 
     // show properties if required
     for (const auto& [key, cur] : project.properties) {
 	// update the value of the property
-	auto override = this->m_context.settings.general.properties.find (key);
+	auto override = overrides.find (key);
 
-	if (override != this->m_context.settings.general.properties.end ()) {
+	if (override != overrides.end ()) {
 	    sLog.out ("Applying override value for ", key);
 
 	    // a value that doesn't fit the property's type (e.g. "red" for a color)
@@ -690,7 +807,7 @@ void WallpaperApplication::setupProperties () {
     nlohmann::json result = nlohmann::json::object ();
 
     for (const auto& [background, info] : this->m_backgrounds) {
-	auto properties = this->setupPropertiesForProject (*info);
+	auto properties = this->setupPropertiesForProject (*info, this->m_context.settings.general.properties);
 
 	if (jsonMode) {
 	    result[background] = properties;
@@ -939,42 +1056,7 @@ void WallpaperApplication::prepareOutputs () {
 	if (background.rfind ("span:", 0) == 0) {
 	    continue;
 	}
-	const auto scalingIt = this->m_context.settings.general.screenScalings.find (background);
-	const auto clampIt = this->m_context.settings.general.screenClamps.find (background);
-	const auto offsetXIt = this->m_context.settings.general.screenOffsetsX.find (background);
-	const auto offsetYIt = this->m_context.settings.general.screenOffsetsY.find (background);
-	const auto contrastIt = this->m_context.settings.general.screenContrasts.find (background);
-	const auto saturationIt = this->m_context.settings.general.screenSaturations.find (background);
-	const auto borderColourIt = this->m_context.settings.general.screenBorderColours.find (background);
-	const auto scaling = scalingIt != this->m_context.settings.general.screenScalings.end ()
-	    ? scalingIt->second
-	    : this->m_context.settings.render.window.scalingMode;
-	const auto clamp = clampIt != this->m_context.settings.general.screenClamps.end ()
-	    ? clampIt->second
-	    : this->m_context.settings.render.window.clamp;
-	const auto offsetX = offsetXIt != this->m_context.settings.general.screenOffsetsX.end ()
-	    ? offsetXIt->second
-	    : this->m_context.settings.render.window.offsetX;
-	const auto offsetY = offsetYIt != this->m_context.settings.general.screenOffsetsY.end ()
-	    ? offsetYIt->second
-	    : this->m_context.settings.render.window.offsetY;
-	const auto contrast = contrastIt != this->m_context.settings.general.screenContrasts.end ()
-	    ? contrastIt->second
-	    : this->m_context.settings.render.window.contrast;
-	const auto saturation = saturationIt != this->m_context.settings.general.screenSaturations.end ()
-	    ? saturationIt->second
-	    : this->m_context.settings.render.window.saturation;
-	const auto borderColour = borderColourIt != this->m_context.settings.general.screenBorderColours.end ()
-	    ? borderColourIt->second
-	    : this->m_context.settings.render.window.borderColour;
-
-	m_renderContext->setWallpaper (
-	    background,
-	    WallpaperEngine::Render::CWallpaper::fromWallpaper (
-		*info->wallpaper, *m_renderContext, *m_audioContext, m_browserContext.get (), scaling, clamp, offsetX,
-		offsetY, contrast, saturation, borderColour
-	    )
-	);
+	m_renderContext->setWallpaper (background, this->createWallpaper (background, *info));
     }
 
     // Set up span groups: one shared wallpaper per group, registered for each viewport
@@ -1058,6 +1140,7 @@ void WallpaperApplication::setup () {
     this->setupAudio ();
     this->prepareOutputs ();
     this->setupOpenGLDebugging ();
+    this->setupControlSocket ();
 
     if (this->m_context.settings.general.dumpStructure) {
 	if (this->m_context.settings.general.introspectionJson) {
@@ -1101,6 +1184,10 @@ void WallpaperApplication::setup () {
 
 void WallpaperApplication::render () {
     this->checkPropertyReload ();
+
+    if (this->m_controlSocket) {
+	this->m_controlSocket->poll ();
+    }
 
     static time_t seconds;
     static struct tm* timeinfo;
@@ -1252,6 +1339,7 @@ void WallpaperApplication::show () {
     // SDL_Quit() invalidated state out from under it -- see #37). Resetting
     // the unique_ptr here is safe: the later implicit destructor just sees a
     // null pointer and no-ops.
+    this->m_controlSocket.reset ();
     this->m_renderContext.reset ();
 
     cleanup ();

@@ -17,6 +17,8 @@ extern "C" {
 #undef static
 
 #include <algorithm>
+#include <cerrno>
+#include <poll.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -414,8 +416,9 @@ void WaylandOpenGLDriver::dispatchEventQueue () {
     // get the start time of the frame
     startTime = this->getRenderTime ();
 
-    if (wl_display_dispatch (m_waylandContext.display) == -1) {
-	m_requestedExit = true;
+    // the next frame isn't due yet, so don't count or delay one
+    if (!this->waitForEvents ()) {
+	return;
     }
 
     m_frameCounter++;
@@ -426,6 +429,74 @@ void WaylandOpenGLDriver::dispatchEventQueue () {
     if ((endTime - startTime) < minimumTime) {
 	usleep ((minimumTime - (endTime - startTime)) * CLOCKS_PER_SEC);
     }
+}
+
+bool WaylandOpenGLDriver::waitForEvents () {
+    wl_display* display = this->m_waylandContext.display;
+
+    // same as wl_display_dispatch, but waiting for the wake descriptor too. No frames are requested while the
+    // wallpaper is hidden, so waiting only for the compositor could take forever
+    if (wl_display_prepare_read (display) != 0) {
+	m_requestedExit = wl_display_dispatch_pending (display) == -1 || m_requestedExit;
+	return true;
+    }
+
+    while (wl_display_flush (display) == -1) {
+	if (errno != EAGAIN) {
+	    break;
+	}
+
+	pollfd writable = { .fd = wl_display_get_fd (display), .events = POLLOUT, .revents = 0 };
+	::poll (&writable, 1, -1);
+    }
+
+    pollfd descriptors[] = {
+	{ .fd = wl_display_get_fd (display), .events = POLLIN, .revents = 0 },
+	// negative descriptors are ignored
+	{ .fd = this->m_wakeDescriptor, .events = POLLIN, .revents = 0 },
+    };
+
+    if (::poll (descriptors, 2, -1) == -1 || descriptors[0].revents == 0) {
+	wl_display_cancel_read (display);
+	return false;
+    }
+
+    if (wl_display_read_events (display) == -1 || wl_display_dispatch_pending (display) == -1) {
+	m_requestedExit = true;
+    }
+
+    return true;
+}
+
+bool WaylandOpenGLDriver::setPointer (
+    const std::string& screen, const glm::dvec2 position, const bool left, const bool right
+) {
+    for (const auto& viewport : this->m_screens) {
+	if (viewport->name != screen || !viewport->layerSurface) {
+	    continue;
+	}
+
+	// same conversion as the compositor's own pointer events: Y goes up in OpenGL
+	viewport->mousePos = { position.x * viewport->size.x * viewport->scale,
+			       (1.0 - position.y) * viewport->size.y * viewport->scale };
+	viewport->leftClick = left ? Input::MouseClickStatus::Clicked : Input::MouseClickStatus::Released;
+	viewport->rightClick = right ? Input::MouseClickStatus::Clicked : Input::MouseClickStatus::Released;
+	return true;
+    }
+
+    return false;
+}
+
+std::vector<std::string> WaylandOpenGLDriver::getActiveScreens () {
+    std::vector<std::string> result;
+
+    for (const auto& viewport : this->m_screens) {
+	if (viewport->layerSurface) {
+	    result.push_back (viewport->name);
+	}
+    }
+
+    return result;
 }
 
 Output::Output& WaylandOpenGLDriver::getOutput () { return this->m_output; }
