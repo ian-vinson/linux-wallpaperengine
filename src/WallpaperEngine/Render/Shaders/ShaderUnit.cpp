@@ -7,6 +7,7 @@
 #include <stack>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "GLSLContext.h"
 #include "WallpaperEngine/Assets/AssetLoadException.h"
@@ -134,6 +135,37 @@ void ShaderUnit::preprocessVariables () {
     }
 }
 
+// Includes are hoisted away from their #include line, so replay the conditional branches that enclosed it.
+// Each open level keeps its directive lines (#if, #elif, #else) so the hoisted copy lands in the same branch.
+static std::vector<std::string> enclosingConditionals (const std::string& source, size_t position) {
+    std::vector<std::string> levels;
+    size_t lineStart = 0;
+
+    while (lineStart < position) {
+	size_t lineEnd = source.find ('\n', lineStart);
+	if (lineEnd == std::string::npos || lineEnd > position) {
+	    lineEnd = position;
+	}
+
+	const size_t first = source.find_first_not_of (" \t", lineStart);
+	if (first < lineEnd && source[first] == '#') {
+	    const std::string line = source.substr (first, lineEnd - first);
+
+	    if (line.rfind ("#if", 0) == 0) {
+		levels.push_back (line + "\n");
+	    } else if ((line.rfind ("#elif", 0) == 0 || line.rfind ("#else", 0) == 0) && !levels.empty ()) {
+		levels.back () += line + "\n";
+	    } else if (line.rfind ("#endif", 0) == 0 && !levels.empty ()) {
+		levels.pop_back ();
+	    }
+	}
+
+	lineStart = lineEnd + 1;
+    }
+
+    return levels;
+}
+
 void ShaderUnit::preprocessIncludes () {
     size_t start = 0, end = 0;
     std::string includes;
@@ -149,6 +181,12 @@ void ShaderUnit::preprocessIncludes () {
 	// some includes might not be present
 	// and that should not be treated as an error mainly because these could come from
 	// commented out content
+	const std::vector<std::string> conditionals = enclosingConditionals (this->m_preprocessed, start);
+
+	for (const auto& conditional : conditionals) {
+	    includes += conditional;
+	}
+
 	try {
 	    includes += "// begin of include from file ";
 	    includes += filename;
@@ -161,6 +199,10 @@ void ShaderUnit::preprocessIncludes () {
 	    includes += "// tried including file ";
 	    includes += filename;
 	    includes += " but was not found\n";
+	}
+
+	for (size_t i = 0; i < conditionals.size (); i++) {
+	    includes += "#endif\n";
 	}
 
 	// replace the first two letters with a comment so the filelength doesn't change
