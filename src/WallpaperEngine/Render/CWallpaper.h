@@ -60,6 +60,13 @@ public:
     virtual void setPause (bool newState);
 
     /**
+     * The volume changed, or sound was turned on or off
+     *
+     * @param volume From 0 (nothing should be heard) to 1
+     */
+    virtual void setVolume (double volume);
+
+    /**
      * @return The container to resolve files for this wallpaper
      */
     [[nodiscard]] const AssetLocator& getAssetLocator () const;

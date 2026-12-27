@@ -139,6 +139,12 @@ void RenderContext::setPause (const bool newState) const {
     }
 }
 
+void RenderContext::setVolume (const double volume) const {
+    for (const auto& wallpaper : this->m_wallpapers | std::views::values) {
+	wallpaper->setVolume (volume);
+    }
+}
+
 Input::InputContext& RenderContext::getInputContext () const { return this->m_driver.getInputContext (); }
 
 const WallpaperApplication& RenderContext::getApp () const { return this->m_app; }

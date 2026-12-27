@@ -156,6 +156,10 @@ private:
      * Starts listening for control requests if --control-socket was used
      */
     void setupControlSocket ();
+    /** Pauses if a client or a fullscreen window wants that, and goes on otherwise */
+    void updatePause ();
+    /** Applies the volume, and whether there is any sound, to everything that plays */
+    void applyAudio ();
     /** Tells clients of the control socket when screens come, go, move or change size */
     void announceScreens ();
     /**
@@ -254,7 +258,6 @@ private:
     bool makeAnyViewportCurrent () const;
 
     /** Version of the control protocol, goes up when something stops working the way it did */
-    static constexpr int CONTROL_PROTOCOL = 1;
 
     /** The application context that contains the current app settings */
     ApplicationContext& m_context;
@@ -293,6 +296,12 @@ private:
     // completion rather than from process start.
     uint32_t m_webWallpapersLoadedAtFrame = 0;
     std::chrono::steady_clock::time_point m_pauseStart {};
+    /** Whether a client of the control socket wants everything to stand still */
+    bool m_pauseRequested = false;
+    /** Something new to look at is drawn until then, even if a client paused */
+    std::chrono::steady_clock::time_point m_drawUntil {};
+    /** How much of the driver's time was spent paused, animations go on where they stopped */
+    float m_timePaused = 0.0f;
     GLuint m_destinationFramebuffer = 0;
 };
 } // namespace WallpaperEngine::Application

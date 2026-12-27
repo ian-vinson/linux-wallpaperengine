@@ -36,6 +36,8 @@ public:
     int addStream (AudioStream* stream) override;
     /** @inheritdoc */
     void removeStream (int streamId) override;
+    /** @inheritdoc */
+    void setPaused (bool paused) override;
     /**
      * @return All the registered audio streams
      */

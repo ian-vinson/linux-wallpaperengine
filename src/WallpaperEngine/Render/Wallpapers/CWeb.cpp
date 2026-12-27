@@ -53,6 +53,17 @@ CWeb::CWeb (
 	= CefBrowserHost::CreateBrowserSync (window_info, this->m_client, htmlURL, browserSettings, nullptr, nullptr);
 }
 
+void CWeb::setPause (const bool newState) {
+    // a hidden page doesn't draw, and its timers slow down
+    this->m_browser->GetHost ()->WasHidden (newState);
+}
+
+void CWeb::setVolume (const double volume) {
+    // the browser can only turn sound on or off
+    this->m_muted = volume <= 0.0;
+    this->m_browser->GetHost ()->SetAudioMuted (this->m_muted);
+}
+
 void CWeb::setSize (const int width, const int height) {
     this->m_width = width > 0 ? width : this->m_width;
     this->m_height = height > 0 ? height : this->m_height;
@@ -203,6 +214,8 @@ void CWeb::renderFrame (const glm::ivec4& viewport) {
     // inject user properties once, after the page has finished loading
     if (!this->m_propertiesInjected && this->m_client->isPageLoaded ()) {
 	this->injectProperties ();
+	// loading the page turned its sound on again
+	this->m_browser->GetHost ()->SetAudioMuted (this->m_muted);
     }
 
     // ensure the virtual mouse position is up to date

@@ -28,6 +28,8 @@ public:
     void play ();
     void stop ();
     void pause ();
+    /** Starts what would be playing already if sound hadn't been turned off */
+    void soundEnabled ();
 
 protected:
     void load ();
@@ -41,5 +43,7 @@ private:
 
     const Sound& m_sound;
     PlaybackState m_state = PlaybackState::Stopped;
+    /** It should be playing, but sound was turned off */
+    bool m_waitingForSound = false;
 };
 } // namespace WallpaperEngine::Render::Objects

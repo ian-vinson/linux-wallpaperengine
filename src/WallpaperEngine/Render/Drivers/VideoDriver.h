@@ -98,6 +98,15 @@ public:
      */
     [[nodiscard]] virtual std::vector<std::string> getActiveScreens ();
     /**
+     * Stops asking for frames, or starts again and draws one right away. Only matters for drivers that are told when to
+     * draw, the others just don't get dispatchEventQueue called
+     */
+    virtual void setPaused (bool paused) { }
+    /**
+     * Handles events without drawing. Waits a moment for them, or until the wake descriptor has something to read
+     */
+    virtual void dispatchWhilePaused ();
+    /**
      * @return Position and size of every connected screen by name, whether it shows a wallpaper or not. Empty if the
      * driver doesn't know
      */

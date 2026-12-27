@@ -16,9 +16,10 @@ An answer has `"ok": true`, or `"ok": false` with a `code` and an `error` for pe
 
 | `cmd` | Fields | What it does |
 |---|---|---|
-| `status` | | Answers with `protocol` (1), `commands`, `screens` (name and wallpaper path of each, also while a monitor is off), `active` (the ones that are on) and `ready` (the wallpapers are being drawn) |
+| `status` | | Answers with `protocol` (1), `commands`, `screens` (name and wallpaper path of each, also while a monitor is off), `active` (the ones that are on), `playback` (`paused`, `volume`, `muted` and `fps`) and `ready` (the wallpapers are being drawn) |
 | `set-wallpaper` | `screen`, `path`, optional `properties` and `scaling` | Replaces the wallpaper. Properties and scaling that aren't given go back to their defaults. The answer comes once the new wallpaper is loaded |
 | `set-properties` | `screen`, `properties` | Changes properties of the wallpaper that's already there |
+| `set-playback` | optional `paused`, `volume` (0 to 100), `muted` and `fps` (0 for no limit) | Changes what is given, for all screens, and leaves the rest. While paused the last picture stays, there is no sound, and animations go on from the same place later. A new wallpaper or monitor is still drawn for a second. Web wallpapers only know sound on and off |
 | `pointer` | `screen`, `x`, `y`, optional `left` and `right` | Moves the pointer. `x` and `y` go from 0 to 1, starting at the top left corner; `left` and `right` are true while the button is down. No answer |
 | `subscribe` | | Answers with `connected`, and from then on sends the events below on this connection |
 

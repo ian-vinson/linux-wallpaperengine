@@ -65,6 +65,8 @@ void CVideo::setPause (bool newState) {
     }
 }
 
+void CVideo::setVolume (const double volume) { this->m_player->setVolume (volume * 100.0); }
+
 int CVideo::getWidth () const { return this->m_player ? this->m_player->getWidth () : 16; }
 
 int CVideo::getHeight () const { return this->m_player ? this->m_player->getHeight () : 16; }

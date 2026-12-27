@@ -14,6 +14,8 @@ CSound::CSound (Wallpapers::CScene& scene, const Sound& sound) :
     if (this->getContext ().getApp ().getContext ().settings.audio.enabled) {
 	this->load ();
 	this->m_state = PlaybackState::Playing;
+    } else {
+	this->m_waitingForSound = true;
     }
 }
 
@@ -52,6 +54,7 @@ void CSound::play () {
 
     // a script's play() call must not override the user's global audio-disabled preference
     if (!this->getContext ().getApp ().getContext ().settings.audio.enabled) {
+	this->m_waitingForSound = true;
 	return;
     }
 
@@ -71,6 +74,8 @@ void CSound::play () {
 }
 
 void CSound::stop () {
+    this->m_waitingForSound = false;
+
     if (this->m_state == PlaybackState::Stopped) {
 	return;
     }
@@ -87,6 +92,8 @@ void CSound::stop () {
 }
 
 void CSound::pause () {
+    this->m_waitingForSound = false;
+
     // pausing only makes sense while actually playing — a no-op while stopped (nothing to
     // pause) or already paused (idempotent)
     if (this->m_state != PlaybackState::Playing) {
@@ -98,4 +105,11 @@ void CSound::pause () {
     }
 
     this->m_state = PlaybackState::Paused;
+}
+
+void CSound::soundEnabled () {
+    if (this->m_waitingForSound) {
+	this->m_waitingForSound = false;
+	this->play ();
+    }
 }

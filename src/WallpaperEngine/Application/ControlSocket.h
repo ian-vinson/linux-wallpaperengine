@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -14,6 +15,14 @@ namespace WallpaperEngine::Application {
  * One JSON object per line in both directions, see docs/CONTROL_SOCKET.md. Nothing here blocks: poll() does whatever
  * is pending and returns, so it can be called from the render loop.
  */
+/** Changes only when clients have to change, see docs/CONTROL_SOCKET.md */
+constexpr int CONTROL_PROTOCOL = 1;
+
+/** Everything a client can ask for */
+constexpr auto CONTROL_COMMANDS = std::to_array<const char*> (
+    { "status", "set-wallpaper", "set-properties", "set-playback", "pointer", "subscribe" }
+);
+
 class ControlSocket {
 public:
     /** Handles one request. Requests without an answer (like pointer movement) return nothing */

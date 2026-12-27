@@ -1,5 +1,9 @@
 #include "VideoDriver.h"
 
+#include <poll.h>
+
+#define PAUSED_WAIT_MS 100
+
 using namespace WallpaperEngine::Input;
 using namespace WallpaperEngine::Render::Drivers;
 
@@ -21,3 +25,9 @@ std::vector<std::string> VideoDriver::getActiveScreens () {
 }
 
 void VideoDriver::setWakeDescriptor (const int fd) { this->m_wakeDescriptor = fd; }
+
+void VideoDriver::dispatchWhilePaused () {
+    pollfd descriptor = { .fd = this->m_wakeDescriptor, .events = POLLIN, .revents = 0 };
+
+    ::poll (&descriptor, 1, PAUSED_WAIT_MS);
+}

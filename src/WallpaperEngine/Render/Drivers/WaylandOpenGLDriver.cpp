@@ -520,7 +520,10 @@ void WaylandOpenGLDriver::dispatchEventQueue () {
     // TODO: FRAMETIME CONTROL SHOULD GO BACK TO THE CWALLPAPAERAPPLICATION ONCE ACTUAL PARTICLES ARE IMPLEMENTED
     // TODO: AS THOSE, MORE THAN LIKELY, WILL REQUIRE OF A DIFFERENT PROCESSING RATE
 
-    static float startTime, endTime, minimumTime = 1.0f / this->m_context.settings.render.maximumFPS;
+    static float startTime, endTime;
+    // the limit can change while running, and 0 means none
+    const int limit = this->m_context.settings.render.maximumFPS;
+    const float minimumTime = limit > 0 ? 1.0f / limit : 0.0f;
     // get the start time of the frame
     startTime = this->getRenderTime ();
 
@@ -546,6 +549,31 @@ void WaylandOpenGLDriver::dispatchEventQueue () {
     // ensure the frame time is correct to not overrun FPS
     if ((endTime - startTime) < minimumTime) {
 	usleep ((minimumTime - (endTime - startTime)) * CLOCKS_PER_SEC);
+    }
+}
+
+void WaylandOpenGLDriver::setPaused (const bool paused) {
+    this->m_paused = paused;
+
+    if (paused) {
+	return;
+    }
+
+    // every frame asks for the next one. While paused none was drawn, so somebody has to start again
+    for (const auto viewport : this->m_screens) {
+	if (viewport->eglSurface && !viewport->removed && !viewport->frameCallback) {
+	    viewport->rendering = true;
+	    this->getApp ().update (viewport);
+	    viewport->rendering = false;
+	}
+    }
+}
+
+void WaylandOpenGLDriver::dispatchWhilePaused () {
+    this->waitForEvents ();
+
+    if (!m_requestedExit) {
+	this->setupPendingOutputs ();
     }
 }
 

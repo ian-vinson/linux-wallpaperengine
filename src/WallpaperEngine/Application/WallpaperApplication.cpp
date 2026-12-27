@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <climits>
+#include <cmath>
 #include <csignal>
 #include <cstdio>
 #include <fstream>
@@ -39,7 +40,10 @@
 #include <stb_image_write.h>
 #include <thread>
 
-#define FULLSCREEN_CHECK_WAIT_TIME 250
+// frames drawn before pausing, so there is always something on screen
+#define FRAMES_BEFORE_PAUSE 3
+// long enough for a video or a web page to show its first picture
+#define DRAW_WHILE_PAUSED_TIME std::chrono::seconds (1)
 
 float g_Time;
 float g_TimeLast;
@@ -515,6 +519,8 @@ void WallpaperApplication::announceScreens () {
     }
 
     this->m_announcedScreens = std::move (screens);
+    // a monitor that is new, or has a new size, needs a picture
+    this->m_drawUntil = std::chrono::steady_clock::now () + DRAW_WHILE_PAUSED_TIME;
     this->m_controlSocket->broadcast (
 	{ { "event", "connected" }, { "connected", describeScreens (this->m_announcedScreens) } }
     );
@@ -566,11 +572,35 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
 	return nlohmann::json {
 	    { "ok", true },
 	    { "protocol", CONTROL_PROTOCOL },
-	    { "commands", { "status", "set-wallpaper", "set-properties", "pointer", "subscribe" } },
+	    { "commands", CONTROL_COMMANDS },
 	    { "screens", wallpapers },
 	    { "active", active },
+	    { "playback",
+	      { { "paused", this->m_pauseRequested },
+		{ "volume", std::lround (this->m_context.settings.audio.volume * 100.0 / 128.0) },
+		{ "muted", !this->m_context.settings.audio.enabled },
+		{ "fps", this->m_context.settings.render.maximumFPS } } },
 	    { "ready", this->m_videoDriver->getFrameCounter () > 2 && this->allWebWallpapersLoaded () },
 	};
+    }
+
+    if (command == "set-playback") {
+	auto& settings = this->m_context.settings;
+	// read everything first, a request with a mistake changes nothing
+	const bool paused = request.value ("paused", this->m_pauseRequested);
+	const bool muted = request.value ("muted", !settings.audio.enabled);
+	const int fps = request.value ("fps", settings.render.maximumFPS);
+	const int volume = request.contains ("volume")
+	    ? static_cast<int> (std::lround (std::clamp (request["volume"].get<double> (), 0.0, 100.0) * 1.28))
+	    : settings.audio.volume;
+
+	this->m_pauseRequested = paused;
+	settings.render.maximumFPS = std::max (fps, 0);
+	settings.audio.enabled = !muted;
+	settings.audio.volume = volume;
+	this->applyAudio ();
+
+	return nlohmann::json { { "ok", true } };
     }
 
     if (command != "set-wallpaper" && command != "set-properties") {
@@ -586,6 +616,7 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
 
     if (command == "set-properties") {
 	this->applyProperties (screen, *current->second, request.at ("properties"));
+	this->m_drawUntil = std::chrono::steady_clock::now () + DRAW_WHILE_PAUSED_TIME;
 	return nlohmann::json { { "ok", true } };
     }
 
@@ -621,6 +652,9 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
 
 	scalings[screen] = ApplicationContext::parseScalingMode (request.value ("scaling", std::string ("default")));
 	this->showWallpaper (screen, path, properties);
+	this->applyAudio ();
+	this->m_renderContext->setPause (this->m_isPaused);
+	this->m_drawUntil = std::chrono::steady_clock::now () + DRAW_WHILE_PAUSED_TIME;
     } catch (const std::exception& e) {
 	scalings[screen] = previousScaling;
 	sLog.error ("Cannot change the wallpaper on ", screen, " to ", path.string (), ": ", e.what ());
@@ -1219,6 +1253,7 @@ void WallpaperApplication::setup () {
     this->setupOutput ();
     this->setupAudio ();
     this->prepareOutputs ();
+    this->applyAudio ();
     this->setupOpenGLDebugging ();
     this->setupControlSocket ();
 
@@ -1262,6 +1297,56 @@ void WallpaperApplication::setup () {
 #endif /* DEMOMODE */
 }
 
+void WallpaperApplication::updatePause () {
+    const auto now = std::chrono::steady_clock::now ();
+    const bool pause = this->m_context.state.general.keepRunning
+	&& this->m_videoDriver->getFrameCounter () >= FRAMES_BEFORE_PAUSE
+	&& ((this->m_pauseRequested && now >= this->m_drawUntil) || this->m_fullScreenDetector->anythingFullscreen ());
+
+    if (pause == this->m_isPaused) {
+	return;
+    }
+
+    this->m_isPaused = pause;
+
+    if (pause) {
+	this->m_pauseStart = now;
+    } else {
+	const auto duration = now - this->m_pauseStart;
+
+	this->m_timePaused += std::chrono::duration<float> (duration).count ();
+
+	// account for paused duration in playlist timers
+	for (auto& playlist : this->m_activePlaylists | std::views::values) {
+	    if (!playlist.definition.settings.updateOnPause) {
+		playlist.nextSwitch += duration;
+		playlist.lastUpdate += duration;
+	    }
+	}
+    }
+
+    this->m_renderContext->setPause (pause);
+    this->m_videoDriver->setPaused (pause);
+}
+
+void WallpaperApplication::applyAudio () {
+    const auto& settings = this->m_context.settings.audio;
+    const int volume = settings.enabled && !this->m_pauseRequested ? settings.volume : 0;
+
+    this->m_context.state.audio.enabled = settings.enabled;
+    this->m_context.state.audio.volume = volume;
+
+    if (settings.enabled) {
+	// no device was opened if there was no sound until now
+	for (const auto& project : this->m_backgrounds | std::views::values) {
+	    this->ensureAudioForProject (*project);
+	}
+    }
+
+    this->m_audioDriver->setPaused (volume == 0);
+    this->m_renderContext->setVolume (volume / 128.0);
+}
+
 void WallpaperApplication::render () {
     this->checkPropertyReload ();
 
@@ -1273,25 +1358,22 @@ void WallpaperApplication::render () {
     static time_t seconds;
     static struct tm* timeinfo;
 
+    this->updatePause ();
+
     if (this->m_isPaused) {
-	usleep (FULLSCREEN_CHECK_WAIT_TIME);
-	if (this->m_fullScreenDetector->anythingFullscreen () && this->m_context.state.general.keepRunning) {
-	    return;
-	}
-	m_renderContext->setPause (false);
+	this->m_videoDriver->dispatchWhilePaused ();
 
-	// account for paused duration in playlist timers
-	const auto pausedNow = std::chrono::steady_clock::now ();
-	const auto pausedDuration = pausedNow - this->m_pauseStart;
-
-	for (auto& [_, playlist] : this->m_activePlaylists) {
-	    if (!playlist.definition.settings.updateOnPause) {
-		playlist.nextSwitch += pausedDuration;
-		playlist.lastUpdate += pausedDuration;
-	    }
+	// the browser has more to do than drawing
+	if (this->m_browserContext) {
+	    CefDoMessageLoopWork ();
 	}
 
-	this->m_isPaused = false;
+	if (this->m_videoDriver->closeRequested ()) {
+	    sLog.out ("Stop requested by driver");
+	    this->m_context.state.general.keepRunning = false;
+	}
+
+	return;
     } else {
 	// update g_Daytime
 	time (&seconds);
@@ -1301,7 +1383,7 @@ void WallpaperApplication::render () {
 	// keep track of the previous frame's time
 	g_TimeLast = g_Time;
 	// calculate the current time value
-	g_Time = m_videoDriver->getRenderTime ();
+	g_Time = m_videoDriver->getRenderTime () - this->m_timePaused;
 	// update audio recorder
 	m_audioDriver->update ();
 	// update the media source
@@ -1344,14 +1426,6 @@ void WallpaperApplication::render () {
 	    }
 	}
 #endif /* DEMOMODE */
-	// check for fullscreen windows and wait until there's none fullscreen
-	if (this->m_fullScreenDetector->anythingFullscreen () && this->m_context.state.general.keepRunning) {
-	    this->m_isPaused = true;
-	    this->m_pauseStart = std::chrono::steady_clock::now ();
-
-	    m_renderContext->setPause (true);
-	    return;
-	}
     }
 
     this->updatePlaylists ();

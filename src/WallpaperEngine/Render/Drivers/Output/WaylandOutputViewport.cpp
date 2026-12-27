@@ -109,6 +109,12 @@ static void surfaceFrameCallback (void* data, struct wl_callback* cb, uint32_t t
     wl_callback_destroy (cb);
 
     viewport->frameCallback = nullptr;
+
+    // the driver draws again when it goes on
+    if (viewport->getDriver ()->isPaused ()) {
+	return;
+    }
+
     viewport->rendering = true;
     viewport->getDriver ()->getApp ().update (viewport);
     viewport->rendering = false;

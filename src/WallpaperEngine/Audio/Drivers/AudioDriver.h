@@ -54,6 +54,11 @@ namespace Audio {
 	    virtual void update ();
 
 	    /**
+	     * Stops asking the streams for sound, they go on from the same place later
+	     */
+	    virtual void setPaused (bool paused) { }
+
+	    /**
 	     * TODO: MAYBE THIS SHOULD BE OUR OWN DEFINITIONS INSTEAD OF LIBRARY SPECIFIC ONES?
 	     *
 	     * @return The audio format the driver supports

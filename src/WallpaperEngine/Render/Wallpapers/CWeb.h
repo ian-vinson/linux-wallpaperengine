@@ -44,6 +44,8 @@ public:
     // spin-up) that has no fixed relationship to this app's own render-loop frame count — callers
     // that need to know "has this web wallpaper actually produced real content yet" (e.g. the
     // --screenshot flow) should check this rather than assuming a frame-count delay is enough.
+    void setPause (bool newState) override;
+    void setVolume (double volume) override;
     [[nodiscard]] bool isPageLoaded () const { return this->m_client != nullptr && this->m_client->isPageLoaded (); }
 
 protected:
@@ -70,6 +72,7 @@ private:
     glm::vec2 m_mousePosition = {};
     glm::vec2 m_mousePositionLast = {};
     bool m_propertiesInjected = false;
+    bool m_muted = false;
     int m_audioFrameCount = 0;
 };
 }

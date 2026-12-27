@@ -53,6 +53,7 @@ public:
     [[nodiscard]] bool isCursorLeftDown () const;
 
     [[nodiscard]] const std::vector<CObject*>& getObjectsByRenderOrder () const;
+    void setVolume (double volume) override;
     [[nodiscard]] const CObject* getObject (int id) const;
 
     /**

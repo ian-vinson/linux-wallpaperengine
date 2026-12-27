@@ -355,6 +355,8 @@ void CWallpaper::render (
 
 void CWallpaper::setPause (bool newState) { }
 
+void CWallpaper::setVolume (double volume) { }
+
 void CWallpaper::setupFramebuffers () {
     const uint32_t width = this->getWidth ();
     const uint32_t height = this->getHeight ();

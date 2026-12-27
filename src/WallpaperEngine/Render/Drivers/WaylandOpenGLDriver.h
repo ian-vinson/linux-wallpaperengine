@@ -74,6 +74,9 @@ public:
     bool setPointer (const std::string& screen, glm::dvec2 position, bool left, bool right) override;
     [[nodiscard]] std::vector<std::string> getActiveScreens () override;
     [[nodiscard]] std::map<std::string, glm::ivec4> getConnectedScreens () override;
+    void setPaused (bool paused) override;
+    void dispatchWhilePaused () override;
+    [[nodiscard]] bool isPaused () const { return this->m_paused; }
     [[nodiscard]] void* getProcAddress (const char* name) const override;
 
     void onLayerClose (Output::WaylandOutputViewport*);
@@ -98,6 +101,7 @@ private:
     /** The Wayland context in use */
     WaylandContext m_waylandContext = {};
     mutable bool m_requestedExit;
+    bool m_paused = false;
     /** Set once the initial outputs are enumerated; outputs announced after that are set up from the event loop */
     bool m_registryReady = false;
 

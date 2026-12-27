@@ -750,6 +750,19 @@ int CScene::getWidth () const { return this->m_camera->getWidth (); }
 
 int CScene::getHeight () const { return this->m_camera->getHeight (); }
 
+void CScene::setVolume (const double volume) {
+    // how loud it is gets decided while mixing
+    if (volume <= 0.0) {
+	return;
+    }
+
+    for (const auto& object : this->m_objects | std::views::values) {
+	if (const auto sound = dynamic_cast<Objects::CSound*> (object); sound != nullptr) {
+	    sound->soundEnabled ();
+	}
+    }
+}
+
 float CScene::getTime () const { return g_Time; }
 
 float CScene::getDeltaTime () const { return g_Time - g_TimeLast; }

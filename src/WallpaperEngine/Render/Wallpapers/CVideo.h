@@ -24,6 +24,7 @@ public:
     [[nodiscard]] int getHeight () const override;
 
     void setPause (bool newState) override;
+    void setVolume (double volume) override;
 
 protected:
     void renderFrame (const glm::ivec4& viewport) override;

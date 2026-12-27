@@ -132,6 +132,12 @@ SDLAudioDriver::~SDLAudioDriver () {
     SDL_QuitSubSystem (SDL_INIT_AUDIO);
 }
 
+void SDLAudioDriver::setPaused (const bool paused) {
+    if (this->m_deviceID != 0) {
+	SDL_PauseAudioDevice (this->m_deviceID, paused ? 1 : 0);
+    }
+}
+
 int SDLAudioDriver::addStream (AudioStream* stream) {
     const int newStreamId = this->m_lastStreamID;
     this->m_lastStreamID++;
