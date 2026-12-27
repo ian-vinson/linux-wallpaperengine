@@ -188,10 +188,14 @@ void WallpaperState::applyPlacement () {
 	height = std::min (height, 1.0f);
     }
 
-    this->m_UVs.ustart = (1.0f - width) * this->m_placement.x;
+    // the position is one on the screen, no matter which side of the wallpaper is there
+    const float x = this->m_placement.flipX ? 1.0f - this->m_placement.x : this->m_placement.x;
+    const float y = this->m_placement.flipY ? 1.0f - this->m_placement.y : this->m_placement.y;
+
+    this->m_UVs.ustart = (1.0f - width) * x;
     this->m_UVs.uend = this->m_UVs.ustart + width;
 
-    const float top = (1.0f - height) * this->m_placement.y;
+    const float top = (1.0f - height) * y;
 
     this->m_UVs.vstart = m_vflip ? top : 1.0f - top;
     this->m_UVs.vend = m_vflip ? top + height : 1.0f - top - height;

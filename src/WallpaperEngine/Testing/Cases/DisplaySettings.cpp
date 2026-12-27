@@ -80,6 +80,21 @@ TEST_CASE ("Flipping mirrors the wallpaper and the pointer", "[display]") {
     REQUIRE (state.toWallpaper ({ 0.25, 0.1 }).y == Approx (0.9));
 }
 
+TEST_CASE ("A flipped wallpaper stays where it is", "[display]") {
+    for (const bool vflip : { true, false }) {
+	// a quarter of the screen in its top left corner
+	const auto state = shown (
+	    { { "scaling", "stretch" }, { "zoom", 50 }, { "x", 0 }, { "y", 0 }, { "flip-x", true }, { "flip-y", true } },
+	    vflip
+	);
+
+	REQUIRE (state.toWallpaper ({ 0.0, 0.0 }).x == Approx (1.0));
+	REQUIRE (state.toWallpaper ({ 0.0, 0.0 }).y == Approx (1.0));
+	REQUIRE (state.toWallpaper ({ 0.5, 0.5 }).x == Approx (0.0));
+	REQUIRE (state.toWallpaper ({ 0.5, 0.5 }).y == Approx (0.0));
+    }
+}
+
 TEST_CASE ("The original size doesn't scale", "[display]") {
     const auto state = shown ({ { "scaling", "original" } });
 

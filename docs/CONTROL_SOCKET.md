@@ -51,7 +51,7 @@ else that makes no sense is a `bad-request` and changes nothing.
 | Field | Values | Default |
 |---|---|---|
 | `scaling` | As above | `default` |
-| `x`, `y` | 0 to 100. 0 puts the left or top edges of wallpaper and screen together, 50 the centres, 100 the right or bottom edges | 50 |
+| `x`, `y` | 0 to 100. 0 puts the left or top edges of wallpaper and screen together, 50 the centres, 100 the right or bottom edges. The same for a flipped wallpaper | 50 |
 | `zoom` | 10 to 1000 percent | 100 |
 | `flip-x`, `flip-y` | true or false | false |
 | `speed` | 5 to 1000 percent. Not for web wallpapers | 100 |
