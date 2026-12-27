@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstring>
 #include <glm/detail/qualifier.hpp>
 #include <glm/detail/type_vec1.hpp>
@@ -69,6 +70,13 @@ public:
     [[nodiscard]] static glm::vec<length, type, qualifier> parse (const std::string& str) {
 	// ensure a valid type is used, only 1 to 4 vectors are supported
 	static_assert (length >= 1 && length <= 4, "Invalid vector length");
+
+	// shaders also write their defaults as "1,2,3"
+	if (str.find (' ') == std::string::npos && str.find (',') != std::string::npos) {
+	    std::string spaced = str;
+	    std::ranges::replace (spaced, ',', ' ');
+	    return parse<length, type, qualifier> (spaced);
+	}
 
 	const char* p = str.c_str ();
 

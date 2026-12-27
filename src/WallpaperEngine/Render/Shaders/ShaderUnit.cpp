@@ -23,6 +23,8 @@
 
 #define SHADER_HEADER(filename)                                                                                        \
     "#version 330\n"                                                                                                   \
+    "// HLSL allows constants that are calculated from uniforms\n"                                                     \
+    "#extension GL_ARB_shading_language_420pack : enable\n"                                                            \
     "// ======================================================\n"                                                      \
     "// Processed shader "                                                                                             \
 	+ filename                                                                                                     \
@@ -529,7 +531,9 @@ std::string ShaderUnit::applyLinkedVaryingCompatibility (std::string source) con
     // does not — so we must insert explicit .xy swizzles.
     {
 	static const std::regex anyVec4Re (R"(\bvec4\s+([A-Za-z_][A-Za-z0-9_]*)\b)");
-	std::sregex_iterator it (source.cbegin (), source.cend (), anyVec4Re);
+	// the source changes below
+	const std::string original = source;
+	std::sregex_iterator it (original.cbegin (), original.cend (), anyVec4Re);
 	std::sregex_iterator end;
 	std::set<std::string> processed;
 	for (; it != end; ++it) {
