@@ -1,0 +1,41 @@
+# Where features and fixes came from
+
+One line per fix or feature brought into, or written for, this fork. Commits keep their original
+author. "Adapted" means the change was fitted to this fork's code.
+
+## Merged upstream fixes (Almamu/linux-wallpaperengine, GPL-3.0)
+
+| Upstream commit | What | How it was brought in |
+|---|---|---|
+| `681acde` (#677) | Wayland frame pacing | Unchanged |
+| `a76a18a` (#670) | `--hwdec` option | Unchanged |
+| `96da7d9` (#643) | X11 window list leak | Unchanged |
+| `1a856e8` (#634) | No audio device with `--silent` | Unchanged |
+| `9e47eec` (#700) | Album art listener cleanup | Unchanged |
+| `a0ddce5` (#694) | PulseAudio capture stream leak | Unchanged |
+| `40e40b5` (#704) | Start and run without PulseAudio | Test list merged |
+| `eff5d74` (#692) | `"particle": "None"` | Adapted: parser half only |
+| `01bebb2` (#652) | Scalars where a vector is expected | Adapted: without the padding change |
+| `bbd59c0` (#613) | Resolved size for effect buffers | Adapted: our authored size is the fallback |
+
+Not brought in because this fork already had its own fix: `58a7f14`, `5da5073`, `84e3b26`, `cc31c51`.
+
+## Open upstream pull requests
+
+Origin checked on 27 December 2026 by reading the whole diff, description, commit messages and
+comments.
+
+| Pull request | Author | How the behaviour was worked out | How it was brought in |
+|---|---|---|---|
+| [763](https://github.com/Almamu/linux-wallpaperengine/pull/763) | AakrishtSP | Shader compiler errors and the `#if` around the include | Adapted to our include hoisting |
+| [719](https://github.com/Almamu/linux-wallpaperengine/pull/719) | ziggityzack | CSS colour notation | Unchanged |
+| [750](https://github.com/Almamu/linux-wallpaperengine/pull/750), `d800d31` only | jsilverhand48 | Triangle winding after the Y flip | Unchanged |
+| [751](https://github.com/Almamu/linux-wallpaperengine/pull/751) | kuroamescript | Shader compiler errors and public HLSL rules | Debug variable renamed |
+| [764](https://github.com/Almamu/linux-wallpaperengine/pull/764) | AakrishtSP | Geometry: a flat layer's X/Y turn is a cosine scale | Unchanged |
+| [757](https://github.com/Almamu/linux-wallpaperengine/pull/757) | 3mro777o | Documented `engine.userProperties` | Merged beside our own additions |
+
+## Written for this fork
+
+| What | Source |
+|---|---|
+| `tools/compare/` | Our own; uses KWin's public ScreenShot2 D-Bus interface |
