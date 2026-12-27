@@ -736,26 +736,26 @@ void ShaderUnit::parseParameterConfiguration (
 	}
     }
 
-    Variables::ShaderVariable* parameter = nullptr;
+    std::unique_ptr<Variables::ShaderVariable> parameter;
 
     if (type == "vec4") {
 	parameter
-	    = new Variables::ShaderVariableVector4 (VectorBuilder::parse<glm::vec4> (defvalue->get<std::string> ()));
+	    = std::make_unique<Variables::ShaderVariableVector4> (VectorBuilder::parse<glm::vec4> (defvalue->get<std::string> ()));
     } else if (type == "vec3") {
-	parameter = new Variables::ShaderVariableVector3 (VectorBuilder::parse<glm::vec3> (*defvalue));
+	parameter = std::make_unique<Variables::ShaderVariableVector3> (VectorBuilder::parse<glm::vec3> (*defvalue));
     } else if (type == "vec2") {
-	parameter = new Variables::ShaderVariableVector2 (VectorBuilder::parse<glm::vec2> (*defvalue));
+	parameter = std::make_unique<Variables::ShaderVariableVector2> (VectorBuilder::parse<glm::vec2> (*defvalue));
     } else if (type == "float") {
 	if (defvalue->is_string ()) {
-	    parameter = new Variables::ShaderVariableFloat (std::stoi (defvalue->get<std::string> ()));
+	    parameter = std::make_unique<Variables::ShaderVariableFloat> (std::stoi (defvalue->get<std::string> ()));
 	} else {
-	    parameter = new Variables::ShaderVariableFloat (defvalue->get<float> ());
+	    parameter = std::make_unique<Variables::ShaderVariableFloat> (defvalue->get<float> ());
 	}
     } else if (type == "int") {
 	if (defvalue->is_string ()) {
-	    parameter = new Variables::ShaderVariableInteger (std::stoi (defvalue->get<std::string> ()));
+	    parameter = std::make_unique<Variables::ShaderVariableInteger> (std::stoi (defvalue->get<std::string> ()));
 	} else {
-	    parameter = new Variables::ShaderVariableInteger (defvalue->get<int> ());
+	    parameter = std::make_unique<Variables::ShaderVariableInteger> (defvalue->get<int> ());
 	}
     } else if (type == "sampler2D" || type == "sampler2DComparison") {
 	// samplers can have special requirements, check what sampler we're working with and create definitions
@@ -862,7 +862,7 @@ void ShaderUnit::parseParameterConfiguration (
 	parameter->setIdentifierName (*material);
 	parameter->setName (name);
 
-	this->m_parameters.push_back (parameter);
+	this->m_parameters.push_back (std::move (parameter));
     }
 }
 
@@ -1027,5 +1027,7 @@ const std::string& ShaderUnit::compile () {
     return this->m_final;
 }
 
-const std::vector<Variables::ShaderVariable*>& ShaderUnit::getParameters () const { return this->m_parameters; }
+const std::vector<std::unique_ptr<Variables::ShaderVariable>>& ShaderUnit::getParameters () const {
+    return this->m_parameters;
+}
 const TextureMap& ShaderUnit::getTextures () const { return this->m_defaultTextures; }
