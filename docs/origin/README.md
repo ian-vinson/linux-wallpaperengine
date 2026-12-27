@@ -47,6 +47,7 @@ Compared with Wallpaper Engine and left out because no wallpaper visibly improve
 | Particle `colorrandom` as 0-255 | Value ranges in installed wallpapers and stock presets: 2,609 values, none in 0-1 |
 | `tools/compare/` | Our own; uses KWin's public ScreenShot2 D-Bus interface |
 | Control socket | Our own design, see `docs/CONTROL_SOCKET.md` |
+| `--capabilities`, pausing and sound while running | Our own design; uses the documented functions of SDL, mpv and CEF |
 | Textures cached per wallpaper | Reproduced with 2388299037 and 2183937834 on two monitors: both have a `materials/base.tex`, and the second monitor showed the first one's |
 | Shaders freed with their pass | Found with LeakSanitizer while changing wallpapers in a running engine |
 | `tools/compare/private.py` | Our own; uses bubblewrap's documented options |
