@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
+#include <cmath>
 #include <string>
 
 #include "WallpaperEngine/Data/Builders/ColorBuilder.h"
@@ -36,6 +37,7 @@ TEST_CASE ("Directory properties are parsed as file-like properties") {
     REQUIRE (property != nullptr);
     CHECK (property->dump ().find ("folder - file") != std::string::npos);
 }
+
 TEST_CASE ("Hex colors parse in every CSS length") {
     const auto rgba = [] (const std::string& value) {
 	const auto c = ColorBuilder::parse (value);
@@ -56,4 +58,14 @@ TEST_CASE ("Malformed hex colors throw") {
     CHECK_THROWS (ColorBuilder::parse ("#12345"));
     CHECK_THROWS (ColorBuilder::parse ("#gg0000"));
     CHECK_THROWS (ColorBuilder::parse ("#ff00zz"));
+}
+
+TEST_CASE ("Particle colors are converted from bytes, other colors are left alone") {
+    // values from a stock light shaft: used unconverted they drew every particle solid white
+    const auto shaft = ColorBuilder::parse ("208 196 150");
+    const auto color = ColorBuilder::fromBytes (glm::vec3 (shaft.r, shaft.g, shaft.b));
+    CHECK (std::abs (color.r - 0.8157f) < 0.001f);
+    CHECK (std::abs (color.b - 0.5882f) < 0.001f);
+
+    CHECK (ColorBuilder::parse ("1 1 1").r == 1.0f);
 }

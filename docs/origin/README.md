@@ -38,4 +38,5 @@ comments.
 
 | What | Source |
 |---|---|
+| Particle `colorrandom` as 0-255 | Value ranges in installed wallpapers and stock presets: 2,609 values, none in 0-1 |
 | `tools/compare/` | Our own; uses KWin's public ScreenShot2 D-Bus interface |
