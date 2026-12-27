@@ -960,7 +960,17 @@ void WallpaperApplication::setupProperties () {
     nlohmann::json result = nlohmann::json::object ();
 
     for (const auto& [background, info] : this->m_backgrounds) {
-	auto properties = this->setupPropertiesForProject (*info, this->m_context.settings.general.properties);
+	auto chosen = this->m_context.settings.general.properties;
+
+	if (const auto own = this->m_context.settings.general.screenProperties.find (background);
+	    own != this->m_context.settings.general.screenProperties.end ()) {
+	    for (const auto& [key, value] : own->second) {
+		chosen[key] = value;
+	    }
+	}
+
+	this->m_chosenProperties[background] = chosen;
+	auto properties = this->setupPropertiesForProject (*info, chosen);
 
 	if (jsonMode) {
 	    result[background] = properties;

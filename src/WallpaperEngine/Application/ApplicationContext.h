@@ -151,6 +151,8 @@ public:
 	    std::map<std::string, float> screenSaturations;
 	    /** Border colour shown in empty/letterboxed areas for different screens (--border-colour) */
 	    std::map<std::string, glm::vec3> screenBorderColours;
+	    /** Properties of single backgrounds (--screen-properties), on top of the ones for all */
+	    std::map<std::string, std::map<std::string, std::string>> screenProperties;
 	    /** How to show the background (--display). The key is empty in window mode */
 	    std::map<std::string, WallpaperEngine::Render::DisplaySettings> screenDisplays;
 	    /** Playlists selected per screen */

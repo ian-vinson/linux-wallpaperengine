@@ -503,6 +503,32 @@ void ApplicationContext::loadSettingsFromArgv () {
 	    }
 	})
 	.append ();
+    backgroundGroup.add_argument ("--screen-properties")
+	.help (
+	    "Properties for one background as JSON, for example {\"rain\": \"1\"}, on top of --set-property. Applies to "
+	    "the same output as --scaling"
+	)
+	.action ([this, &lastScreen] (const std::string& value) -> void {
+	    try {
+		std::map<std::string, std::string> properties;
+
+		for (const auto& [key, item] : nlohmann::json::parse (value).get<nlohmann::json::object_t> ()) {
+		    properties[key] = item.is_string () ? item.get<std::string> () : item.dump ();
+		}
+
+		const bool span = lastScreen.rfind ("span:", 0) == 0 && !this->settings.general.spanGroups.empty ()
+		    && !this->settings.general.spanGroups.back ().screens.empty ();
+		// the same names as the loaded backgrounds have
+		const auto background = span ? "span:" + this->settings.general.spanGroups.back ().screens.front ()
+		    : lastScreen.empty ()    ? "default"
+					     : lastScreen;
+
+		this->settings.general.screenProperties[background] = properties;
+	    } catch (const std::exception& e) {
+		sLog.exception ("Invalid --screen-properties ", value, ": ", e.what ());
+	    }
+	})
+	.append ();
     backgroundGroup.add_argument ("--clamp")
 	.help (
 	    "Clamp mode to use when rendering the background, this applies to the previous --window, --screen-root, "

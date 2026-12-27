@@ -39,6 +39,9 @@ An engine without this option doesn't print JSON.
 
 `scaling` is `default`, `stretch`, `fit`, `fill` or `original` (one pixel of the wallpaper is one pixel of the screen).
 
+`properties` are the names from the wallpaper's `project.json` with their values as text. To start with different ones on
+every screen, use `--screen-properties '<json>'` after its `--screen-root`; `--set-property` is for all of them.
+
 ## Display settings
 
 `display` is an object, in `set-display`, in `set-wallpaper` and as `--display '<json>'` after a `--screen-root`. It
