@@ -52,11 +52,12 @@ def window(bus):
 
 def ours(prefix):
     """Process ids that run in the copied prefix, and only those."""
-    mark, found = f"STEAM_COMPAT_DATA_PATH={prefix}".encode(), []
+    # Steam's own variables can be replaced on the way, WINEPREFIX is what the processes really use
+    marks, found = {f"WINEPREFIX={prefix}/pfx{end}".encode() for end in ("", "/")}, []
     for entry in Path("/proc").iterdir():
         if entry.name.isdigit() and int(entry.name) != os.getpid():
             try:
-                if mark in (entry / "environ").read_bytes().split(b"\0"):
+                if marks & set((entry / "environ").read_bytes().split(b"\0")):
                     found.append(int(entry.name))
             except OSError:
                 pass
