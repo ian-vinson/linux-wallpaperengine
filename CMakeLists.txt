@@ -515,6 +515,8 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Data/Parsers/ModelParser.h
     src/WallpaperEngine/Data/Parsers/MdlvMeshParser.cpp
     src/WallpaperEngine/Data/Parsers/MdlvMeshParser.h
+    src/WallpaperEngine/Data/Parsers/PuppetParser.cpp
+    src/WallpaperEngine/Data/Parsers/PuppetParser.h
     src/WallpaperEngine/Data/Parsers/ShaderConstantParser.cpp
     src/WallpaperEngine/Data/Parsers/ShaderConstantParser.h
     src/WallpaperEngine/Data/Parsers/PackageParser.cpp
@@ -594,6 +596,7 @@ if(BUILD_TESTING)
         src/WallpaperEngine/Testing/Harnesses/RenderHarness.h
         src/WallpaperEngine/Testing/Cases/MouseCoordinates.cpp
         src/WallpaperEngine/Testing/Cases/PropertyParser.cpp
+        src/WallpaperEngine/Testing/Cases/PuppetParser.cpp
         src/WallpaperEngine/Testing/Cases/RenderContextMissingViewport.cpp
         src/WallpaperEngine/Testing/Cases/PulseAudioPlayingDetector.cpp)
 endif()

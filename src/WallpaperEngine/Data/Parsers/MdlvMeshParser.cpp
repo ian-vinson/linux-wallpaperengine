@@ -8,48 +8,6 @@
 using namespace WallpaperEngine::Data::Parsers;
 using namespace WallpaperEngine::Data::Utils;
 
-std::vector<MdlvMeshBlock> WallpaperEngine::Data::Parsers::findMdlvMeshBlocks (
-    const BinaryReader& reader, size_t markerSize, size_t endOffset, size_t meshHeaderSize
-) {
-    std::vector<MdlvMeshBlock> blocks;
-    size_t offset = markerSize;
-
-    while (offset + meshHeaderSize + sizeof (uint32_t) < endOffset) {
-	reader.base ().seekg (static_cast<std::streamoff> (offset), std::ios::beg);
-	const uint32_t candidateFlags = reader.nextUInt32 ();
-	const uint32_t candidateVertexBytes = reader.nextUInt32 ();
-	const size_t vertexStride = skinnedVertexStrideForFlags (candidateFlags);
-	const size_t verticesOffset = offset + meshHeaderSize;
-	const size_t indexLengthOffset = verticesOffset + candidateVertexBytes;
-
-	if (candidateVertexBytes == 0 || candidateVertexBytes % vertexStride != 0
-	    || indexLengthOffset + sizeof (uint32_t) > endOffset) {
-	    offset++;
-	    continue;
-	}
-
-	reader.base ().seekg (static_cast<std::streamoff> (indexLengthOffset), std::ios::beg);
-	const uint32_t candidateIndexBytes = reader.nextUInt32 ();
-	const size_t indicesOffset = indexLengthOffset + sizeof (uint32_t);
-
-	if (candidateIndexBytes == 0 || candidateIndexBytes % (sizeof (uint16_t) * 3) != 0
-	    || indicesOffset + candidateIndexBytes > endOffset) {
-	    offset++;
-	    continue;
-	}
-
-	blocks.push_back (
-	    MdlvMeshBlock { .headerOffset = offset, .flags = candidateFlags, .vertexBytes = candidateVertexBytes,
-			     .indexBytes = candidateIndexBytes }
-	);
-	// Jump past this block instead of just +1 -- consecutive blocks don't overlap, and a naive
-	// +1 continuation risks re-matching a spurious "block" inside data we already consumed.
-	offset = indicesOffset + candidateIndexBytes;
-    }
-
-    return blocks;
-}
-
 namespace {
 // Per-block vertex layout, selected from the 4-byte flags word immediately preceding each mesh
 // sub-block's vertex-length field (i.e. the first uint32 of the block header) -- confirmed via
@@ -81,10 +39,8 @@ struct MdlvAutoMeshBlock {
     MdlvVertexLayout layout = MdlvVertexLayout::Static;
 };
 
-// Static-model-only sibling of findMdlvMeshBlocks: derives each candidate block's vertex stride
-// from its own flags word instead of a single caller-supplied stride. Only used by parseMdlv() --
-// CImage's puppet-mesh loader keeps calling the shared findMdlvMeshBlocks() directly with its own
-// fixed stride (80), completely unchanged by this.
+// Finds the mesh blocks of a static model, deriving each candidate block's vertex stride from its
+// own flags word. Only used by parseMdlv(), puppets have their own reader in PuppetParser.
 std::vector<MdlvAutoMeshBlock> findMdlvMeshBlocksAuto (
     const BinaryReader& reader, size_t markerSize, size_t endOffset, size_t meshHeaderSize
 ) {
@@ -120,7 +76,8 @@ std::vector<MdlvAutoMeshBlock> findMdlvMeshBlocksAuto (
 	blocks.push_back (MdlvAutoMeshBlock {
 	    .headerOffset = offset, .vertexBytes = candidateVertexBytes, .indexBytes = candidateIndexBytes, .layout = layout
 	});
-	// Jump past this block instead of just +1, same reasoning as findMdlvMeshBlocks.
+	// Jump past this block instead of just +1: blocks don't overlap, and searching
+	// inside one could match a false block.
 	offset = indicesOffset + candidateIndexBytes;
     }
 
