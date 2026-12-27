@@ -114,6 +114,8 @@ public:
 	    bool dumpStructure;
 	    /** Output format for --list-properties/--dump-structure: false = text (default), true = json */
 	    bool introspectionJson;
+	    /** If the engine should only describe itself */
+	    bool onlyCapabilities;
 	    /** If the user requested the particles to be deactivated */
 	    bool disableParticles;
 	    /** Path to a .pkg file to validate and dump (--pkg-validate); empty = not requested */
@@ -247,6 +249,7 @@ public:
             .onlyListProperties = false,
             .dumpStructure = false,
             .introspectionJson = false,
+            .onlyCapabilities = false,
             .disableParticles = false,
             .pkgValidatePath = "",
             .assets = "",

@@ -1,9 +1,13 @@
 #include "ApplicationContext.h"
 
+#include "ControlSocket.h"
 #include "Steam/FileSystem/FileSystem.h"
 #include "WallpaperEngine/Data/JSON.h"
 #include "WallpaperEngine/Logging/Log.h"
 
+#include <set>
+#include <regex>
+#include <array>
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -264,6 +268,33 @@ const ApplicationContext::PlaylistDefinition& ApplicationContext::getPlaylistFro
 
 ApplicationContext::ApplicationContext (int argc, char* argv[]) : m_argc (argc), m_argv (argv) { }
 
+// used by the options and by --capabilities, so they can't disagree
+constexpr std::array HWDEC_CHOICES = { "auto", "nvdec-copy", "vaapi-copy", "no" };
+constexpr std::array SCALING_CHOICES = { "stretch", "fit", "fill", "default" };
+constexpr std::array CLAMP_CHOICES = { "clamp", "border", "repeat" };
+
+/**
+ * @param help The text of --help, which always has all the options
+ */
+static nlohmann::json describeCapabilities (const std::string& help) {
+    static const std::regex option ("--[a-z][a-z-]*");
+    std::set<std::string> options;
+
+    for (std::sregex_iterator it (help.begin (), help.end (), option), end; it != end; ++it) {
+	options.insert (it->str ());
+    }
+
+    return {
+	{ "name", "linux-wallpaperengine" },
+	{ "version", ENGINE_VERSION },
+	{ "protocol", CONTROL_PROTOCOL },
+	{ "commands", CONTROL_COMMANDS },
+	{ "options", options },
+	{ "choices",
+	  { { "--hwdec", HWDEC_CHOICES }, { "--scaling", SCALING_CHOICES }, { "--clamp", CLAMP_CHOICES } } },
+    };
+}
+
 void ApplicationContext::loadSettingsFromArgv () {
     std::string lastScreen;
 
@@ -435,7 +466,7 @@ void ApplicationContext::loadSettingsFromArgv () {
 	    "Scaling mode to use when rendering the background, this applies to the previous --window, --screen-root, "
 	    "or --screen-span output, or the default background if no other background is specified"
 	)
-	.choices ("stretch", "fit", "fill", "default")
+	.choices (SCALING_CHOICES[0], SCALING_CHOICES[1], SCALING_CHOICES[2], SCALING_CHOICES[3])
 	.action ([this, &lastScreen] (const std::string& value) -> void {
 	    const auto mode = parseScalingMode (value);
 
@@ -455,7 +486,7 @@ void ApplicationContext::loadSettingsFromArgv () {
 	    "Clamp mode to use when rendering the background, this applies to the previous --window, --screen-root, "
 	    "or --screen-span output, or the default background if no other background is specified"
 	)
-	.choices ("clamp", "border", "repeat")
+	.choices (CLAMP_CHOICES[0], CLAMP_CHOICES[1], CLAMP_CHOICES[2])
 	.action ([this, &lastScreen] (const std::string& value) -> void {
 	    TextureFlags flags;
 
@@ -646,7 +677,7 @@ void ApplicationContext::loadSettingsFromArgv () {
 
     performanceGroup.add_argument ("--hwdec")
 	.help ("Selects the libmpv hardware decoder (auto, nvdec-copy, vaapi-copy, or no). Default: auto")
-	.choices ("auto", "nvdec-copy", "vaapi-copy", "no")
+	.choices (HWDEC_CHOICES[0], HWDEC_CHOICES[1], HWDEC_CHOICES[2], HWDEC_CHOICES[3])
 	.store_into (this->settings.render.hwdec);
 
     performanceGroup.add_argument ("--no-fullscreen-pause")
@@ -778,6 +809,11 @@ void ApplicationContext::loadSettingsFromArgv () {
 	.default_value ("")
 	.action ([this] (const std::string& value) -> void { this->settings.general.controlSocket = value; });
 
+    configurationGroup.add_argument ("--capabilities")
+	.help ("Describes this engine as JSON, for programs that control it, and exits. See docs/CONTROL_SOCKET.md")
+	.flag ()
+	.store_into (this->settings.general.onlyCapabilities);
+
     auto& debuggingGroup = program.add_group ("Debugging options");
 
     debuggingGroup.add_argument ("--pkg-validate")
@@ -850,6 +886,12 @@ void ApplicationContext::loadSettingsFromArgv () {
 
     try {
 	program.parse_known_args (this->m_argc, this->m_argv);
+
+	if (this->settings.general.onlyCapabilities) {
+	    std::cout << describeCapabilities (program.help ().str ()).dump (2) << std::endl;
+	    // like --help
+	    std::exit (0);
+	}
 
 	if (this->settings.general.defaultBackground.empty ()
 	    && this->settings.general.pkgValidatePath.empty ()) {

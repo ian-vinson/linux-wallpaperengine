@@ -12,6 +12,19 @@ echo '{"cmd":"status"}' | socat - UNIX-CONNECT:/run/user/1000/lwe.sock
 
 An answer has `"ok": true`, or `"ok": false` with a `code` and an `error` for people to read.
 
+## What an engine can do
+
+`linux-wallpaperengine --capabilities` prints a JSON object and exits, without needing a wallpaper or a screen:
+
+| Field | Meaning |
+|---|---|
+| `name`, `version` | Which engine this is |
+| `protocol`, `commands` | The same as in the answer to `status` |
+| `options` | Every command line option |
+| `choices` | The values allowed for some of the options |
+
+An engine without this option doesn't print JSON.
+
 ## Requests
 
 | `cmd` | Fields | What it does |

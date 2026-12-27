@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.12)
 project(linux-wallpaperengine)
 
+# what --capabilities reports
+set(ENGINE_VERSION "0.2.0")
+add_compile_definitions(ENGINE_VERSION="${ENGINE_VERSION}")
+
 # prevent installing to /usr by default so we don't bork anything
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
     set(CMAKE_INSTALL_PREFIX "/opt/${PROJECT_NAME}" CACHE PATH "..." FORCE)
