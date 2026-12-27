@@ -715,9 +715,10 @@ ParticleInitializerUniquePtr ObjectParser::parseParticleInitializer (const JSON&
     std::string name = it.optional<std::string> ("name", "");
 
     if (name == "colorrandom") {
+	// unlike every other color, these are written as 0-255
 	return std::make_unique<ColorRandomInitializer> (
 	    it.color ("min", properties, Builders::ColorBuilder::Black),
-	    it.color ("max", properties, Builders::ColorBuilder::White)
+	    it.color ("max", properties, Color (255.0f, 255.0f, 255.0f, 1.0f))
 	);
     } else if (name == "sizerandom") {
 	return std::make_unique<SizeRandomInitializer> (
