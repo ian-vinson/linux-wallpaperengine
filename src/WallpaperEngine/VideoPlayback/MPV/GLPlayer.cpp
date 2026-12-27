@@ -188,6 +188,9 @@ void GLPlayer::render () const {
 	glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA8, this->m_width, this->m_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     }
 
+    // scenes stop writing transparency at the end of a frame, the video would stay invisible
+    glColorMask (GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+
     // render the next
     glViewport (0, 0, this->m_width, this->m_height);
 
