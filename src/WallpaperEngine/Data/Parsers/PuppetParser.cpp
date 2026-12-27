@@ -279,6 +279,14 @@ PuppetKeyframe sample (const std::vector<PuppetKeyframe>& track, const float fra
     const size_t next = std::min (frame + 1, track.size () - 1);
     return mix (track[frame], track[next], framePosition - static_cast<float> (frame));
 }
+
+glm::mat4 toMatrix (const PuppetKeyframe& frame) {
+    glm::mat4 result = glm::translate (glm::mat4 (1.0f), frame.position);
+    result = glm::rotate (result, frame.rotation.z, glm::vec3 (0.0f, 0.0f, 1.0f));
+    result = glm::rotate (result, frame.rotation.y, glm::vec3 (0.0f, 1.0f, 0.0f));
+    result = glm::rotate (result, frame.rotation.x, glm::vec3 (1.0f, 0.0f, 0.0f));
+    return glm::scale (result, frame.scale);
+}
 }
 
 float PuppetAnimation::framePosition (const float time, const float rate) const {
@@ -349,26 +357,54 @@ const PuppetAnimation* PuppetModel::findAnimation (const uint32_t id) const {
     return match == this->animations.end () ? nullptr : &*match;
 }
 
+std::vector<PuppetKeyframe> PuppetModel::restPose () const {
+    std::vector<PuppetKeyframe> result;
+
+    for (size_t bone = 0; bone < this->bones.size (); bone++) {
+	const int parent = this->bones[bone].parent;
+	const glm::mat4 world = glm::inverse (this->bones[bone].inverseBindWorld);
+	const glm::mat4 local = parent >= 0 ? this->bones[parent].inverseBindWorld * world : world;
+
+	// Take it from an animation that starts in this pose instead of from the matrix: a mirrored bone is also one
+	// that's turned by half, and blending needs the way the animations write it.
+	const PuppetKeyframe* same = nullptr;
+	for (const auto& animation : this->animations) {
+	    const glm::mat4 difference = toMatrix (animation.tracks[bone].front ()) - local;
+	    float largest = 0.0f;
+	    for (int column = 0; column < 4; column++) {
+		// positions are in pixels, the rest is around 1
+		const float unit = column == 3 ? 1.0f : 0.01f;
+		largest = std::max (largest, glm::length (difference[column]) / unit);
+	    }
+	    if (largest < 1.0f) {
+		same = &animation.tracks[bone].front ();
+		break;
+	    }
+	}
+
+	// Parts can also be stored next to each other and are only put together by the animations. None of them starts
+	// in the drawn pose then, but they all start in the same one.
+	result.push_back (same != nullptr ? *same : this->animations.front ().tracks[bone].front ());
+    }
+
+    return result;
+}
+
 std::vector<glm::vec2> PuppetModel::pose (const std::vector<PuppetPlayback>& playing) const {
     if (playing.empty () || this->bones.empty ()) {
 	return this->positions;
     }
 
-    // Start at the first frame of the first animation, which normally equals the bind pose. Decomposing the bind
-    // matrices instead would turn mirrored bones into half turns.
-    std::vector<PuppetKeyframe> frames;
-    for (const auto& track : playing.front ().animation->tracks) {
-	frames.push_back (track.front ());
-    }
+    const auto rest = this->restPose ();
+    auto frames = rest;
 
     for (const auto& [animation, framePosition, weight, additive] : playing) {
 	for (size_t bone = 0; bone < frames.size (); bone++) {
 	    const auto target = sample (animation->tracks[bone], framePosition);
 	    if (additive) {
-		const auto& rest = animation->tracks[bone].front ();
-		frames[bone].position += (target.position - rest.position) * weight;
-		frames[bone].rotation += (target.rotation - rest.rotation) * weight;
-		frames[bone].scale += (target.scale - rest.scale) * weight;
+		frames[bone].position += (target.position - rest[bone].position) * weight;
+		frames[bone].rotation += (target.rotation - rest[bone].rotation) * weight;
+		frames[bone].scale += (target.scale - rest[bone].scale) * weight;
 	    } else {
 		frames[bone] = mix (frames[bone], target, weight);
 	    }
@@ -378,12 +414,7 @@ std::vector<glm::vec2> PuppetModel::pose (const std::vector<PuppetPlayback>& pla
     std::vector<glm::mat4> world (frames.size ());
     std::vector<glm::mat4> skin (frames.size ());
     for (size_t bone = 0; bone < frames.size (); bone++) {
-	glm::mat4 local = glm::translate (glm::mat4 (1.0f), frames[bone].position);
-	local = glm::rotate (local, frames[bone].rotation.z, glm::vec3 (0.0f, 0.0f, 1.0f));
-	local = glm::rotate (local, frames[bone].rotation.y, glm::vec3 (0.0f, 1.0f, 0.0f));
-	local = glm::rotate (local, frames[bone].rotation.x, glm::vec3 (1.0f, 0.0f, 0.0f));
-	local = glm::scale (local, frames[bone].scale);
-
+	const glm::mat4 local = toMatrix (frames[bone]);
 	const int parent = this->bones[bone].parent;
 	world[bone] = parent >= 0 ? world[parent] * local : local;
 	skin[bone] = world[bone] * this->bones[bone].inverseBindWorld;

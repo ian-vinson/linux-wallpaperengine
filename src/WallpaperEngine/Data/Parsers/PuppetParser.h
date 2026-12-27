@@ -45,7 +45,7 @@ struct PuppetPlayback {
     const PuppetAnimation* animation = nullptr;
     float framePosition = 0.0f;
     float weight = 1.0f;
-    /** adds its motion, measured from its first frame, instead of blending towards its pose */
+    /** adds its difference from the puppet's rest pose, instead of blending towards its pose */
     bool additive = false;
 };
 
@@ -72,5 +72,9 @@ struct PuppetModel {
      * @return Vertex positions with the given animations applied in order, the bind pose if there are none
      */
     [[nodiscard]] std::vector<glm::vec2> pose (const std::vector<PuppetPlayback>& playing) const;
+
+private:
+    /** The pose the animations move the puppet away from, normally the one it was drawn in */
+    [[nodiscard]] std::vector<PuppetKeyframe> restPose () const;
 };
 }

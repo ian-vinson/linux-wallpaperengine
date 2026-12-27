@@ -61,14 +61,14 @@ struct File {
     }
 
     /** The child bone turns by the given angle over the given number of frames */
-    File& animation (const uint32_t id, const std::string& mode, const float angle, const int frames) {
+    File& animation (const uint32_t id, const std::string& mode, const float angle, const int frames, const glm::vec3& root = {}) {
 	this->add (id).add<uint32_t> (0).text ("Animation").text (mode).add (10.0f);
 	this->add<uint32_t> (frames - 1).add<uint32_t> (0).add<uint32_t> (2);
 	for (int bone = 0; bone < 2; bone++) {
 	    this->add<uint32_t> (0).add<uint32_t> (frames * 36);
 	    for (int frame = 0; frame < frames; frame++) {
 		const float turn = angle * static_cast<float> (frame) / static_cast<float> (frames - 1);
-		this->add (glm::vec3 (bone * 10.0f, 0, 0)).add (glm::vec3 (0, 0, bone * turn)).add (glm::vec3 (1.0f));
+		this->add (bone == 0 ? root : glm::vec3 (10, 0, 0)).add (glm::vec3 (0, 0, bone * turn)).add (glm::vec3 (1.0f));
 	    }
 	}
 	return *this;
@@ -155,6 +155,38 @@ TEST_CASE ("Puppet bones move the vertices attached to them") {
     const glm::vec2 half (10 + 10 * std::cos (QuarterTurn / 2), 10 * std::sin (QuarterTurn / 2));
     CHECK (near (model.pose ({ { turn, 2.0f, 0.5f } })[2], half));
     CHECK (near (model.pose ({ { turn, 1.0f }, { turn, 1.0f, 1.0f, true } })[2], { 10, 10 }));
+}
+
+TEST_CASE ("Additive animations count from the pose the puppet was drawn in") {
+    // the second one never moves, but it holds the whole puppet somewhere else
+    File file;
+    file.text ("MDLV0023").add<uint32_t> (0x180000f).mesh (0x180000f).skeleton ();
+    file.text ("MDLA0006").add<uint32_t> (0).add<uint32_t> (2).animation (1, "loop", 0.0f, 3);
+    file.add (glm::vec4 (0.0f)).animation (2, "loop", 0.0f, 3, { 30, -20, 0 });
+    const auto model = PuppetModel::parse (file.data);
+    const auto* still = model.findAnimation (1);
+    const auto* aside = model.findAnimation (2);
+    REQUIRE (still != nullptr);
+    REQUIRE (aside != nullptr);
+
+    CHECK (near (model.pose ({ { still, 0.0f, 1.0f, true }, { aside, 0.0f, 1.0f, true } })[2], { 50, -20 }));
+    CHECK (near (model.pose ({ { aside, 0.0f, 1.0f, true }, { still, 0.0f, 1.0f, true } })[2], { 50, -20 }));
+    CHECK (near (model.pose ({ { aside, 0.0f, 0.5f, true } })[2], { 35, -10 }));
+}
+
+TEST_CASE ("Additive animations put a puppet together only once") {
+    // every animation starts in the same pose, but it's not the one of the bones
+    File file;
+    file.text ("MDLV0023").add<uint32_t> (0x180000f).mesh (0x180000f).skeleton ();
+    file.text ("MDLA0006").add<uint32_t> (0).add<uint32_t> (2).animation (1, "loop", 0.0f, 3, { 30, -20, 0 });
+    file.add (glm::vec4 (0.0f)).animation (2, "loop", 0.0f, 3, { 30, -20, 0 });
+    const auto model = PuppetModel::parse (file.data);
+    const auto* first = model.findAnimation (1);
+    const auto* second = model.findAnimation (2);
+    REQUIRE (first != nullptr);
+    REQUIRE (second != nullptr);
+
+    CHECK (near (model.pose ({ { first, 0.0f, 1.0f, true }, { second, 0.0f, 1.0f, true } })[2], { 50, -20 }));
 }
 
 TEST_CASE ("Puppet play modes") {
