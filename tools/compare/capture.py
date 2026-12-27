@@ -13,6 +13,8 @@ import argparse, json, os, shutil, signal, subprocess, sys, tempfile, threading,
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import private
+
 STEAM = Path.home() / ".local/share/Steam/steamapps"
 WORKSHOP = STEAM / "workshop/content/431960"
 ASSETS = STEAM / "common/wallpaper_engine/assets"
@@ -166,16 +168,14 @@ def outside(args, name, binary, wallpaper):
         session = tmp / "session"
         session.write_text(f"#!/bin/sh\nexec {sys.executable} {Path(__file__).resolve()} --inside {tmp / 'job.json'}\n")
         session.chmod(0o700)
-        env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS")}
-        env.update(HOME=str(tmp / "home"), XDG_RUNTIME_DIR=str(tmp / "run"), XDG_CONFIG_HOME=str(tmp / "home/.config"),
-                   XDG_CACHE_HOME=str(tmp / "home/.cache"), XDG_SESSION_TYPE="wayland", NO_AT_BRIDGE="1",
-                   vblank_mode="0", QT_LOGGING_RULES="*=false", KWIN_SCREENSHOT_NO_PERMISSION_CHECKS="1")
+        env = private.environment(tmp, NO_AT_BRIDGE="1", vblank_mode="0", QT_LOGGING_RULES="*=false",
+                                  KWIN_SCREENSHOT_NO_PERMISSION_CHECKS="1")
         limit = args.load_timeout + args.times[-1] + 20
-        process = subprocess.Popen(
+        process = private.session(
             ["dbus-run-session", "--config-file", str(tmp / "bus.conf"), "--", "kwin_wayland", "--virtual", "--xwayland",
              "--width", str(width), "--height", str(height), "--no-lockscreen", "--no-global-shortcuts",
              "--socket", "wl-capture", "--exit-with-session", str(session)],
-            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            env=env, writable=[out], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             process.wait(limit)
         except subprocess.TimeoutExpired:
@@ -190,6 +190,7 @@ def outside(args, name, binary, wallpaper):
 
 def main():
     if sys.argv[1:2] == ["--inside"]:
+        private.check()
         return inside(json.loads(Path(sys.argv[2]).read_text()))
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, required=True)

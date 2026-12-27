@@ -16,6 +16,7 @@ import argparse, json, os, shutil, signal, subprocess, sys, tempfile, threading,
 from pathlib import Path
 
 import capture
+import private
 
 STEAM = Path.home() / ".local/share/Steam"
 # Where the picture starts on the screen, inside the window's borders. -borderless would avoid those, but it makes the
@@ -165,6 +166,7 @@ def inside(job):
 
 def main():
     if sys.argv[1:2] == ["--inside"]:
+        private.check()
         return inside(json.loads(Path(sys.argv[2]).read_text()))
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, required=True)
@@ -199,10 +201,8 @@ def main():
         session = tmp / "session"
         session.write_text(f"#!/bin/sh\nexec {sys.executable} {Path(__file__).resolve()} --inside {tmp / 'job.json'} > {tmp / 'out.txt'} 2>&1\n")
         session.chmod(0o700)
-        env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS")}
-        env.update(HOME=str(tmp / "home"), XDG_RUNTIME_DIR=str(tmp / "run"), XDG_CONFIG_HOME=str(tmp / "home/.config"),
-                   XDG_CACHE_HOME=str(tmp / "home/.cache"), XDG_SESSION_TYPE="wayland", NO_AT_BRIDGE="1",
-                   QT_LOGGING_RULES="*=false", KWIN_SCREENSHOT_NO_PERMISSION_CHECKS="1")
+        env = private.environment(tmp, NO_AT_BRIDGE="1", QT_LOGGING_RULES="*=false", KWIN_SCREENSHOT_NO_PERMISSION_CHECKS="1")
+        private.check(env)
         process = subprocess.Popen(
             ["dbus-run-session", "--config-file", str(tmp / "bus.conf"), "--", "kwin_wayland", "--virtual", "--xwayland",
              "--width", str(args.size[0] + 200), "--height", str(args.size[1] + 200), "--no-lockscreen", "--no-global-shortcuts",
