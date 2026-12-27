@@ -32,6 +32,8 @@ comments.
 | [750](https://github.com/Almamu/linux-wallpaperengine/pull/750), `d800d31` only | jsilverhand48 | Triangle winding after the Y flip | Unchanged |
 | [750](https://github.com/Almamu/linux-wallpaperengine/pull/750), the rest (`ec4bbc4`, `8018b57`, `b42bd42`, `2d7650f`) | Matthew Snyder, kuroamescript | Structure of the puppet files, compared side by side with the running program. The PR says AI helped, and nothing in it points to decompiled code | Adapted: own reader in `PuppetParser`. The vertex layout comes from the flags stored with each mesh, checked on all 244 puppet files installed here, instead of being guessed. Several meshes per file still work, and the canvas stops at the edge of the scene. Left out: its text, `orthogonalprojection` and `cropoffset` changes |
 | [751](https://github.com/Almamu/linux-wallpaperengine/pull/751) | kuroamescript | Shader compiler errors and public HLSL rules | Debug variable renamed |
+| [723](https://github.com/Almamu/linux-wallpaperengine/pull/723) | Zack Finer | What Hyprland and sway send when a monitor goes away and returns, and Wayland's documentation | Adapted: waits together with our control socket |
+| [736](https://github.com/Almamu/linux-wallpaperengine/pull/736) | Peter Stacko | Wayland messages from KWin after a refresh rate change | Unchanged |
 
 Compared with Wallpaper Engine and left out because no wallpaper visibly improved:
 [764](https://github.com/Almamu/linux-wallpaperengine/pull/764) (X/Y angles of image layers) and
