@@ -18,6 +18,9 @@ from pathlib import Path
 import capture
 
 STEAM = Path.home() / ".local/share/Steam"
+# Where the picture starts on the screen, inside the window's borders. -borderless would avoid those, but it makes the
+# window 1288x754 for a requested 1280x720: on a screen of that size the edges are cut off, like a 3.5% zoom.
+ORIGIN = (4, 30)
 
 
 def window(bus):
@@ -72,7 +75,7 @@ def inside(job):
     width, height = job["size"]
     bus = dbus.SessionBus()
     pointer = capture.Pointer(bus)
-    pointer.move(width / 2, height / 2)
+    pointer.move(ORIGIN[0] + width / 2, ORIGIN[1] + height / 2)
     env = dict(os.environ, STEAM_COMPAT_DATA_PATH=prefix, STEAM_COMPAT_CLIENT_INSTALL_PATH=str(job["steam"]),
                STEAM_COMPAT_INSTALL_PATH=program, STEAM_COMPAT_LIBRARY_PATHS=copy + "/steamapps",
                STEAM_COMPAT_APP_ID="431960", SteamAppId="431960", SteamGameId="431960", WINEDEBUG="-all")
@@ -112,11 +115,11 @@ def inside(job):
             name, sent = f"ref{number}", time.monotonic()
             send("runinprefix", "-control", "openWallpaper", "-file",
                  f"S:\\workshop\\content\\431960\\{wallpaper}\\project.json", "-playInWindow", name,
-                 "-width", str(width), "-height", str(height), "-x", "0", "-y", "0", "-borderless", "-activate")
+                 "-width", str(width), "-height", str(height), "-x", "0", "-y", "0", "-activate")
             shown = lambda: (w := window(bus)) is not None and w.size == (width, height) and w.getbbox()
             if wait_for(shown, job["load_timeout"]):
-                pointer.move(width / 2 + 1, height / 2)
-                pointer.move(width / 2, height / 2)
+                pointer.move(ORIGIN[0] + width / 2 + 1, ORIGIN[1] + height / 2)
+                pointer.move(ORIGIN[0] + width / 2, ORIGIN[1] + height / 2)
                 origin = time.monotonic()
                 result["first_frame"] = round(origin - sent, 2)
                 clip = subprocess.Popen(
@@ -202,7 +205,7 @@ def main():
                    QT_LOGGING_RULES="*=false", KWIN_SCREENSHOT_NO_PERMISSION_CHECKS="1")
         process = subprocess.Popen(
             ["dbus-run-session", "--config-file", str(tmp / "bus.conf"), "--", "kwin_wayland", "--virtual", "--xwayland",
-             "--width", str(args.size[0]), "--height", str(args.size[1]), "--no-lockscreen", "--no-global-shortcuts",
+             "--width", str(args.size[0] + 200), "--height", str(args.size[1] + 200), "--no-lockscreen", "--no-global-shortcuts",
              "--socket", "wl-capture", "--exit-with-session", str(session)],
             env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         try:
