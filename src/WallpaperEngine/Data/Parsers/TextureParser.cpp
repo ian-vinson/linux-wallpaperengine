@@ -380,11 +380,8 @@ void TextureParser::parseAnimations (Texture& header, const BinaryReader& file) 
 }
 
 uint32_t TextureParser::parseTextureFlags (uint32_t value) {
-    if (value < TextureFlags_All) {
-	return value;
-    }
-
-    sLog.exception ("unknown texture flags: ", value);
+    // newer versions of the editor set more flags, none of them changes how the file is read
+    return value & TextureFlags_All;
 }
 
 FIF TextureParser::parseFIF (uint32_t value) {

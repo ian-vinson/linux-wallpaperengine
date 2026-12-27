@@ -610,6 +610,7 @@ if(BUILD_TESTING)
         src/WallpaperEngine/Testing/Cases/PuppetParser.cpp
         src/WallpaperEngine/Testing/Cases/RenderContextMissingViewport.cpp
         src/WallpaperEngine/Testing/Cases/PulseAudioPlayingDetector.cpp
+        src/WallpaperEngine/Testing/Cases/TextureParser.cpp
         src/WallpaperEngine/Testing/Cases/WaylandOutputSelection.cpp)
 endif()
 

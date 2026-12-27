@@ -68,9 +68,10 @@ CTexture::CTexture (RenderContext& context, TextureUniquePtr header) :
 		    &width, &height, &fileChannels, 4
 		);
 	    } else {
+		// rows follow each other without any gap, OpenGL expects them to start at multiples of 4 bytes
+		glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
+
 		if (this->m_header->format == TextureFormat_R8) {
-		    // red textures are 1-byte-per-pixel, so it's alignment has to be set manually
-		    glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
 		    textureFormat = GL_RED;
 		} else if (this->m_header->format == TextureFormat_RG88) {
 		    textureFormat = GL_RG;
