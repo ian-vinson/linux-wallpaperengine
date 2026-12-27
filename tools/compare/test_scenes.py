@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Draws three small scenes made here and checks the colours at a few places.
+
+  test_scenes.py /path/to/linux-wallpaperengine [--keep DIR]
+
+"flat" has a camera that two scripts move, "deep" is a 3D scene with things in front of each other and "hidden" has
+layers that start hidden, are used by another layer or have no size. Like capture.py
+this needs KWin and the files of an installed Wallpaper Engine, and never touches the real desktop.
+"""
+import argparse
+import json
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from PIL import Image
+
+RED, GREEN, BLUE, GREY = (255, 0, 0), (0, 255, 0), (0, 0, 255), (51, 51, 51)
+
+GENERAL = {"ambientcolor": "1 1 1", "skylightcolor": "1 1 1", "clearcolor": "0.2 0.2 0.2", "clearenabled": True,
+           "nearz": 0.01, "farz": 100.0, "fov": 50.0, "bloom": False, "cameraparallax": False, "camerashake": False}
+
+# the options are a text that looks like a vector, and the first frame must have taken some time
+PLACE = """
+export var scriptProperties = createScriptProperties().addText({ name: 'place', label: '', value: '' }).finish();
+export function init() {
+    const place = scriptProperties.place.split(',');
+    shared.place = new Vec3(Number(place[0]), Number(place[1]), 0);
+    shared.steady = 0;
+}
+export function update() {
+    shared.steady += engine.frametime / engine.frametime;
+    const effect = thisScene.getLayer('Square').getEffect('Hidden');
+    if (effect.visible && shared.steady > 0) effect.getMaterial().alpha = 1;
+}
+"""
+CAMERA = "export function update() { return shared.place; }"
+# doesn't return anything, so the layer has to stay where it is until this moves it
+SQUARE = """
+export function applyUserProperties() {
+    const place = new Vec2(thisLayer.origin);
+    thisLayer.origin = new Vec3(place.x + 100, place.y, 0);
+}
+"""
+# the default color has no spaces on purpose
+VERTEX = b"""
+uniform mat4 g_ModelViewProjectionMatrix;
+attribute vec3 a_Position;
+attribute vec2 a_TexCoord;
+varying vec2 v_TexCoord;
+void main() {
+    gl_Position = mul(vec4(a_Position, 1.0), g_ModelViewProjectionMatrix);
+    v_TexCoord = a_TexCoord;
+}
+"""
+FRAGMENT = b"""
+varying vec2 v_TexCoord;
+uniform sampler2D g_Texture0; // {"material":"framebuffer","label":"ui_editor_properties_framebuffer","hidden":true}
+uniform float u_alpha; // {"material":"alpha","default":0,"range":[0,1]}
+uniform vec3 u_tint; // {"material":"tint","type":"color","default":"1,1,1"}
+void main() {
+    gl_FragColor = texSample2D(g_Texture0, v_TexCoord) * vec4(u_tint, u_alpha);
+}
+"""
+
+BORROW = b"""
+varying vec2 v_TexCoord;
+uniform sampler2D g_Texture0; // {"material":"framebuffer","label":"ui_editor_properties_framebuffer","hidden":true}
+uniform sampler2D g_Texture1; // {"material":"picture","label":"picture"}
+void main() {
+    gl_FragColor = texSample2D(g_Texture1, v_TexCoord);
+}
+"""
+
+
+def model(material, corners, normal):
+    """A square in the format of the editor, see MdlvMeshParser.h"""
+    vertices = b"".join(struct.pack("<12f", *corner, *normal, 1, 0, 0, 1, 0, 0) for corner in corners)
+    indices = struct.pack("<6H", 0, 1, 2, 0, 2, 3)
+    return (b"MDLV0023\0" + struct.pack("<3I", 15, 1, 1) + material.encode() + b"\0" + struct.pack("<I6f", 0, *[0] * 6)
+            + struct.pack("<2I", 15, len(vertices)) + vertices + struct.pack("<I", len(indices)) + indices + bytes(6))
+
+
+def save(folder, scene, files=()):
+    folder.mkdir(parents=True)
+    project = {"file": "scene.json", "type": "scene", "title": folder.name, "general": {"properties": {}}}
+    for name, data in (("project.json", project), ("scene.json", scene), *files):
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(data if isinstance(data, bytes) else json.dumps(data).encode())
+
+
+def flat(folder):
+    """The red square is up and to the right. The camera is on it and twice as close, so it fills the middle."""
+    save(folder, {
+        "version": 1, "general": {**GENERAL, "orthogonalprojection": {"width": 640, "height": 360}},
+        # the editor stores where it was looking at, this must not matter
+        "camera": {"eye": "50 80 0", "center": "50 80 -1", "up": "0 1 0"},
+        "objects": [
+            {"id": 1, "name": "Group", "origin": {"value": "0 0 0", "script": PLACE,
+                                                  "scriptproperties": {"place": "100, 100, 0"}}},
+            {"id": 2, "name": "Square", "image": "models/util/solidlayer.json", "color": "1 0 0", "size": "100 100",
+             "origin": {"value": "320 280 0", "script": SQUARE},
+             "effects": [{"id": 3, "name": "Hidden", "file": "effects/hidden/effect.json",
+                          "passes": [{"id": 4, "constantshadervalues": {"alpha": 0.0}}]}]},
+            {"id": 5, "name": "Camera", "camera": "default", "zoom": 2.0,
+             "origin": {"value": "0 0 0", "script": CAMERA}},
+        ],
+    }, [("effects/hidden/effect.json", {"name": "Hidden", "version": 1, "passes": [
+            {"material": "materials/effects/hidden.json", "bind": [{"name": "previous", "index": 0}]}]}),
+        ("materials/effects/hidden.json", {"passes": [{"shader": "effects/hidden", "blending": "normal",
+            "cullmode": "nocull", "depthtest": "disabled", "depthwrite": "disabled"}]}),
+        ("shaders/effects/hidden.vert", VERTEX), ("shaders/effects/hidden.frag", FRAGMENT)])
+    return {(640, 360): RED, (460, 360): RED, (820, 540): RED, (420, 360): GREY, (640, 580): GREY}
+
+
+def deep(folder):
+    """A small red square above the middle in front of a blue one, which is drawn later. The green one faces away."""
+    def square(x):
+        return [(-x, -x, 0), (x, -x, 0), (x, x, 0), (-x, x, 0)]
+
+    def material(color):
+        return {"passes": [{"shader": "generic4", "blending": "normal", "cullmode": "normal", "depthtest": "enabled",
+                            "depthwrite": "enabled", "textures": [None], "constantshadervalues": {"color": color}}]}
+
+    save(folder, {
+        "version": 1, "general": {**GENERAL, "orthogonalprojection": None},
+        "camera": {"eye": "0 0 5", "center": "0 0 0", "up": "0 1 0"},
+        "objects": [
+            {"id": 1, "name": "Group", "origin": "0 0.5 1"},
+            {"id": 2, "name": "Red", "model": "models/red.mdl", "parent": 1, "origin": "0 0 0"},
+            {"id": 3, "name": "Blue", "model": "models/blue.mdl", "origin": "0 0 0"},
+            {"id": 4, "name": "Green", "model": "models/green.mdl", "origin": "0 0 2"},
+        ],
+    }, [("models/red.mdl", model("materials/red.json", square(0.3), (0, 0, 1))),
+        ("models/blue.mdl", model("materials/blue.json", square(1.2), (0, 0, 1))),
+        ("models/green.mdl", model("materials/green.json", square(1.2)[::-1], (0, 0, -1))),
+        ("materials/red.json", material("1 0 0")), ("materials/blue.json", material("0 0 1")),
+        ("materials/green.json", material("0 1 0"))])
+    return {(640, 265): RED, (640, 455): BLUE, (640, 360): BLUE, (300, 360): GREY}
+
+
+def hidden(folder):
+    """Left: shown by a script. Middle: takes its picture from a hidden layer. The white one without size is nowhere."""
+    show = "export function update() { thisScene.getLayer('Shown').visible = true; }"
+    solid = {"image": "models/util/solidlayer.json", "size": "100 100"}
+    borrow = {"passes": [{"shader": "effects/borrow", "blending": "normal", "cullmode": "nocull", "depthtest": "disabled",
+                          "depthwrite": "disabled"}]}
+    save(folder, {
+        "version": 1, "general": {**GENERAL, "orthogonalprojection": {"width": 640, "height": 360}},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [
+            {"id": 1, "name": "Group", "origin": {"value": "0 0 0", "script": show}},
+            {**solid, "id": 2, "name": "Empty", "size": "0 0", "origin": "320 180 0"},
+            {**solid, "id": 3, "name": "Shown", "color": "1 0 0", "origin": "120 180 0", "visible": False},
+            {**solid, "id": 4, "name": "Source", "color": "0 1 0", "origin": "520 180 0", "visible": False},
+            {**solid, "id": 5, "name": "Borrower", "color": "0 0 1", "origin": "320 180 0", "dependencies": [4],
+             "effects": [{"id": 6, "name": "Borrow", "file": "effects/borrow/effect.json",
+                          "passes": [{"id": 7, "textures": [None, "_rt_imageLayerComposite_4_a"]}]}]},
+        ],
+    }, [("effects/borrow/effect.json", {"name": "Borrow", "version": 1, "passes": [
+            {"material": "materials/effects/borrow.json", "bind": [{"name": "previous", "index": 0}]}]}),
+        ("materials/effects/borrow.json", borrow), ("shaders/effects/borrow.vert", VERTEX),
+        ("shaders/effects/borrow.frag", BORROW)])
+    return {(240, 360): RED, (640, 360): GREEN, (1040, 360): GREY, (640, 60): GREY}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("engine", type=Path)
+    parser.add_argument("--keep", type=Path, help="write the scenes and pictures into this new folder")
+    args = parser.parse_args()
+
+    with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
+        root = (args.keep or Path(temporary) / "scenes").resolve()
+        expected = {scene.__name__: scene(root / scene.__name__) for scene in (flat, deep, hidden)}
+        subprocess.run([sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
+                        f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "3", "--force",
+                        *(root / name for name in expected)], check=True, stdout=subprocess.DEVNULL)
+        wrong = 0
+        for name, colors in expected.items():
+            picture = root / name / "picture-2.png"
+            if not picture.exists():
+                print(f"{name}: no picture")
+                wrong += 1
+                continue
+            image = Image.open(picture).convert("RGB")
+            for place, color in colors.items():
+                found = image.getpixel(place)
+                good = all(abs(a - b) < 12 for a, b in zip(found, color))
+                wrong += not good
+                print(f"{name} {place}: {'ok' if good else f'expected {color}, found {found}'}")
+    sys.exit(1 if wrong else 0)
+
+
+if __name__ == "__main__":
+    main()
