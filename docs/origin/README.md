@@ -56,3 +56,20 @@ Compared with Wallpaper Engine and left out because no wallpaper visibly improve
 | `tools/compare/private.py` | Our own; uses bubblewrap's documented options |
 | Videos as picture options were invisible | Found with 2067939514: the player drew while the scene had switched off writing transparency |
 | Single videos and pictures, pages without a `project.json` | Our own work |
+| Texture flags we don't know are ignored | Listed the flags of every installed texture: 8 wallpapers were refused because of bits 20 to 23, and all of them read fine without knowing those |
+| Reader for 3D models | Structure worked out from the 184 installed models, checked with a separate script that walks through all of them. Normals and winding were compared for the one of 3047596375 |
+| Additive puppet animations count from the rest pose | 3521337568: the first frame of one animation is 304 to the right and 241 below the drawn pose, exactly what was missing compared with the recording of Wallpaper Engine. In 3238423642 all ten animations start in the same pose, which isn't the drawn one |
+| Cameras placed in a scene | The recording of 3521337568 (starts at zoom 3 on the planet, ends in the middle), and 3477054430 and 3737268876 for 3D |
+| `getCameraTransforms()`, `setCameraTransforms()` | Wallpaper Engine's public SceneScript documentation. How `eye` and `up` work in flat scenes follows from the calculation in the script of 3259311812 |
+| `getEffect()` and its materials, `getLayerIndex()` by name, nothing returned from `update()` | Wallpaper Engine's public SceneScript documentation |
+| Text options of scripts stay text | Public SceneScript documentation, reproduced with 3662790108 |
+| Scripts on groups, lights and unsupported layers | Reproduced with 3248239912, whose groups hold the data for all its other scripts |
+| `engine.frametime` in the first frame | Reproduced with 3047596375: its script divides by it |
+| Colours written as `1,2,3` | Stock and installed shaders; reproduced with 3248239912 |
+| Depth buffer, orientation and winding of 3D scenes | OpenGL's documentation. 3047596375 draws its outlines with a turned-around shell, which only looks right if all three are |
+| Matrices for lit layers | The public shader text of `genericimage4`, which multiplies the two on its own |
+| Hidden layers other layers take their picture from, layers a script shows later | The `dependencies` and `_rt_imageLayerComposite_<id>_a` entries in the scenes of 24 installed wallpapers. The Earth in the recording of 3521337568 is made this way |
+| Solid layers with the size `0 0` aren't drawn | The three installed wallpapers with one only keep a script on it: 3144581407, 3300031038, 3603711180 |
+| Constants calculated from uniforms in shaders | The compiler error of the workshop shader in 3357524180, and the text of the OpenGL extension `GL_ARB_shading_language_420pack` |
+| Rows of textures follow each other without a gap | OpenGL's documentation of `GL_UNPACK_ALIGNMENT`; found with AddressSanitizer |
+| `tools/compare/test_scenes.py` | Our own scenes, models and shader |
