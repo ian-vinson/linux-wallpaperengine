@@ -54,3 +54,5 @@ Compared with Wallpaper Engine and left out because no wallpaper visibly improve
 | Textures cached per wallpaper | Reproduced with 2388299037 and 2183937834 on two monitors: both have a `materials/base.tex`, and the second monitor showed the first one's |
 | Shaders freed with their pass | Found with LeakSanitizer while changing wallpapers in a running engine |
 | `tools/compare/private.py` | Our own; uses bubblewrap's documented options |
+| Videos as picture options were invisible | Found with 2067939514: the player drew while the scene had switched off writing transparency |
+| Single videos and pictures, pages without a `project.json` | Our own work |
