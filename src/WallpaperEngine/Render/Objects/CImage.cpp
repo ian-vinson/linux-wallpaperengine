@@ -538,6 +538,11 @@ void CImage::setup () {
 	return;
     }
 
+    // some scripts live on a solid layer without any size, there's nothing to see of it
+    if (this->m_image.model->solidlayer && this->m_image.isEmpty) {
+	return;
+    }
+
     // TODO: CHECK ORDER OF THINGS, 2419444134'S ID 27 DEPENDS ON 104'S COMPOSITE_A WHEN OUR LAST RENDER IS ON
     // COMPOSITE_B
     // TODO: SUPPORT PASSTHROUGH (IT'S A SHADER)
@@ -836,13 +841,18 @@ void CImage::setupPasses () {
 	writesToTarget = this->configurePassTarget (pass, drawTo, asInput, effectInput, inTargetEffectSequence);
 	// determine if it's the last element in the list as this is a screen-copy-like process
 	// TODO: PROPERLY CHECK IF THIS IS ALL THAT'S NEEDED
-	if (!writesToTarget && this->shouldRenderFinalPass (std::next (cur) == end)) {
+	if (!writesToTarget && std::next (cur) == end) {
 	    // TODO: PROPERLY CHECK EFFECT'S VISIBILITY AND TAKE IT INTO ACCOUNT
-	    spacePosition = this->getSceneSpacePosition ();
-	    drawTo = this->getScene ().getFBO ();
-	    projection = &this->m_modelViewProjectionScreen;
-	    inverseProjection = &this->m_modelViewProjectionScreenInverse;
-	    this->m_puppetDrawsToScene = isFirstPass && this->m_hasPuppetMesh;
+	    // where it ends up is decided in every frame, see aimFinalPass
+	    this->m_finalPass = {
+		.pass = pass,
+		.layerFBO = drawTo,
+		.layerPosition = spacePosition,
+		.layerProjection = projection,
+		.layerProjectionInverse = inverseProjection,
+		.blending = pass->getBlendingMode (),
+		.isPuppet = isFirstPass && this->m_hasPuppetMesh,
+	    };
 	}
 
 	pass->setDestination (drawTo);
@@ -883,13 +893,62 @@ void CImage::registerEffectVisibleScript (const ImageEffect& effect) {
     this->getScene ().getScriptEngine ().queueScript (key, *effect.visible->value, *this);
 }
 
-bool CImage::shouldRenderFinalPass (bool isLastPass) const {
-    if (!isLastPass || !this->getImage ().visible->value->getBool () || !this->ancestorsVisible (this->getImage ())) {
-	return false;
+bool CImage::isShown () const {
+    return this->getImage ().visible->value->getBool () && this->ancestorsVisible (this->getImage ());
+}
+
+void CImage::aimFinalPass (bool atScene) {
+    const auto& final = this->m_finalPass;
+
+    if (atScene) {
+	final.pass->setDestination (this->getScene ().getFBO ());
+	final.pass->setPosition (this->getSceneSpacePosition ());
+	final.pass->setModelViewProjectionMatrix (&this->m_modelViewProjectionScreen);
+	final.pass->setModelViewProjectionMatrixInverse (&this->m_modelViewProjectionScreenInverse);
+	// lit layers use these two instead of the combined one
+	final.pass->setModelMatrix (&this->m_modelMatrixScreen);
+	final.pass->setViewProjectionMatrix (&this->m_viewProjectionMatrixScreen);
+	final.pass->setBlendingMode (final.blending);
+    } else {
+	final.pass->setDestination (final.layerFBO);
+	final.pass->setPosition (final.layerPosition);
+	final.pass->setModelViewProjectionMatrix (final.layerProjection);
+	final.pass->setModelViewProjectionMatrixInverse (final.layerProjectionInverse);
+	final.pass->setModelMatrix (&this->m_modelMatrix);
+	final.pass->setViewProjectionMatrix (&this->m_viewProjectionMatrix);
+	// the picture of the last frame is still in there. Puppets clear it, as their parts have to blend
+	final.pass->setBlendingMode (final.isPuppet ? final.blending : BlendingMode_Normal);
+    }
+
+    if (final.isPuppet && this->m_puppetDrawsToScene != atScene) {
+	this->m_puppetDrawsToScene = atScene;
+	this->updatePuppetPositionBuffer ();
+    }
+}
+
+void CImage::renderFinalPass (bool shown) {
+    if (this->m_usedByOthers) {
+	this->aimFinalPass (false);
+	this->m_finalPass.pass->render ();
+
+	// the others only ever read the first one
+	if (this->m_finalPass.layerFBO == this->m_subFBO) {
+	    const auto width = static_cast<GLint> (this->m_mainFBO->getRealWidth ());
+	    const auto height = static_cast<GLint> (this->m_mainFBO->getRealHeight ());
+
+	    glBindFramebuffer (GL_READ_FRAMEBUFFER, this->m_subFBO->getFramebuffer ());
+	    glBindFramebuffer (GL_DRAW_FRAMEBUFFER, this->m_mainFBO->getFramebuffer ());
+	    glBlitFramebuffer (0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+	}
     }
 
     const auto& debug = this->getScene ().getContext ().getApp ().getContext ().settings.render.debug;
-    return !(debug.noSolidFinal && this->getImage ().model->solidlayer);
+
+    if (shown && !(debug.noSolidFinal && this->getImage ().model->solidlayer)) {
+	this->aimFinalPass (true);
+	glColorMask (true, true, true, false);
+	this->m_finalPass.pass->render ();
+    }
 }
 
 bool CImage::configurePassTarget (
@@ -948,7 +1007,9 @@ void CImage::render () {
 	return;
     }
 
-    if (!this->getImage ().visible->value->getBool () || !this->ancestorsVisible (this->getImage ())) {
+    const bool shown = this->isShown ();
+
+    if (!shown && !this->m_usedByOthers) {
 	return;
     }
 
@@ -1050,11 +1111,11 @@ void CImage::render () {
 	    break;
 	}
 
-	if (std::next (cur) == end) {
-	    glColorMask (true, true, true, false);
+	if (*cur == this->m_finalPass.pass) {
+	    this->renderFinalPass (shown);
+	} else {
+	    (*cur)->render ();
 	}
-
-	(*cur)->render ();
     }
 
 #if !NDEBUG
@@ -1230,8 +1291,6 @@ void CImage::updateScreenSpacePosition () {
 	rotModel = glm::translate (rotModel, -this->m_sceneCenter);
     }
 
-    glm::mat4 mvp
-	= this->getScene ().getCamera ().getProjection () * this->getScene ().getCamera ().getLookAt () * rotModel;
 
     // Apply parallax displacement if enabled
     if (this->getScene ().getScene ().camera.parallax.enabled
@@ -1242,9 +1301,19 @@ void CImage::updateScreenSpacePosition () {
 	const float referenceSize = static_cast<float> (this->getScene ().getWidth ());
 	float x = (depth.x + parallaxAmount) * displacement->x * referenceSize;
 	float y = (depth.y + parallaxAmount) * displacement->y * referenceSize;
-	mvp = glm::translate (mvp, { x, y, 0.0f });
+	rotModel = glm::translate (rotModel, { x, y, 0.0f });
     }
 
+    this->m_modelMatrixScreen = rotModel;
+    if (this->getImage ().model->fullscreen) {
+	// these always cover the screen, wherever the camera is
+	const glm::vec2 half = glm::vec2 (this->getScene ().getWidth (), this->getScene ().getHeight ()) / 2.0f;
+	this->m_viewProjectionMatrixScreen = glm::ortho<float> (-half.x, half.x, -half.y, half.y);
+    } else {
+	this->m_viewProjectionMatrixScreen
+	    = this->getScene ().getCamera ().getProjection () * this->getScene ().getCamera ().getLookAt ();
+    }
+    const glm::mat4 mvp = this->m_viewProjectionMatrixScreen * this->m_modelMatrixScreen;
     this->m_modelViewProjectionScreen = mvp;
     this->m_modelViewProjectionScreenInverse = glm::inverse (mvp);
     if (this->getImage ().model->passthrough) {

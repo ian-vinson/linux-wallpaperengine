@@ -265,7 +265,9 @@ Render::CObject* CScene::createObject (const Object& object) {
 	    = std::ranges::find_if (this->getScene ().objects, [&cur] (const auto& o) { return o->id == cur; });
 
 	if (dep != this->getScene ().objects.end ()) {
-	    this->createObject (**dep);
+	    if (auto* created = this->createObject (**dep); created != nullptr && created->is<Objects::CImage> ()) {
+		created->as<Objects::CImage> ()->setUsedByOthers ();
+	    }
 	}
     }
 

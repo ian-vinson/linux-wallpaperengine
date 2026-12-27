@@ -38,6 +38,7 @@ public:
 
     [[nodiscard]] const Image& getImage () const;
     [[nodiscard]] glm::vec2 getSize () const;
+    void setUsedByOthers () { this->m_usedByOthers = true; }
 
     [[nodiscard]] GLuint getSceneSpacePosition () const;
     [[nodiscard]] GLuint getCopySpacePosition () const;
@@ -81,7 +82,9 @@ private:
 	const glm::vec3& origin, const glm::vec2& size, const glm::vec3& scale, float sceneWidth, float sceneHeight
     );
     void uploadGeometryBuffers (const glm::vec2& size);
-    [[nodiscard]] bool shouldRenderFinalPass (bool isLastPass) const;
+    [[nodiscard]] bool isShown () const;
+    void aimFinalPass (bool atScene);
+    void renderFinalPass (bool shown);
     bool configurePassTarget (
 	Effects::CPass* pass, std::shared_ptr<const CFBO>& drawTo,
 	const std::shared_ptr<const TextureProvider>& asInput, std::shared_ptr<const TextureProvider>& effectInput,
@@ -113,6 +116,9 @@ private:
 
     glm::mat4 m_modelMatrix = {};
     glm::mat4 m_viewProjectionMatrix = {};
+    /** The same for the pass that draws into the scene */
+    glm::mat4 m_modelMatrixScreen = {};
+    glm::mat4 m_viewProjectionMatrixScreen = {};
 
     std::shared_ptr<const CFBO> m_mainFBO = nullptr;
     std::shared_ptr<const CFBO> m_subFBO = nullptr;
@@ -183,6 +189,19 @@ private:
     glm::vec2 m_size = {};
 
     bool m_initialized = false;
+    /** Other layers have the picture of this one as texture, so it's needed even if this one is hidden */
+    bool m_usedByOthers = false;
+
+    /** The pass that draws the finished layer: into the scene, and into the layer's own FBO if others use it */
+    struct FinalPass {
+        Effects::CPass* pass = nullptr;
+        std::shared_ptr<const CFBO> layerFBO = nullptr;
+        GLuint layerPosition = 0;
+        const glm::mat4* layerProjection = nullptr;
+        const glm::mat4* layerProjectionInverse = nullptr;
+        BlendingMode blending = BlendingMode_Normal;
+        bool isPuppet = false;
+    } m_finalPass;
 
     struct {
 	struct {
