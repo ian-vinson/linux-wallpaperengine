@@ -89,10 +89,35 @@ void WallpaperApplication::initializeSubsystems () {
     m_mediaSource = std::make_unique<WallpaperEngine::Media::DBusMediaSource> (std::chrono::milliseconds (2000));
 }
 
+namespace {
+/** @return The background's project.json, or one that fits if it's only a video, a picture or a page */
+JSON readProject (const std::filesystem::path& bg, const AssetLocator& container) {
+    const auto simple = [&bg] (const std::string& type, const std::string& file) -> JSON {
+	return { { "title", bg.stem ().string () }, { "type", type }, { "file", file }, { "general", JSON::object () } };
+    };
+
+    // pictures are shown by the video player
+    if (std::filesystem::is_regular_file (bg)) {
+	return simple ("video", bg.filename ().string ());
+    }
+
+    if (!std::filesystem::exists (bg / "project.json") && std::filesystem::exists (bg / "index.html")) {
+	return simple ("web", "index.html");
+    }
+
+    return WallpaperEngine::Data::JSON::parseLenient (container.readString ("project.json"));
+}
+} // namespace
+
 AssetLocatorUniquePtr WallpaperApplication::setupAssetLocator (const std::string& bg) const {
     auto container = std::make_unique<Container> ();
 
-    const std::filesystem::path path = bg;
+    std::filesystem::path path = bg;
+
+    // a file of its own, without a project around it
+    if (std::filesystem::is_regular_file (path)) {
+	path = std::filesystem::absolute (path).parent_path ();
+    }
 
     container->registerAdapterFactory (std::make_unique<MediaCoverFactory> (*this->m_mediaSource));
     container->mount ("$mediaThumbnail", "$mediaThumbnail");
@@ -249,7 +274,7 @@ void WallpaperApplication::loadBackgrounds () {
 
 ProjectUniquePtr WallpaperApplication::loadBackground (const std::string& bg) {
     auto container = this->setupAssetLocator (bg);
-    auto json = WallpaperEngine::Data::JSON::parseLenient (container->readString ("project.json"));
+    auto json = readProject (bg, *container);
 
     // when a background is loaded, reset the screenshot variables
     // this allows taking screenshots after a background changes
@@ -400,7 +425,7 @@ bool WallpaperApplication::preflightWallpaper (const std::string& path) {
     try {
 	// avoid mutating state, just ensure project.json parses
 	auto container = this->setupAssetLocator (path);
-	const auto json = WallpaperEngine::Data::JSON::parseLenient (container->readString ("project.json"));
+	const auto json = readProject (path, *container);
 	if (!json.contains ("type") || !json.contains ("file")) {
 	    sLog.error ("Preflight failed for ", path, ": missing required fields");
 	    return false;
@@ -711,10 +736,7 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
     const auto display = Render::DisplaySettings::parse (request.value ("display", nlohmann::json::object ()));
 
     try {
-	const auto type = WallpaperEngine::Data::JSON::parseLenient (
-			      this->setupAssetLocator (path.string ())->readString ("project.json")
-	)
-			      .value ("type", std::string ());
+	const auto type = readProject (path, *this->setupAssetLocator (path.string ())).value ("type", std::string ());
 
 	// the browser only knows the wallpapers there were when it started
 	if (strcasecmp (type.c_str (), "web") == 0 || current->second->wallpaper->is<Web> ()) {
