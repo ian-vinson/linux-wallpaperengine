@@ -473,6 +473,7 @@ void WallpaperApplication::showWallpaper (
     // the old wallpaper uses the old project, which means the project has to go last
     this->m_backgrounds[screen] = std::move (project);
     this->m_context.settings.general.screenBackgrounds[screen] = path;
+    this->m_chosenProperties[screen] = properties;
 
     std::set<std::string> scopes;
 
@@ -615,7 +616,38 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
     }
 
     if (command == "set-properties") {
-	this->applyProperties (screen, *current->second, request.at ("properties"));
+	const auto& changes = request.at ("properties");
+	const auto known = this->m_chosenProperties.find (screen);
+	auto properties
+	    = known != this->m_chosenProperties.end () ? known->second : this->m_context.settings.general.properties;
+	bool reload = false;
+
+	for (const auto& [key, value] : changes.items ()) {
+	    const auto text = value.is_string () ? value.get<std::string> () : value.dump ();
+	    const auto property = current->second->properties.find (key);
+
+	    // pictures are only read while loading
+	    reload |= property != current->second->properties.end () && property->second->toString () != text
+		&& dynamic_cast<const PropertySceneTexture*> (property->second.get ()) != nullptr;
+	    properties[key] = text;
+	}
+
+	if (reload && !active.empty ()) {
+	    try {
+		// a copy, because loading replaces it
+		const auto path = this->m_context.settings.general.screenBackgrounds[screen];
+
+		this->showWallpaper (screen, path, properties);
+		this->applyAudio ();
+		this->m_renderContext->setPause (this->m_isPaused);
+	    } catch (const std::exception& e) {
+		return failure ("load-failed", e.what ());
+	    }
+	} else {
+	    this->applyProperties (screen, *current->second, changes);
+	    this->m_chosenProperties[screen] = properties;
+	}
+
 	this->m_drawUntil = std::chrono::steady_clock::now () + DRAW_WHILE_PAUSED_TIME;
 	return nlohmann::json { { "ok", true } };
     }

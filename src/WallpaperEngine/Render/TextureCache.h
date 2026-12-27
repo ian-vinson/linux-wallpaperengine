@@ -1,5 +1,7 @@
 #pragma once
 
+#include <filesystem>
+
 #include <functional>
 #include <map>
 #include <memory>
@@ -49,6 +51,10 @@ public:
      * @return
      */
     std::shared_ptr<const TextureProvider> resolveUserTexture (const std::string& filename, const Assets::AssetLocator& assets);
+
+    /** @see RenderContext::resolveFile */
+    std::shared_ptr<const TextureProvider>
+    resolveFile (const std::filesystem::path& path, const Assets::AssetLocator& assets);
 
     /**
      * Forgets the textures of every wallpaper that isn't in the list

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <filesystem>
+
 #include <glm/vec4.hpp>
 #include <memory>
 #include <set>
@@ -55,6 +57,14 @@ namespace Render {
 	) const;
 	[[nodiscard]] std::shared_ptr<const TextureProvider> resolveUserTexture (
 	    const std::string& name, const Assets::AssetLocator& assets
+	) const;
+	/**
+	 * @param path A picture or video anywhere on the computer
+	 * @param assets The wallpaper that uses it
+	 * @throws std::runtime_error if it can't be read
+	 */
+	[[nodiscard]] std::shared_ptr<const TextureProvider> resolveFile (
+	    const std::filesystem::path& path, const Assets::AssetLocator& assets
 	) const;
 	/**
 	 * Forgets the cached textures of every wallpaper that isn't in the list

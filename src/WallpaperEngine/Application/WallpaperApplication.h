@@ -302,6 +302,8 @@ private:
     std::chrono::steady_clock::time_point m_drawUntil {};
     /** How much of the driver's time was spent paused, animations go on where they stopped */
     float m_timePaused = 0.0f;
+    /** What was asked for on each screen, to load a wallpaper again with it */
+    std::map<std::string, std::map<std::string, std::string>> m_chosenProperties = {};
     GLuint m_destinationFramebuffer = 0;
 };
 } // namespace WallpaperEngine::Application

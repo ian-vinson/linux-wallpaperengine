@@ -2,6 +2,7 @@
 #include <sstream>
 #include <utility>
 
+#include "WallpaperEngine/Data/Model/Property.h"
 #include "WallpaperEngine/Render/Helpers/ContextAware.h"
 
 #include "WallpaperEngine/Data/Model/Effect.h"
@@ -637,6 +638,48 @@ GLuint CPass::compileShader (const char* shader, GLuint type) {
     return shaderID;
 }
 
+void CPass::addUserTextures (const TextureMap& usertextures) {
+    const auto& project = this->m_renderable.getScene ().getScene ().project;
+
+    for (const auto& [index, name] : usertextures) {
+	try {
+	    const auto it = this->m_textures.find (index);
+	    const auto next = it != this->m_textures.end () ? it->second : nullptr;
+	    const auto option = project.properties.find (name);
+	    std::shared_ptr<const TextureProvider> texture;
+
+	    if (option == project.properties.end ()) {
+		texture = name.find ("_rt_") == 0 || name.find ("_alias_") == 0
+		    ? this->resolveFBO (name)
+		    : this->getContext ().resolveUserTexture (name, this->m_renderable.getAssetLocator ());
+	    } else {
+		// the name is the one of an option, and that has the file somebody chose
+		if (const auto file = option->second->toString (); !file.empty ()) {
+		    try {
+			texture = this->getContext ().resolveFile (file, this->m_renderable.getAssetLocator ());
+		    } catch (std::runtime_error& ex) {
+			sLog.error ("Cannot use the file chosen for ", name, ": ", ex.what ());
+		    }
+		}
+
+		if (texture == nullptr) {
+		    if (next != nullptr) {
+			// nothing chosen, so it's the author's picture
+			continue;
+		    }
+
+		    texture = this->getContext ().resolveUserTexture (name, this->m_renderable.getAssetLocator ());
+		}
+	    }
+
+	    this->m_textures[index]
+		= std::make_shared<TextureChainEntry> (TextureChainEntry { .texture = texture, .next = next });
+	} catch (std::runtime_error& ex) {
+	    sLog.error ("Cannot resolve user texture ", name, ": ", ex.what ());
+	}
+    }
+}
+
 void CPass::setupShaders () {
     // ensure the constants are defined
     const auto texture0 = this->m_renderable.getTexture ();
@@ -800,23 +843,7 @@ void CPass::setupTextureUniforms () {
 	}
     }
 
-    for (const auto& [index, textureName] : this->m_pass.usertextures) {
-	try {
-	    auto texture = textureName.find ("_rt_") == 0 || textureName.find ("_alias_") == 0
-		? this->resolveFBO (textureName)
-		: this->getContext ().resolveUserTexture (textureName, this->m_renderable.getAssetLocator ());
-
-	    const auto it = this->m_textures.find (index);
-	    const auto chain = std::make_shared<TextureChainEntry> (TextureChainEntry {
-		.texture = texture,
-		.next = it != this->m_textures.end () ? it->second : nullptr,
-	    });
-
-	    this->m_textures[index] = chain;
-	} catch (std::runtime_error& ex) {
-	    sLog.error ("Cannot resolve user texture ", textureName, " for pass ", ex.what ());
-	}
-    }
+    this->addUserTextures (this->m_pass.usertextures);
 
     // override any texture
     for (const auto& [index, textureName] : this->m_override.textures) {
@@ -837,23 +864,7 @@ void CPass::setupTextureUniforms () {
 	}
     }
 
-    for (const auto& [index, textureName] : this->m_override.usertextures) {
-	try {
-	    auto texture = textureName.find ("_rt_") == 0 || textureName.find ("_alias_") == 0
-		? this->resolveFBO (textureName)
-		: this->getContext ().resolveUserTexture (textureName, this->m_renderable.getAssetLocator ());
-
-	    const auto it = this->m_textures.find (index);
-	    const auto chain = std::make_shared<TextureChainEntry> (TextureChainEntry {
-		.texture = texture,
-		.next = it != this->m_textures.end () ? it->second : nullptr,
-	    });
-
-	    this->m_textures[index] = chain;
-	} catch (std::runtime_error& ex) {
-	    sLog.error ("Cannot resolve user texture ", textureName, " for override ", ex.what ());
-	}
-    }
+    this->addUserTextures (this->m_override.usertextures);
 
     // binds are set last as they're the most important to be set
     for (const auto& [index, bind] : this->m_binds) {

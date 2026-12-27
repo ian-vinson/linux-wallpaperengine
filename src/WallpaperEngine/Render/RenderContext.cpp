@@ -166,6 +166,11 @@ RenderContext::resolveUserTexture (const std::string& name, const Assets::AssetL
     return this->m_textureCache->resolveUserTexture (name, assets);
 }
 
+std::shared_ptr<const TextureProvider>
+RenderContext::resolveFile (const std::filesystem::path& path, const Assets::AssetLocator& assets) const {
+    return this->m_textureCache->resolveFile (path, assets);
+}
+
 void RenderContext::updateAllTextures () const { this->m_textureCache->updateAll (); }
 
 const std::map<std::string, std::shared_ptr<CWallpaper>>& RenderContext::getWallpapers () const {

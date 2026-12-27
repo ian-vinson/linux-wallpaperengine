@@ -14,8 +14,11 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
+
+#include <stb_image.h>
 
 using namespace WallpaperEngine::Render;
 using namespace WallpaperEngine::FileSystem;
@@ -111,6 +114,70 @@ TextureCache::resolveUserTexture (const std::string& filename, const Assets::Ass
 
         return this->resolveTransparentPlaceholder ();
     }
+}
+
+std::shared_ptr<const TextureProvider>
+TextureCache::resolveFile (const std::filesystem::path& path, const Assets::AssetLocator& assets) {
+    // loaded again if the file was replaced
+    const auto changed = std::filesystem::last_write_time (path).time_since_epoch ().count ();
+    const Key key = { assets.scope (), "file:" + path.string () + ":" + std::to_string (changed) };
+
+    if (const auto found = this->m_textureCache.find (key); found != this->m_textureCache.end ()) {
+	return found->second;
+    }
+
+    auto extension = path.extension ().string ();
+    std::ranges::transform (extension, extension.begin (), [] (const unsigned char c) { return std::tolower (c); });
+
+    auto header = std::make_unique<Texture> ();
+    auto mipmap = std::make_shared<Mipmap> ();
+    int width = 0;
+    int height = 0;
+
+    if (extension == ".mp4" || extension == ".webm") {
+	std::ifstream file (path, std::ios::binary | std::ios::ate);
+	const auto size = file ? static_cast<std::streamoff> (file.tellg ()) : 0;
+
+	if (size <= 0) {
+	    throw std::runtime_error ("Cannot read " + path.string ());
+	}
+
+	// the player finds out the real size
+	width = 1920;
+	height = 1080;
+	mipmap->uncompressedSize = static_cast<int> (size);
+	mipmap->uncompressedData = std::unique_ptr<char[]> (new char[size]);
+	file.seekg (0).read (mipmap->uncompressedData.get (), size);
+	header->isVideoMp4 = true;
+    } else {
+	int channels = 0;
+	stbi_uc* pixels = stbi_load (path.c_str (), &width, &height, &channels, 4);
+
+	if (pixels == nullptr) {
+	    throw std::runtime_error ("Cannot read " + path.string () + ": " + stbi_failure_reason ());
+	}
+
+	mipmap->uncompressedSize = width * height * 4;
+	mipmap->uncompressedData = std::unique_ptr<char[]> (new char[mipmap->uncompressedSize]);
+	std::copy_n (reinterpret_cast<char*> (pixels), mipmap->uncompressedSize, mipmap->uncompressedData.get ());
+	stbi_image_free (pixels);
+    }
+
+    mipmap->width = width;
+    mipmap->height = height;
+    header->format = TextureFormat_ARGB8888;
+    header->freeImageFormat = FIF_UNKNOWN;
+    header->flags = static_cast<TextureFlags> (TextureFlags_ClampUVs);
+    header->textureWidth = header->width = width;
+    header->textureHeight = header->height = height;
+    header->imageCount = 1;
+    header->images.emplace (0, MipmapList { mipmap });
+
+    auto texture = std::make_shared<CTexture> (this->getContext (), std::move (header));
+
+    this->m_textureCache.insert_or_assign (key, texture);
+
+    return texture;
 }
 
 std::shared_ptr<const TextureProvider> TextureCache::resolveTransparentPlaceholder () {

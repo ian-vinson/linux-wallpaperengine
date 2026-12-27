@@ -137,6 +137,8 @@ private:
 
     static GLuint compileShader (const char* shader, GLuint type);
     void setupShaders ();
+    /** Pictures the user can choose, and the media player's cover */
+    void addUserTextures (const TextureMap& usertextures);
     void setupShaderVariables ();
     // constantshadervalues scripts (e.g. day/night blend multipliers) are parsed into a
     // DynamicValue's script source but otherwise inert unless handed to ScriptEngine — this wires
