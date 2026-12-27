@@ -3,6 +3,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 
 #include "TextureProvider.h"
@@ -10,6 +11,10 @@
 #include "WallpaperEngine/Render/RenderContext.h"
 
 using namespace WallpaperEngine::Render;
+
+namespace WallpaperEngine::Assets {
+class AssetLocator;
+}
 
 namespace WallpaperEngine::Render {
 class AlbumTexture;
@@ -29,9 +34,10 @@ public:
      * If the texture was not loaded yet, it tries to load it from the container
      *
      * @param filename
+     * @param assets the files of the wallpaper that asks for it
      * @return
      */
-    std::shared_ptr<const TextureProvider> resolve (const std::string& filename);
+    std::shared_ptr<const TextureProvider> resolve (const std::string& filename, const Assets::AssetLocator& assets);
 
     /**
      * Resolves a user-configurable texture slot (launcher icons, custom images, etc).
@@ -42,10 +48,17 @@ public:
      * @param filename
      * @return
      */
-    std::shared_ptr<const TextureProvider> resolveUserTexture (const std::string& filename);
+    std::shared_ptr<const TextureProvider> resolveUserTexture (const std::string& filename, const Assets::AssetLocator& assets);
 
     /**
-     * Registers a texture in the cache
+     * Forgets the textures of every wallpaper that isn't in the list
+     *
+     * @param scopes the asset scopes that are still in use
+     */
+    void releaseExcept (const std::set<std::string>& scopes);
+
+    /**
+     * Registers a texture in the cache for all the wallpapers
      *
      * @param name
      * @param texture
@@ -74,8 +87,10 @@ private:
     std::shared_ptr<const AlbumTexture> m_previousThumbnail = nullptr;
     /** The current album thumbnail texture */
     std::shared_ptr<const AlbumTexture> m_currentThumbnail = nullptr;
+    /** Asset scope and name of the texture. Textures that don't belong to any wallpaper have an empty scope */
+    using Key = std::pair<std::string, std::string>;
     /** Cached textures */
-    std::map<std::string, std::shared_ptr<const TextureProvider>> m_textureCache = {};
+    std::map<Key, std::shared_ptr<const TextureProvider>> m_textureCache = {};
     /** The callback to de-register media events */
     std::function<void ()> m_mediaCallback;
 };

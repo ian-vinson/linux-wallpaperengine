@@ -196,7 +196,7 @@ AssetLocatorUniquePtr WallpaperApplication::setupAssetLocator (const std::string
 	"}"
     );
 
-    return std::make_unique<AssetLocator> (std::move (container));
+    return std::make_unique<AssetLocator> (std::move (container), path.lexically_normal ().string ());
 }
 
 void WallpaperApplication::loadBackgrounds () {

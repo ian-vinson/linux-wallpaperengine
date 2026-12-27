@@ -4,7 +4,10 @@
 
 using namespace WallpaperEngine::Assets;
 
-AssetLocator::AssetLocator (ContainerUniquePtr filesystem) : m_filesystem (std::move (filesystem)) { }
+AssetLocator::AssetLocator (ContainerUniquePtr filesystem, std::string scope) :
+    m_filesystem (std::move (filesystem)), m_scope (std::move (scope)) { }
+
+const std::string& AssetLocator::scope () const { return this->m_scope; }
 
 std::string AssetLocator::shader (const std::filesystem::path& filename) const {
     try {

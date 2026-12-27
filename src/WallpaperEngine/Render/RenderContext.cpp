@@ -147,12 +147,17 @@ const Drivers::VideoDriver& RenderContext::getDriver () const { return this->m_d
 
 const Drivers::Output::Output& RenderContext::getOutput () const { return this->m_driver.getOutput (); }
 
-std::shared_ptr<const TextureProvider> RenderContext::resolveTexture (const std::string& name) const {
-    return this->m_textureCache->resolve (name);
+std::shared_ptr<const TextureProvider> RenderContext::resolveTexture (const std::string& name, const Assets::AssetLocator& assets) const {
+    return this->m_textureCache->resolve (name, assets);
 }
 
-std::shared_ptr<const TextureProvider> RenderContext::resolveUserTexture (const std::string& name) const {
-    return this->m_textureCache->resolveUserTexture (name);
+void RenderContext::releaseTexturesExcept (const std::set<std::string>& scopes) const {
+    this->m_textureCache->releaseExcept (scopes);
+}
+
+std::shared_ptr<const TextureProvider>
+RenderContext::resolveUserTexture (const std::string& name, const Assets::AssetLocator& assets) const {
+    return this->m_textureCache->resolveUserTexture (name, assets);
 }
 
 void RenderContext::updateAllTextures () const { this->m_textureCache->updateAll (); }

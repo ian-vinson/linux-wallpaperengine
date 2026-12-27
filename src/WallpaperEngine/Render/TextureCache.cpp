@@ -5,6 +5,7 @@
 
 #include "CTexture.h"
 #include "WallpaperEngine/Assets/AssetLoadException.h"
+#include "WallpaperEngine/Assets/AssetLocator.h"
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Render/Helpers/ContextAware.h"
 
@@ -57,45 +58,52 @@ TextureCache::TextureCache (RenderContext& context) : Helpers::ContextAware (con
 
 TextureCache::~TextureCache () { this->m_mediaCallback (); }
 
-std::shared_ptr<const TextureProvider> TextureCache::resolve (const std::string& filename) {
-    if (const auto found = this->m_textureCache.find (filename); found != this->m_textureCache.end ()) {
+std::shared_ptr<const TextureProvider>
+TextureCache::resolve (const std::string& filename, const Assets::AssetLocator& assets) {
+    if (const auto found = this->m_textureCache.find ({ "", filename }); found != this->m_textureCache.end ()) {
 	return found->second;
     }
 
-    // search for the texture in all the different containers just in case
-    for (const auto& project : this->getContext ().getApp ().getBackgrounds () | std::views::values) {
-	try {
-	    const auto contents = project->assetLocator->texture (filename);
-	    auto stream = BinaryReader (contents);
+    // different wallpapers can have different textures with the same name
+    const Key key = { assets.scope (), filename };
 
-	    // Create metadata loader lambda that captures the assetLocator
-	    // so we need to construct the full path here
-	    auto metadataLoader = [&project] (const std::string& metaFilename) -> std::string {
-		std::filesystem::path fullPath = std::filesystem::path ("materials") / metaFilename;
-		return project->assetLocator->readString (fullPath);
-	    };
-
-	    auto parsedTexture = TextureParser::parse (stream, filename, metadataLoader);
-	    auto texture = std::make_shared<CTexture> (this->getContext (), std::move (parsedTexture));
-
-#if !NDEBUG
-	    glObjectLabel (GL_TEXTURE, texture->getTextureID (0), -1, filename.c_str ());
-#endif
-
-	    this->store (filename, texture);
-
-	    return texture;
-	} catch (AssetLoadException&) {
-	    // ignored, this happens if we're looking at the wrong background
-	}
+    if (const auto found = this->m_textureCache.find (key); found != this->m_textureCache.end ()) {
+	return found->second;
     }
 
-    throw AssetLoadException ("Cannot find file", filename, std::error_code ());
+    const auto contents = assets.texture (filename);
+    auto stream = BinaryReader (contents);
+
+    // Create metadata loader lambda that captures the asset locator
+    // so we need to construct the full path here
+    auto metadataLoader = [&assets] (const std::string& metaFilename) -> std::string {
+	return assets.readString (std::filesystem::path ("materials") / metaFilename);
+    };
+
+    auto parsedTexture = TextureParser::parse (stream, filename, metadataLoader);
+    auto texture = std::make_shared<CTexture> (this->getContext (), std::move (parsedTexture));
+
+#if !NDEBUG
+    glObjectLabel (GL_TEXTURE, texture->getTextureID (0), -1, filename.c_str ());
+#endif
+
+    this->m_textureCache.insert_or_assign (key, texture);
+
+    return texture;
 }
 
-std::shared_ptr<const TextureProvider> TextureCache::resolveUserTexture (const std::string& filename) {
+void TextureCache::releaseExcept (const std::set<std::string>& scopes) {
+    std::erase_if (this->m_textureCache, [&scopes] (const auto& entry) {
+	const auto& scope = entry.first.first;
+
+	return !scope.empty () && !scopes.contains (scope);
+    });
+}
+
+std::shared_ptr<const TextureProvider>
+TextureCache::resolveUserTexture (const std::string& filename, const Assets::AssetLocator& assets) {
     try {
-        return this->resolve (filename);
+        return this->resolve (filename, assets);
     } catch (AssetLoadException&) {
         // the wallpaper's shader references a user texture slot (launcher icon, custom
         // image, etc) that the user hasn't configured yet -- this is expected, not an error
@@ -108,7 +116,7 @@ std::shared_ptr<const TextureProvider> TextureCache::resolveUserTexture (const s
 std::shared_ptr<const TextureProvider> TextureCache::resolveTransparentPlaceholder () {
     static const std::string placeholderName = "$transparentUserTexturePlaceholder";
 
-    if (const auto found = this->m_textureCache.find (placeholderName); found != this->m_textureCache.end ()) {
+    if (const auto found = this->m_textureCache.find ({ "", placeholderName }); found != this->m_textureCache.end ()) {
         return found->second;
     }
 
@@ -135,7 +143,7 @@ std::shared_ptr<const TextureProvider> TextureCache::resolveTransparentPlacehold
 }
 
 void TextureCache::store (const std::string& name, std::shared_ptr<const TextureProvider> texture) {
-    this->m_textureCache.insert_or_assign (name, texture);
+    this->m_textureCache.insert_or_assign ({ "", name }, texture);
 }
 
 void TextureCache::updateAll () const {

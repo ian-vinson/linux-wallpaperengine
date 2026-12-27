@@ -14,6 +14,9 @@
 #include "WallpaperEngine/Render/Drivers/VideoDriver.h"
 
 namespace WallpaperEngine {
+namespace Assets {
+    class AssetLocator;
+}
 namespace Application {
     class WallpaperApplication;
 }
@@ -45,8 +48,18 @@ namespace Render {
 	[[nodiscard]] const WallpaperApplication& getApp () const;
 	[[nodiscard]] const Drivers::VideoDriver& getDriver () const;
 	[[nodiscard]] const Drivers::Output::Output& getOutput () const;
-	[[nodiscard]] std::shared_ptr<const TextureProvider> resolveTexture (const std::string& name) const;
-	[[nodiscard]] std::shared_ptr<const TextureProvider> resolveUserTexture (const std::string& name) const;
+	[[nodiscard]] std::shared_ptr<const TextureProvider> resolveTexture (
+	    const std::string& name, const Assets::AssetLocator& assets
+	) const;
+	[[nodiscard]] std::shared_ptr<const TextureProvider> resolveUserTexture (
+	    const std::string& name, const Assets::AssetLocator& assets
+	) const;
+	/**
+	 * Forgets the cached textures of every wallpaper that isn't in the list
+	 *
+	 * @param scopes the asset scopes that are still in use
+	 */
+	void releaseTexturesExcept (const std::set<std::string>& scopes) const;
 	void updateAllTextures () const;
 	[[nodiscard]] const std::map<std::string, std::shared_ptr<CWallpaper>>& getWallpapers () const;
 	[[nodiscard]] Media::MediaSource& getMediaSource () const;
