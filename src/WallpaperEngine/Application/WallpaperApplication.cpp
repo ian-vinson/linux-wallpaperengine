@@ -445,13 +445,23 @@ WallpaperApplication::createWallpaper (const std::string& screen, const Project&
 	return it != values.end () ? it->second : fallback;
     };
 
-    return WallpaperEngine::Render::CWallpaper::fromWallpaper (
+    auto wallpaper = WallpaperEngine::Render::CWallpaper::fromWallpaper (
 	*project.wallpaper, *this->m_renderContext, *this->m_audioContext, this->m_browserContext.get (),
 	forScreen (general.screenScalings, window.scalingMode), forScreen (general.screenClamps, window.clamp),
 	forScreen (general.screenOffsetsX, window.offsetX), forScreen (general.screenOffsetsY, window.offsetY),
 	forScreen (general.screenContrasts, window.contrast), forScreen (general.screenSaturations, window.saturation),
 	forScreen (general.screenBorderColours, window.borderColour)
     );
+
+    // without a screen it's the window
+    const auto display = general.screenDisplays.contains (screen) ? general.screenDisplays.find (screen)
+								  : general.screenDisplays.find ("");
+
+    if (display != general.screenDisplays.end ()) {
+	wallpaper->setDisplay (display->second);
+    }
+
+    return wallpaper;
 }
 
 void WallpaperApplication::showWallpaper (
@@ -562,6 +572,7 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
 
     if (command == "status") {
 	nlohmann::json wallpapers = nlohmann::json::object ();
+	nlohmann::json sizes = nlohmann::json::object ();
 
 	for (const auto& screen : screens) {
 	    const auto it = this->m_context.settings.general.screenBackgrounds.find (screen);
@@ -570,12 +581,17 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
 		= it != this->m_context.settings.general.screenBackgrounds.end () ? it->second.string () : "";
 	}
 
+	for (const auto& [screen, wallpaper] : this->m_renderContext->getWallpapers ()) {
+	    sizes[screen] = { { "width", wallpaper->getWidth () }, { "height", wallpaper->getHeight () } };
+	}
+
 	return nlohmann::json {
 	    { "ok", true },
 	    { "protocol", CONTROL_PROTOCOL },
 	    { "commands", CONTROL_COMMANDS },
 	    { "screens", wallpapers },
 	    { "active", active },
+	    { "sizes", sizes },
 	    { "playback",
 	      { { "paused", this->m_pauseRequested },
 		{ "volume", std::lround (this->m_context.settings.audio.volume * 100.0 / 128.0) },
@@ -600,6 +616,25 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
 	settings.audio.enabled = !muted;
 	settings.audio.volume = volume;
 	this->applyAudio ();
+
+	return nlohmann::json { { "ok", true } };
+    }
+
+    if (command == "set-display") {
+	const auto screen = request.at ("screen").get<std::string> ();
+	const auto& wallpapers = this->m_renderContext->getWallpapers ();
+	const auto wallpaper = wallpapers.find (screen);
+
+	if (wallpaper == wallpapers.end ()) {
+	    return failure ("unknown-screen", "There's no wallpaper on screen " + screen);
+	}
+
+	const auto display = Render::DisplaySettings::parse (request.at ("display"));
+
+	// a new wallpaper brings its own, but one that is loaded again keeps them
+	this->m_context.settings.general.screenDisplays[screen] = display;
+	wallpaper->second->setDisplay (display);
+	this->m_drawUntil = std::chrono::steady_clock::now () + DRAW_WHILE_PAUSED_TIME;
 
 	return nlohmann::json { { "ok", true } };
     }
@@ -670,6 +705,10 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
     const auto previousScaling = scalings.find (screen) != scalings.end ()
 	? scalings[screen]
 	: this->m_context.settings.render.window.scalingMode;
+    auto& displays = this->m_context.settings.general.screenDisplays;
+    const auto previousDisplay = displays.contains (screen) ? displays[screen] : Render::DisplaySettings {};
+    // a mistake in here is one in the request, not in the wallpaper
+    const auto display = Render::DisplaySettings::parse (request.value ("display", nlohmann::json::object ()));
 
     try {
 	const auto type = WallpaperEngine::Data::JSON::parseLenient (
@@ -683,12 +722,14 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
 	}
 
 	scalings[screen] = ApplicationContext::parseScalingMode (request.value ("scaling", std::string ("default")));
+	displays[screen] = display;
 	this->showWallpaper (screen, path, properties);
 	this->applyAudio ();
 	this->m_renderContext->setPause (this->m_isPaused);
 	this->m_drawUntil = std::chrono::steady_clock::now () + DRAW_WHILE_PAUSED_TIME;
     } catch (const std::exception& e) {
 	scalings[screen] = previousScaling;
+	displays[screen] = previousDisplay;
 	sLog.error ("Cannot change the wallpaper on ", screen, " to ", path.string (), ": ", e.what ());
 	return failure ("load-failed", e.what ());
     }
@@ -1268,6 +1309,7 @@ void WallpaperApplication::prepareOutputs () {
 	// Convert to shared_ptr so it can be registered for multiple viewports
 	std::shared_ptr<WallpaperEngine::Render::CWallpaper> shared (std::move (sharedWallpaper));
 	shared->setSpanInfo (spanInfo);
+	shared->setDisplay (spanGroup.display);
 
 	// Register the same wallpaper for each screen in the span group
 	for (const auto& screenName : spanGroup.screens) {

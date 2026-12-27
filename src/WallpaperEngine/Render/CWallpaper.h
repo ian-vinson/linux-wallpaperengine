@@ -14,6 +14,7 @@
 #include "WallpaperEngine/Media/MediaSource.h"
 
 #include "FBOProvider.h"
+#include "DisplaySettings.h"
 #include "WallpaperState.h"
 
 namespace WallpaperEngine::Application {
@@ -65,6 +66,17 @@ public:
      * @param volume From 0 (nothing should be heard) to 1
      */
     virtual void setVolume (double volume);
+
+    /**
+     * Remembers the volume for all wallpapers, and tells this one how loud it should be
+     *
+     * @param volume From 0 to 1, for all wallpapers
+     */
+    void setMasterVolume (double volume);
+
+    /** Changes how the wallpaper is shown, from the next frame on */
+    void setDisplay (const DisplaySettings& display);
+    [[nodiscard]] const DisplaySettings& getDisplay () const;
 
     /**
      * @return The container to resolve files for this wallpaper
@@ -176,6 +188,9 @@ protected:
      */
     void setScalingMode (WallpaperState::TextureUVsScaling mode);
 
+    /** The display settings changed, for what isn't done while compositing */
+    virtual void displayChanged ();
+
     const Wallpaper& m_wallpaperData;
 
     [[nodiscard]] const Wallpaper& getWallpaperData () const;
@@ -197,6 +212,8 @@ private:
     GLint u_Saturation = GL_NONE;
     GLint u_Contrast = GL_NONE;
     GLint u_BorderColour = GL_NONE;
+    GLint u_Brightness = GL_NONE;
+    GLint u_Hue = GL_NONE;
     /** The framebuffer to draw the background to */
     GLuint m_destFramebuffer = GL_NONE;
     /** Setups OpenGL's shaders for this wallpaper backbuffer */
@@ -213,8 +230,15 @@ private:
     AudioContext& m_audioContext;
     /** Current Wallpaper state */
     WallpaperState m_state;
-    /** Post-processing contrast/saturation/border-colour, applied by the final compositing shader.
-     *  Set as uniforms once in setupShaders() (not re-applied per frame), matching NeXx42's fork. */
+    DisplaySettings m_display = {};
+    /** Scaling mode for when the display settings don't have one */
+    WallpaperState::TextureUVsScaling m_ownScaling;
+    double m_masterVolume = 0.0;
+    /** How far this wallpaper's time is ahead of the global one because of its speed */
+    double m_timeAhead = 0.0;
+    /** Renders the wallpaper with its own time and, if it wants none, without sound to react to */
+    void renderOwnFrame (const glm::ivec4& viewport);
+    /** Contrast, saturation and border colour from the command line. The display settings come on top */
     float m_contrast = 1.0f;
     float m_saturation = 1.0f;
     glm::vec3 m_borderColour = { 0.0f, 0.0f, 0.0f };

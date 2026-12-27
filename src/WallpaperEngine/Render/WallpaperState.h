@@ -2,6 +2,7 @@
 
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
+#include <glm/ext/vector_double2.hpp>
 #include <glm/vec4.hpp>
 
 #include "TextureProvider.h"
@@ -19,6 +20,23 @@ public:
 	ZoomFitUVs,
 	ZoomFillUVs,
 	StretchUVs,
+	/** One pixel of the wallpaper is one pixel of the screen */
+	OriginalSizeUVs,
+    };
+
+    /** Where the wallpaper is on the screen, after scaling it */
+    struct Placement {
+	/**
+	 * Like CSS's background-position: 0 puts the left (or top) edges of wallpaper and screen together, 1 the
+	 * right (or bottom) ones. So there is never a gap, unless the wallpaper is smaller than the screen
+	 */
+	float x = 0.5f;
+	float y = 0.5f;
+	float zoom = 1.0f;
+	bool flipX = false;
+	bool flipY = false;
+
+	bool operator== (const Placement&) const = default;
     };
 
     WallpaperState (
@@ -37,6 +55,14 @@ public:
     [[nodiscard]] bool hasChanged (
 	const glm::ivec4& viewport, const bool& vflip, const int& projectionWidth, const int& projectionHeight
     ) const;
+
+    void setPlacement (const Placement& placement);
+
+    /**
+     * @param position On the screen, from 0 to 1, starting at the top left corner
+     * @return The same place on the wallpaper. Outside of 0 to 1 if the wallpaper doesn't cover it
+     */
+    [[nodiscard]] glm::dvec2 toWallpaper (const glm::dvec2& position) const;
 
     /**
      * Resets UVs to 0/1 values.
@@ -121,6 +147,9 @@ private:
      */
     void addUVOffsets ();
 
+    /** Moves, zooms and flips the UVs the scaling mode came up with */
+    void applyPlacement ();
+
     // Cached UVs value for texture coordinates. No need to recalculate if viewport and projection haven't changed.
     struct {
 	float ustart;
@@ -151,5 +180,9 @@ private:
     // Custom UV offset (--offset-x/--offset-y), applied on top of whatever the scaling mode computed
     float m_offsetX = 0.0f;
     float m_offsetY = 0.0f;
+
+    Placement m_placement = {};
+    // Something other than the sizes changed since the UVs were calculated
+    bool m_changed = false;
 };
 } // namespace WallpaperEngine::Render

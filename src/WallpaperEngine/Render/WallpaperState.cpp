@@ -2,6 +2,8 @@
 #include "TextureProvider.h"
 #include "WallpaperEngine/Logging/Log.h"
 #include <algorithm>
+#include <cmath>
+#include <utility>
 
 using namespace WallpaperEngine::Render;
 
@@ -13,7 +15,7 @@ WallpaperState::WallpaperState (
 bool WallpaperState::hasChanged (
     const glm::ivec4& viewport, const bool& vflip, const int& projectionWidth, const int& projectionHeight
 ) const {
-    return this->m_viewport.width != viewport.z || this->m_viewport.height != viewport.w
+    return this->m_changed || this->m_viewport.width != viewport.z || this->m_viewport.height != viewport.w
 	|| this->m_projection.width != projectionWidth || this->m_projection.height != projectionHeight
 	|| this->m_vflip != vflip;
 }
@@ -132,6 +134,16 @@ template <> void WallpaperState::updateTextureUVs<WallpaperState::TextureUVsScal
     }
 }
 
+template <> void WallpaperState::updateTextureUVs<WallpaperState::TextureUVsScaling::OriginalSizeUVs> () {
+    const float width = static_cast<float> (this->getViewportWidth ()) / this->getProjectionWidth ();
+    const float height = static_cast<float> (this->getViewportHeight ()) / this->getProjectionHeight ();
+
+    this->m_UVs.ustart = (1.0f - width) / 2.0f;
+    this->m_UVs.uend = this->m_UVs.ustart + width;
+    this->m_UVs.vstart = (m_vflip ? 1.0f - height : 1.0f + height) / 2.0f;
+    this->m_UVs.vend = m_vflip ? this->m_UVs.vstart + height : this->m_UVs.vstart - height;
+}
+
 template <WallpaperState::TextureUVsScaling T> void WallpaperState::updateTextureUVs () {
     sLog.exception (
 	"Using generic template for scaling is not allowed. Write specialization template for your scaling mode.\
@@ -145,6 +157,7 @@ uint32_t WallpaperState::getClampingMode () const { return this->m_clampingMode;
 
 void WallpaperState::setTextureUVsStrategy (WallpaperState::TextureUVsScaling strategy) {
     this->m_textureUVsMode = strategy;
+    this->m_changed = true;
 }
 
 int WallpaperState::getViewportWidth () const { return this->m_viewport.width; }
@@ -154,6 +167,49 @@ int WallpaperState::getViewportHeight () const { return this->m_viewport.height;
 int WallpaperState::getProjectionWidth () const { return this->m_projection.width; }
 
 int WallpaperState::getProjectionHeight () const { return this->m_projection.height; }
+
+void WallpaperState::setPlacement (const Placement& placement) {
+    this->m_placement = placement;
+    this->m_changed = true;
+}
+
+void WallpaperState::applyPlacement () {
+    if (this->m_placement == Placement {}) {
+	return;
+    }
+
+    // how much of the wallpaper the screen shows, more than 1 if it is larger than the wallpaper
+    float width = (this->m_UVs.uend - this->m_UVs.ustart) / this->m_placement.zoom;
+    float height = std::abs (this->m_UVs.vend - this->m_UVs.vstart) / this->m_placement.zoom;
+
+    // the scaling rounds to whole pixels, that must not become a line at the edge
+    if (this->getTextureUVsScaling () == TextureUVsScaling::ZoomFillUVs && this->m_placement.zoom >= 1.0f) {
+	width = std::min (width, 1.0f);
+	height = std::min (height, 1.0f);
+    }
+
+    this->m_UVs.ustart = (1.0f - width) * this->m_placement.x;
+    this->m_UVs.uend = this->m_UVs.ustart + width;
+
+    const float top = (1.0f - height) * this->m_placement.y;
+
+    this->m_UVs.vstart = m_vflip ? top : 1.0f - top;
+    this->m_UVs.vend = m_vflip ? top + height : 1.0f - top - height;
+
+    if (this->m_placement.flipX) {
+	std::swap (this->m_UVs.ustart, this->m_UVs.uend);
+    }
+
+    if (this->m_placement.flipY) {
+	std::swap (this->m_UVs.vstart, this->m_UVs.vend);
+    }
+}
+
+glm::dvec2 WallpaperState::toWallpaper (const glm::dvec2& position) const {
+    const double v = this->m_UVs.vstart + position.y * (this->m_UVs.vend - this->m_UVs.vstart);
+
+    return { this->m_UVs.ustart + position.x * (this->m_UVs.uend - this->m_UVs.ustart), m_vflip ? v : 1.0 - v };
+}
 
 void WallpaperState::addUVOffsets () {
     this->m_UVs.ustart += this->m_offsetX;
@@ -174,6 +230,7 @@ void WallpaperState::addUVOffsets () {
 void WallpaperState::updateState (
     const glm::ivec4& viewport, const bool& vflip, const int& projectionWidth, const int& projectionHeight
 ) {
+    this->m_changed = false;
     this->m_viewport.width = viewport.z;
     this->m_viewport.height = viewport.w;
     this->m_vflip = vflip;
@@ -194,6 +251,9 @@ void WallpaperState::updateState (
 	case WallpaperState::TextureUVsScaling::DefaultUVs:
 	    this->updateTextureUVs<WallpaperState::TextureUVsScaling::DefaultUVs> ();
 	    break;
+	case WallpaperState::TextureUVsScaling::OriginalSizeUVs:
+	    this->updateTextureUVs<WallpaperState::TextureUVsScaling::OriginalSizeUVs> ();
+	    break;
 	default:
 	    sLog.exception (
 		"Switch case for specified scaling mode doesn't exist. Add your realisation in switch statement.\
@@ -202,5 +262,6 @@ void WallpaperState::updateState (
 	    break;
     }
 
+    this->applyPlacement ();
     this->addUVOffsets ();
 }

@@ -27,7 +27,7 @@ void CSound::load () {
 	    = new Audio::AudioStream (this->getScene ().getAudioContext (), this->getAssetLocator ().read (cur));
 
 	stream->setRepeat (this->m_sound.playbackmode.has_value () && this->m_sound.playbackmode == "loop");
-	stream->setVolume (this->m_sound.volume->value->getFloat ());
+	stream->setVolume (this->m_sound.volume->value->getFloat () * this->getScene ().getDisplay ().volume);
 
 	// add the stream to the context so it can be played
 	this->m_audioStreams.insert_or_assign (this->getScene ().getAudioContext ().addStream (stream), stream);
@@ -38,7 +38,7 @@ void CSound::render () {
     // re-apply the (possibly script-changed) volume property to every managed stream every
     // frame — mirrors how other ScriptableObject-derived objects re-read transform properties
     // fresh each frame rather than caching them once.
-    const float currentVolume = this->m_sound.volume->value->getFloat ();
+    const float currentVolume = this->m_sound.volume->value->getFloat () * this->getScene ().getDisplay ().volume;
 
     for (const auto& stream : this->m_audioStreams | std::views::values) {
 	stream->setVolume (currentVolume);

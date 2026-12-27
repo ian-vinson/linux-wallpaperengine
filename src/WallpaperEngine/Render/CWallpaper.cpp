@@ -1,4 +1,5 @@
 #include "CWallpaper.h"
+#include "WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.h"
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
 #include "WallpaperEngine/Render/Wallpapers/CVideo.h"
@@ -7,7 +8,12 @@
 #include "WallpaperEngine/Data/Model/Project.h"
 #include "WallpaperEngine/Data/Model/Wallpaper.h"
 
+#include <algorithm>
+
 using namespace WallpaperEngine::Render;
+
+extern float g_Time;
+extern float g_TimeLast;
 
 CWallpaper::CWallpaper (
     const Wallpaper& wallpaperData, RenderContext& context, AudioContext& audioContext,
@@ -15,7 +21,7 @@ CWallpaper::CWallpaper (
     const float& offsetY, const float& contrast, const float& saturation, const glm::vec3& borderColour
 ) :
     ContextAware (context), FBOProvider (nullptr), m_wallpaperData (wallpaperData), m_audioContext (audioContext),
-    m_state (scalingMode, clampMode, offsetX, offsetY), m_contrast (contrast), m_saturation (saturation),
+    m_state (scalingMode, clampMode, offsetX, offsetY), m_ownScaling (scalingMode), m_contrast (contrast), m_saturation (saturation),
     m_borderColour (borderColour) {
     // generate the VAO to stop opengl from complaining
     glGenVertexArrays (1, &this->m_vaoBuffer);
@@ -122,6 +128,8 @@ void CWallpaper::setupShaders () {
 		    "uniform float u_Saturation;\n"
 		    "uniform float u_Contrast;\n"
 		    "uniform vec3 u_BorderColour;\n"
+		    "uniform float u_Brightness;\n"
+		    "uniform mat3 u_Hue;\n"
 		    "in vec2 v_TexCoord;\n"
 		    "out vec4 out_FragColor;\n"
 		    "void main () {\n"
@@ -131,9 +139,11 @@ void CWallpaper::setupShaders () {
 		    "}\n"
 		    "vec4 tex = texture (g_Texture0, v_TexCoord);\n"
 		    "vec3 color = tex.rgb;\n"
+		    "color = u_Hue * color;\n"
 		    "float lum = dot (color, vec3 (0.2126, 0.7152, 0.0722));\n"
 		    "color = mix (vec3 (lum), color, u_Saturation);\n"
 		    "color = (color - 0.5) * u_Contrast + 0.5;\n"
+		    "color *= u_Brightness;\n"
 		    "out_FragColor = vec4 (color, 1.0);\n"
 		    "}";
 
@@ -203,13 +213,8 @@ void CWallpaper::setupShaders () {
     this->u_Contrast = glGetUniformLocation (this->m_shader, "u_Contrast");
     this->u_BorderColour = glGetUniformLocation (this->m_shader, "u_BorderColour");
 
-    // contrast/saturation/border-colour are set once here, not re-applied every frame in
-    // render() -- matches NeXx42's fork's actual behaviour (a known limitation for live-
-    // adjustable sliders, not something this port expands on)
-    glUseProgram (this->m_shader);
-    glUniform1f (this->u_Saturation, this->m_saturation);
-    glUniform1f (this->u_Contrast, this->m_contrast);
-    glUniform3f (this->u_BorderColour, this->m_borderColour.r, this->m_borderColour.g, this->m_borderColour.b);
+    this->u_Brightness = glGetUniformLocation (this->m_shader, "u_Brightness");
+    this->u_Hue = glGetUniformLocation (this->m_shader, "u_Hue");
 }
 
 void CWallpaper::setDestinationFramebuffer (GLuint framebuffer) { this->m_destFramebuffer = framebuffer; }
@@ -256,7 +261,7 @@ void CWallpaper::render (
     glPushDebugGroup (GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Rendering scene");
 #endif /* !NDEBUG */
     if (needsSceneRender) {
-	this->renderFrame (sceneViewport);
+	this->renderOwnFrame (sceneViewport);
 	this->m_lastRenderedFrame = currentFrame;
     }
 #if !NDEBUG
@@ -344,6 +349,16 @@ void CWallpaper::render (
     glVertexAttribPointer (this->a_Position, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
 
     glUniform1i (this->g_Texture0, 0);
+
+    const auto border = this->m_display.borderColour.value_or (this->m_borderColour);
+    // exactly 1 on the diagonal, so nothing changes by rounding
+    const auto hue = this->m_display.hue == 0.0f ? glm::mat3 (1.0f) : this->m_display.hueMatrix ();
+
+    glUniform1f (this->u_Saturation, this->m_saturation * this->m_display.saturation);
+    glUniform1f (this->u_Contrast, this->m_contrast * this->m_display.contrast);
+    glUniform1f (this->u_Brightness, this->m_display.brightness);
+    glUniformMatrix3fv (this->u_Hue, 1, GL_FALSE, &hue[0][0]);
+    glUniform3f (this->u_BorderColour, border.r, border.g, border.b);
     // write the framebuffer as is to the screen
     glBindBuffer (GL_ARRAY_BUFFER, this->m_texCoordBuffer);
     glDrawArrays (GL_TRIANGLES, 0, 6);
@@ -356,6 +371,53 @@ void CWallpaper::render (
 void CWallpaper::setPause (bool newState) { }
 
 void CWallpaper::setVolume (double volume) { }
+
+void CWallpaper::setMasterVolume (const double volume) {
+    this->m_masterVolume = volume;
+    this->setVolume (volume * this->m_display.volume);
+}
+
+void CWallpaper::setDisplay (const DisplaySettings& display) {
+    this->m_display = display;
+    this->m_state.setTextureUVsStrategy (display.scaling.value_or (this->m_ownScaling));
+    this->m_state.setPlacement (display.placement);
+    this->setVolume (this->m_masterVolume * display.volume);
+    this->displayChanged ();
+}
+
+const DisplaySettings& CWallpaper::getDisplay () const { return this->m_display; }
+
+void CWallpaper::displayChanged () { }
+
+void CWallpaper::renderOwnFrame (const glm::ivec4& viewport) {
+    // everything that moves reads these two, even shaders have their address. So they are this wallpaper's while it
+    // renders. At normal speed that changes nothing at all
+    const float time = g_Time;
+    const float timeLast = g_TimeLast;
+
+    g_TimeLast = static_cast<float> (timeLast + this->m_timeAhead);
+    this->m_timeAhead += static_cast<double> (time - timeLast) * (this->m_display.speed - 1.0);
+    g_Time = static_cast<float> (time + this->m_timeAhead);
+
+    if (this->m_display.audioResponse) {
+	this->renderFrame (viewport);
+    } else {
+	// these are shared between all wallpapers in the same way
+	auto& recorder = this->getAudioContext ().getRecorder ();
+	const auto sound = recorder;
+
+	std::ranges::fill (recorder.audio16, 0.0f);
+	std::ranges::fill (recorder.audio32, 0.0f);
+	std::ranges::fill (recorder.audio64, 0.0f);
+	this->renderFrame (viewport);
+	std::ranges::copy (sound.audio16, recorder.audio16);
+	std::ranges::copy (sound.audio32, recorder.audio32);
+	std::ranges::copy (sound.audio64, recorder.audio64);
+    }
+
+    g_Time = time;
+    g_TimeLast = timeLast;
+}
 
 void CWallpaper::setupFramebuffers () {
     const uint32_t width = this->getWidth ();
@@ -375,6 +437,7 @@ AudioContext& CWallpaper::getAudioContext () const { return this->m_audioContext
 const WallpaperState& CWallpaper::getState () const { return this->m_state; }
 
 void CWallpaper::setScalingMode (WallpaperState::TextureUVsScaling mode) {
+    this->m_ownScaling = mode;
     this->m_state.setTextureUVsStrategy (mode);
 }
 

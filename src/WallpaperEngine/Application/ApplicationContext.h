@@ -15,6 +15,7 @@
 #include "WallpaperEngine/Data/JSON.h"
 
 #include "../Render/TextureProvider.h"
+#include "WallpaperEngine/Render/DisplaySettings.h"
 #include "WallpaperEngine/Render/WallpaperState.h"
 
 #include "WallpaperEngine/Data/Model/Project.h"
@@ -101,6 +102,7 @@ public:
 	float contrast = 1.0f;
 	float saturation = 1.0f;
 	glm::vec3 borderColour = { 0.0f, 0.0f, 0.0f };
+	WallpaperEngine::Render::DisplaySettings display = {};
     };
 
     struct {
@@ -149,6 +151,8 @@ public:
 	    std::map<std::string, float> screenSaturations;
 	    /** Border colour shown in empty/letterboxed areas for different screens (--border-colour) */
 	    std::map<std::string, glm::vec3> screenBorderColours;
+	    /** How to show the background (--display). The key is empty in window mode */
+	    std::map<std::string, WallpaperEngine::Render::DisplaySettings> screenDisplays;
 	    /** Playlists selected per screen */
 	    std::map<std::string, PlaylistDefinition> screenPlaylists;
 	    /** Playlist used in window mode */

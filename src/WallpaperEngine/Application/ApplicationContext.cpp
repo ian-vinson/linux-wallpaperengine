@@ -175,6 +175,9 @@ ApplicationContext::parseScalingMode (const std::string& value) {
     if (value == "fill") {
 	return Scaling::ZoomFillUVs;
     }
+    if (value == "original") {
+	return Scaling::OriginalSizeUVs;
+    }
     if (value == "default") {
 	return Scaling::DefaultUVs;
     }
@@ -270,7 +273,7 @@ ApplicationContext::ApplicationContext (int argc, char* argv[]) : m_argc (argc),
 
 // used by the options and by --capabilities, so they can't disagree
 constexpr std::array HWDEC_CHOICES = { "auto", "nvdec-copy", "vaapi-copy", "no" };
-constexpr std::array SCALING_CHOICES = { "stretch", "fit", "fill", "default" };
+constexpr std::array SCALING_CHOICES = { "stretch", "fit", "fill", "original", "default" };
 constexpr std::array CLAMP_CHOICES = { "clamp", "border", "repeat" };
 
 /**
@@ -466,7 +469,7 @@ void ApplicationContext::loadSettingsFromArgv () {
 	    "Scaling mode to use when rendering the background, this applies to the previous --window, --screen-root, "
 	    "or --screen-span output, or the default background if no other background is specified"
 	)
-	.choices (SCALING_CHOICES[0], SCALING_CHOICES[1], SCALING_CHOICES[2], SCALING_CHOICES[3])
+	.choices (SCALING_CHOICES[0], SCALING_CHOICES[1], SCALING_CHOICES[2], SCALING_CHOICES[3], SCALING_CHOICES[4])
 	.action ([this, &lastScreen] (const std::string& value) -> void {
 	    const auto mode = parseScalingMode (value);
 
@@ -478,6 +481,25 @@ void ApplicationContext::loadSettingsFromArgv () {
 		}
 	    } else {
 		this->settings.render.window.scalingMode = mode;
+	    }
+	})
+	.append ();
+    backgroundGroup.add_argument ("--display")
+	.help (
+	    "How to show the background as JSON, for example {\"zoom\": 120, \"flip-x\": true}. Applies to the same "
+	    "output as --scaling. See docs/CONTROL_SOCKET.md for everything there is"
+	)
+	.action ([this, &lastScreen] (const std::string& value) -> void {
+	    try {
+		const auto display = WallpaperEngine::Render::DisplaySettings::parse (nlohmann::json::parse (value));
+
+		if (lastScreen.rfind ("span:", 0) == 0 && !this->settings.general.spanGroups.empty ()) {
+		    this->settings.general.spanGroups.back ().display = display;
+		} else {
+		    this->settings.general.screenDisplays[lastScreen] = display;
+		}
+	    } catch (const std::exception& e) {
+		sLog.exception ("Invalid --display ", value, ": ", e.what ());
 	    }
 	})
 	.append ();

@@ -45,6 +45,9 @@ public:
     void setVolume (double volume);
     void setPaused ();
     void clearPaused ();
+    void setSpeed (double speed);
+    /** Without it the last picture stays at the end */
+    void setRepeat (bool repeat);
 
     void render () const;
 
@@ -71,6 +74,8 @@ protected:
     bool m_muted = false;
     bool m_untimed = false;
     bool m_paused = false;
+    double m_speed = 1.0;
+    bool m_repeat = true;
     std::optional<std::filesystem::path> m_file;
     std::optional<MemoryStreamProtocolUniquePtr> m_stream;
     uint32_t m_usageCount = 0;

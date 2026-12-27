@@ -28,6 +28,7 @@ public:
 
 protected:
     void renderFrame (const glm::ivec4& viewport) override;
+    void displayChanged () override;
 
     friend class CWallpaper;
 

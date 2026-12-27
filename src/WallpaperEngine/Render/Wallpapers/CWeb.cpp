@@ -243,9 +243,14 @@ void CWeb::updateMouse (const glm::ivec4& viewport) {
 
     CefMouseEvent evt;
     // Set mouse current position. Maybe clamps are not needed
-    evt.x = std::clamp (static_cast<int> (position.x - viewport.x), 0, viewport.z);
     // Convert from OpenGL coordinates (Y=0 at bottom) to CEF coordinates (Y=0 at top)
-    evt.y = viewport.w - std::clamp (static_cast<int> (position.y - viewport.y), 0, viewport.w);
+    const glm::dvec2 screen
+	= { (position.x - viewport.x) / viewport.z, 1.0 - (position.y - viewport.y) / viewport.w };
+    // the page may be moved, zoomed or flipped
+    const auto page = this->getState ().toWallpaper (glm::clamp (screen, 0.0, 1.0));
+
+    evt.x = std::clamp (static_cast<int> (std::lround (page.x * viewport.z)), 0, viewport.z);
+    evt.y = std::clamp (static_cast<int> (std::lround (page.y * viewport.w)), 0, viewport.w);
     // Send mouse position to cef
     this->m_browser->GetHost ()->SendMouseMoveEvent (evt, false);
 

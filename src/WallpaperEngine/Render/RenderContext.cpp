@@ -141,7 +141,7 @@ void RenderContext::setPause (const bool newState) const {
 
 void RenderContext::setVolume (const double volume) const {
     for (const auto& wallpaper : this->m_wallpapers | std::views::values) {
-	wallpaper->setVolume (volume);
+	wallpaper->setMasterVolume (volume);
     }
 }
 

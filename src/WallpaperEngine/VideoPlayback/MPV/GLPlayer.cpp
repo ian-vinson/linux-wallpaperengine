@@ -112,6 +112,35 @@ void GLPlayer::setPaused () {
     }
 }
 
+void GLPlayer::setSpeed (const double speed) {
+    this->m_speed = speed;
+
+    if (this->m_handle) {
+	mpv_set_property (this->m_handle, "speed", MPV_FORMAT_DOUBLE, &this->m_speed);
+    }
+}
+
+void GLPlayer::setRepeat (const bool repeat) {
+    if (repeat == this->m_repeat) {
+	return;
+    }
+
+    this->m_repeat = repeat;
+
+    if (!this->m_handle) {
+	return;
+    }
+
+    mpv_set_property_string (this->m_handle, "loop-file", repeat ? "inf" : "no");
+
+    int ended = 0;
+
+    // it waits at the end and wouldn't notice
+    if (repeat && mpv_get_property (this->m_handle, "eof-reached", MPV_FORMAT_FLAG, &ended) >= 0 && ended) {
+	mpv_command_string (this->m_handle, "seek 0 absolute");
+    }
+}
+
 void GLPlayer::clearPaused () {
     this->m_paused = false;
 
@@ -236,7 +265,10 @@ void GLPlayer::init () {
     // ensure video is muted and plays in a loop
     const auto& hwdec = this->getContext ().getApp ().getContext ().settings.render.hwdec;
     mpv_set_property_string (this->m_handle, "hwdec", hwdec.c_str ());
-    mpv_set_property_string (this->m_handle, "loop", "inf");
+    mpv_set_property_string (this->m_handle, "loop-file", this->m_repeat ? "inf" : "no");
+    mpv_set_property_string (this->m_handle, "keep-open", "yes");
+    mpv_set_property_string (this->m_handle, "keep-open-pause", "no");
+    mpv_set_property (this->m_handle, "speed", MPV_FORMAT_DOUBLE, &this->m_speed);
     mpv_set_property (this->m_handle, "volume", MPV_FORMAT_DOUBLE, &this->m_volume);
 
     // initialize gl context for mpv

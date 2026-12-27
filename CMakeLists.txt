@@ -431,6 +431,8 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Render/CWallpaper.h
     src/WallpaperEngine/Render/CWallpaper.cpp
     src/WallpaperEngine/Render/WallpaperState.h
+    src/WallpaperEngine/Render/DisplaySettings.cpp
+    src/WallpaperEngine/Render/DisplaySettings.h
     src/WallpaperEngine/Render/WallpaperState.cpp
     src/WallpaperEngine/Render/Wallpapers/CScene.h
     src/WallpaperEngine/Render/Wallpapers/CScene.cpp
@@ -595,6 +597,7 @@ if(BUILD_TESTING)
         ${COMMON_SOURCES}
 
         src/WallpaperEngine/Testing/Cases/ControlSocket.cpp
+        src/WallpaperEngine/Testing/Cases/DisplaySettings.cpp
         src/WallpaperEngine/Testing/Cases/Example.cpp
         src/WallpaperEngine/Testing/Render/TestingOpenGLDriver.cpp
         src/WallpaperEngine/Testing/Render/TestingOpenGLDriver.h

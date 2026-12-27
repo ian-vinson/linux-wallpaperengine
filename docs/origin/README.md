@@ -48,6 +48,9 @@ Compared with Wallpaper Engine and left out because no wallpaper visibly improve
 | `tools/compare/` | Our own; uses KWin's public ScreenShot2 D-Bus interface |
 | Control socket | Our own design, see `docs/CONTROL_SOCKET.md` |
 | `--capabilities`, pausing and sound while running | Our own design; uses the documented functions of SDL, mpv and CEF |
+| Display settings (position, zoom, flip, speed, colours) | Our own design. Positions work like CSS `background-position` (W3C CSS Backgrounds), hue is the `hueRotate` matrix of W3C Filter Effects, speed and repeat use mpv's documented `speed`, `loop-file` and `keep-open` |
+| Options, files, folders and sound for web wallpapers | Wallpaper Engine's public documentation for web wallpapers (docs.wallpaperengine.io) |
+| Picture options of scenes | `usertextures` in the material files names an option of `project.json`. Reproduced with 3233141951, 2067939514, 3462491575, 2902406982 and 3526096300: their author's picture was missing. 3233141951 now looks like the recording of the running program |
 | Textures cached per wallpaper | Reproduced with 2388299037 and 2183937834 on two monitors: both have a `materials/base.tex`, and the second monitor showed the first one's |
 | Shaders freed with their pass | Found with LeakSanitizer while changing wallpapers in a running engine |
 | `tools/compare/private.py` | Our own; uses bubblewrap's documented options |

@@ -29,14 +29,39 @@ An engine without this option doesn't print JSON.
 
 | `cmd` | Fields | What it does |
 |---|---|---|
-| `status` | | Answers with `protocol` (1), `commands`, `screens` (name and wallpaper path of each, also while a monitor is off), `active` (the ones that are on), `playback` (`paused`, `volume`, `muted` and `fps`) and `ready` (the wallpapers are being drawn) |
-| `set-wallpaper` | `screen`, `path`, optional `properties` and `scaling` | Replaces the wallpaper. Properties and scaling that aren't given go back to their defaults. The answer comes once the new wallpaper is loaded |
-| `set-properties` | `screen`, `properties` | Changes properties of the wallpaper that's already there |
+| `status` | | Answers with `protocol` (1), `commands`, `screens` (name and wallpaper path of each, also while a monitor is off), `active` (the ones that are on), `playback` (`paused`, `volume`, `muted` and `fps`), `sizes` (`width` and `height` of the wallpaper's picture by screen) and `ready` (the wallpapers are being drawn) |
+| `set-wallpaper` | `screen`, `path`, optional `properties`, `scaling` and `display` | Replaces the wallpaper. Properties, scaling and display settings that aren't given go back to their defaults. The answer comes once the new wallpaper is loaded |
+| `set-properties` | `screen`, `properties` | Changes properties of the wallpaper that's already there. Choosing another picture for a scene loads the scene again |
+| `set-display` | `screen`, `display` | Changes how the wallpaper is shown, see below. Everything that isn't given goes back to its default |
 | `set-playback` | optional `paused`, `volume` (0 to 100), `muted` and `fps` (0 for no limit) | Changes what is given, for all screens, and leaves the rest. While paused the last picture stays, there is no sound, and animations go on from the same place later. A new wallpaper or monitor is still drawn for a second. Web wallpapers only know sound on and off |
 | `pointer` | `screen`, `x`, `y`, optional `left` and `right` | Moves the pointer. `x` and `y` go from 0 to 1, starting at the top left corner; `left` and `right` are true while the button is down. No answer |
 | `subscribe` | | Answers with `connected`, and from then on sends the events below on this connection |
 
-`scaling` is `default`, `stretch`, `fit` or `fill`.
+`scaling` is `default`, `stretch`, `fit`, `fill` or `original` (one pixel of the wallpaper is one pixel of the screen).
+
+## Display settings
+
+`display` is an object, in `set-display`, in `set-wallpaper` and as `--display '<json>'` after a `--screen-root`. It
+works for every type of wallpaper unless the table says otherwise. Numbers outside the range are moved into it, anything
+else that makes no sense is a `bad-request` and changes nothing.
+
+| Field | Values | Default |
+|---|---|---|
+| `scaling` | As above | `default` |
+| `x`, `y` | 0 to 100. 0 puts the left or top edges of wallpaper and screen together, 50 the centres, 100 the right or bottom edges | 50 |
+| `zoom` | 10 to 1000 percent | 100 |
+| `flip-x`, `flip-y` | true or false | false |
+| `speed` | 5 to 1000 percent. Not for web wallpapers | 100 |
+| `volume` | 0 to 100, on top of the volume for all screens. Web wallpapers only know sound on and off | 100 |
+| `muted` | true or false | false |
+| `brightness`, `contrast`, `saturation` | 0 to 400 percent | 100 |
+| `hue` | -360 to 360 degrees | 0 |
+| `audio-response` | false: the wallpaper doesn't react to sound | true |
+| `repeat` | Videos only. false: stop at the last picture | true |
+| `border` | `#rrggbb`, the colour where the wallpaper doesn't reach | The wallpaper's own |
+
+A wallpaper that covers the screen covers it in every position. There is only a gap if the zoom or the scaling makes the
+wallpaper smaller than the screen.
 
 ## Events
 

@@ -20,7 +20,7 @@ constexpr int CONTROL_PROTOCOL = 1;
 
 /** Everything a client can ask for */
 constexpr auto CONTROL_COMMANDS = std::to_array<const char*> (
-    { "status", "set-wallpaper", "set-properties", "set-playback", "pointer", "subscribe" }
+    { "status", "set-wallpaper", "set-properties", "set-display", "set-playback", "pointer", "subscribe" }
 );
 
 class ControlSocket {
