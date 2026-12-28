@@ -18,6 +18,8 @@ class ScriptableObject : virtual public CObject {
 public:
     struct PropertyEntry {
 	DynamicValue& value;
+	/** Which of the animations of a puppet it belongs to, -1 if it is one of the layer itself */
+	int animationLayer = -1;
     };
 
     ScriptableObject (Wallpapers::CScene& scene, const Object& object);
@@ -37,8 +39,19 @@ public:
      * @return The pixel of the layer there, from its top left corner. Nothing if that's outside, or if it isn't solid
      */
     [[nodiscard]] std::optional<glm::vec2> findLocalPosition (const glm::vec2& position);
+    /** Scripts can ask for the points on a puppet too */
+    using CObject::attachmentMatrix;
     /** Where the middle of the layer is in the scene */
     [[nodiscard]] glm::mat4 getTransformMatrix () const;
+
+    /** What happens to the place of a layer that gets another parent */
+    enum class Move { KeepValues, KeepPlace, ToParent };
+    /**
+     * Moves with another layer from now on, or with none. Throws std::invalid_argument if that one moves with this
+     *
+     * @param attachment The point of the other's puppet to follow, empty for the layer itself
+     */
+    void setParent (const ScriptableObject* parent, const std::string& attachment, Move move);
 
     const std::map<std::string, PropertyEntry>& getProperties () const;
 
@@ -58,7 +71,7 @@ protected:
     // (C++ guarantees base ctors run first), so a subclass's own more-specific field naturally
     // replaces a base class's generic placeholder registered under the same name -- see
     // finalizeProperties() for why the actual script-queuing is deferred rather than done here.
-    void registerProperty (const std::string& name, DynamicValue& value);
+    void registerProperty (const std::string& name, DynamicValue& value, int animationLayer = -1);
 
     /** Same for a property that nothing else has a value for */
     void addProperty (const std::string& name, DynamicValueUniquePtr value);

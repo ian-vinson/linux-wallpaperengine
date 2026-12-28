@@ -77,10 +77,13 @@ JSValue layer_or_null (const SceneObject& container, const WallpaperEngine::Rend
 	  )
 	: JS_NULL;
 }
+}
 
-/** Layers can be given as themselves, by their name or by their place in the order they are drawn */
-ScriptableObject* resolve_layer (JSContext* ctx, const SceneObject& container, JSValueConst layer) {
-    const auto& objects = container.getScene ().getObjectsByRenderOrder ();
+std::span<const SceneObject::Setting> SceneObject::getSettings () { return SETTINGS; }
+
+ScriptableObject* SceneObject::findLayer (JSValueConst layer) const {
+    JSContext* ctx = this->m_engine.getContext ();
+    const auto& objects = this->m_scene.getObjectsByRenderOrder ();
 
     if (JS_IsNumber (layer)) {
 	int index = -1;
@@ -97,7 +100,7 @@ ScriptableObject* resolve_layer (JSContext* ctx, const SceneObject& container, J
     ScopeGuard guard ([=] { JS_FreeCString (ctx, name); });
 
     for (auto* object : objects) {
-	if (name != nullptr && !container.getScene ().isDestroyed (object->getId ()) && object->is<ScriptableObject> ()
+	if (name != nullptr && !this->m_scene.isDestroyed (object->getId ()) && object->is<ScriptableObject> ()
 	    && object->as<ScriptableObject> ()->getName () == name) {
 	    return object->as<ScriptableObject> ();
 	}
@@ -105,19 +108,15 @@ ScriptableObject* resolve_layer (JSContext* ctx, const SceneObject& container, J
 
     return nullptr;
 }
-}
-
-std::span<const SceneObject::Setting> SceneObject::getSettings () { return SETTINGS; }
-
 JSValue get_layer (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
     const auto* container = get_opaque (this_val);
-    return argc > 0 ? layer_or_null (*container, resolve_layer (ctx, *container, argv[0])) : JS_NULL;
+    return argc > 0 ? layer_or_null (*container, container->findLayer (argv[0])) : JS_NULL;
 }
 
 // it stays until all scripts of this frame have run
 JSValue scene_destroy_layer (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
     const auto* container = get_opaque (this_val);
-    const auto* layer = argc > 0 ? resolve_layer (ctx, *container, argv[0]) : nullptr;
+    const auto* layer = argc > 0 ? container->findLayer (argv[0]) : nullptr;
     return JS_NewBool (ctx, layer != nullptr && container->getMutableScene ().destroyObject (layer->getId ()));
 }
 
@@ -140,7 +139,7 @@ JSValue to_js (JSContext* ctx, const WallpaperEngine::Data::JSON::JSON& value) {
 
 JSValue scene_get_initial_layer_config (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
     const auto* container = get_opaque (this_val);
-    const auto* layer = argc > 0 ? resolve_layer (ctx, *container, argv[0]) : nullptr;
+    const auto* layer = argc > 0 ? container->findLayer (argv[0]) : nullptr;
 
     if (layer == nullptr) {
 	return JS_NULL;
@@ -298,13 +297,13 @@ JSValue scene_set_camera_transforms (JSContext* ctx, JSValueConst this_val, int 
 
 JSValue scene_get_layer_index (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
     const auto* container = get_opaque (this_val);
-    const auto* layer = argc > 0 ? resolve_layer (ctx, *container, argv[0]) : nullptr;
+    const auto* layer = argc > 0 ? container->findLayer (argv[0]) : nullptr;
     return JS_NewInt32 (ctx, layer != nullptr ? container->getScene ().getRenderOrderIndex (*layer) : -1);
 }
 
 JSValue scene_sort_layer (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
     const auto* container = get_opaque (this_val);
-    auto* layer = argc > 1 ? resolve_layer (ctx, *container, argv[0]) : nullptr;
+    auto* layer = argc > 1 ? container->findLayer (argv[0]) : nullptr;
     int index = 0;
 
     if (layer == nullptr || !JS_IsNumber (argv[1])) {

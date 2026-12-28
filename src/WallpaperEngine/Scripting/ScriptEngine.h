@@ -125,13 +125,19 @@ public:
     /** @return Whether the script still exists, thisLayer and thisObject are its own again if so */
     bool resumeScript (const std::optional<ScriptKey>& key);
     void leaveScript () { this->leaveModule (); }
+    /** Calls a function that a script gave us, as that script. Nothing happens if the script is gone */
+    void runCallback (const std::optional<ScriptKey>& key, JSValueConst callback);
 
     /** All options of the wallpaper with what they are set to now */
     JSValue buildUserPropertiesObject () const;
 
-    /** The effect or material scripts get, always the same one for the same place */
+    /** The effect, material or puppet animation scripts get, always the same one for the same place */
     JSValue getPart (const Owner& owner);
 
+    /** Calls a function of the running script every time the animation of a puppet reaches its end */
+    void addEndedCallback (const ScriptableObject& object, size_t animationLayer, JSValueConst callback);
+
+    const SceneObject& getSceneObject () const { return *m_sceneObject; }
     const JSObjectAdapters& getAdapters () const { return m_adapters; }
     const Render::Wallpapers::CScene& getScene () const { return m_scene; }
     const std::map<std::string, std::unique_ptr<Modules::ScriptModule>>& getModules () const { return m_modules; }
@@ -184,7 +190,18 @@ private:
     /** Where layers come that aren't in the scene file */
     std::map<int, int> m_dynamicOrder = {};
     int m_lastDynamicOrder = 0;
-    std::map<std::tuple<int, int, int>, JSValue> m_parts = {};
+    std::map<std::tuple<int, int, int, int>, JSValue> m_parts = {};
+
+    struct EndedCallback {
+	int layer;
+	size_t animationLayer;
+	std::optional<ScriptKey> script;
+	JSValue callback;
+	/** How often it had come to its end when we last looked */
+	int ends;
+    };
+    void runEndedCallbacks ();
+    std::vector<EndedCallback> m_endedCallbacks = {};
 
     std::optional<ScriptKey> m_runningKey = std::nullopt;
     LoadedModule* m_runningModule = nullptr;

@@ -8,6 +8,7 @@
 #include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
 #include <ranges>
+#include <stdexcept>
 
 using namespace WallpaperEngine::Render;
 using namespace WallpaperEngine::Scripting;
@@ -87,6 +88,55 @@ glm::mat4 ScriptableObject::getTransformMatrix () const {
     return glm::translate (result, glm::vec3 (this->getAlignmentOffset (), 0.0f));
 }
 
+void ScriptableObject::setParent (const ScriptableObject* parent, const std::string& attachment, const Move move) {
+    for (const CObject* other = parent; other != nullptr;) {
+	if (other == this) {
+	    throw std::invalid_argument ("Invalid parent configuration.");
+	}
+	const auto next = other->getObject ().parent;
+	other = next.has_value () ? this->getScene ().getObject (*next) : nullptr;
+    }
+
+    auto& object = const_cast<Object&> (this->getObject ());
+    const auto before = this->resolveTransform (object);
+
+    object.parent = parent != nullptr ? std::optional (parent->getId ()) : std::nullopt;
+    object.attachment = attachment;
+
+    // TODO: layers that keep their place in 3D scenes, where they can be turned around every axis
+    if (move == Move::KeepValues || (move == Move::KeepPlace && !this->getScene ().getCamera ().isOrthogonal ())) {
+	return;
+    }
+
+    auto* origin = this->findProperty ("origin");
+    auto* scale = this->findProperty ("scale");
+    auto* angles = this->findProperty ("angles");
+    glm::vec3 turned = angles->getVec3 ();
+    const auto set = [] (DynamicValue* value, const glm::vec3& to) { value->update (to, DynamicValue::UpdateSource::Script); };
+
+    // without a place of its own it is where the parent, or the point on it, is
+    set (origin, glm::vec3 (0.0f));
+    set (scale, glm::vec3 (1.0f));
+    if (move == Move::ToParent) {
+	set (angles, glm::vec3 (0.0f));
+	return;
+    }
+    set (angles, glm::vec3 (turned.x, turned.y, 0.0f));
+    const auto base = this->resolveTransform (object);
+    const auto divide = [] (const float a, const float b) { return b != 0.0f ? a / b : 0.0f; };
+    const glm::vec3 away = before.origin - base.origin;
+    const float cos = std::cos (base.angle);
+    const float sin = std::sin (base.angle);
+
+    turned.z = before.angle - base.angle;
+    set (origin,
+	 { divide (away.x * cos + away.y * sin, base.scale.x), divide (away.y * cos - away.x * sin, base.scale.y),
+	   divide (away.z, base.scale.z) });
+    set (scale,
+	 { divide (before.scale.x, base.scale.x), divide (before.scale.y, base.scale.y), divide (before.scale.z, base.scale.z) });
+    set (angles, turned);
+}
+
 std::optional<glm::vec2> ScriptableObject::findLocalPosition (const glm::vec2& position) {
     const auto size = this->findSize ();
     const auto* solid = this->findProperty ("solid");
@@ -119,10 +169,10 @@ const std::map<std::string, ScriptableObject::PropertyEntry>& ScriptableObject::
     return this->m_properties;
 }
 
-void ScriptableObject::registerProperty (const std::string& name, DynamicValue& value) {
+void ScriptableObject::registerProperty (const std::string& name, DynamicValue& value, const int animationLayer) {
     // it holds a reference, which can't be replaced
     this->m_properties.erase (name);
-    this->m_properties.emplace (name, PropertyEntry { .value = value });
+    this->m_properties.emplace (name, PropertyEntry { .value = value, .animationLayer = animationLayer });
 }
 
 void ScriptableObject::addProperty (const std::string& name, DynamicValueUniquePtr value) {
@@ -132,7 +182,9 @@ void ScriptableObject::addProperty (const std::string& name, DynamicValueUniqueP
 
 void ScriptableObject::finalizeProperties () {
     for (const auto& [name, entry] : this->m_properties) {
-	this->getScene ().getScriptEngine ().queueScript (name, entry.value, { .object = this }, getPropertyKind (name));
+	this->getScene ().getScriptEngine ().queueScript (
+	    name, entry.value, { .object = this, .animationLayer = entry.animationLayer }, getPropertyKind (name)
+	);
 	this->getScene ().queueAnimation (entry.value, *this);
     }
 }

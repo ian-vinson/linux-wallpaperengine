@@ -14,6 +14,7 @@ class CScene;
 }
 namespace WallpaperEngine::Scripting {
 class ScriptEngine;
+class ScriptableObject;
 class SceneObject {
 public:
     /** A setting of the scene, by its name in scene.json */
@@ -32,6 +33,8 @@ public:
 
     const Render::Wallpapers::CScene& getScene () const { return m_scene; }
     Render::Wallpapers::CScene& getMutableScene () const { return m_scene; }
+    /** Layers can be given as themselves, by their name or by their place in the order they are drawn */
+    [[nodiscard]] ScriptableObject* findLayer (JSValueConst layer) const;
     JSValue getInstance () const { return m_instance; }
     ScriptEngine& getEngine () const { return m_engine; }
 

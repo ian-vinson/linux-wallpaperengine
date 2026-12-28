@@ -12,5 +12,7 @@ JSValue layer_get_texture_animation (JSContext* ctx, JSValueConst this_val, int 
 JSValue layer_get_video_texture (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv);
 /** One of the animations that play on a puppet, by index or name */
 JSValue layer_get_animation_layer (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv);
+/** The object itself, for ScriptEngine::getPart which keeps it */
+JSValue create_animation_layer (JSContext* ctx, JSValueConst layer, int index);
 JSValue layer_get_animation_layer_count (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv);
 }

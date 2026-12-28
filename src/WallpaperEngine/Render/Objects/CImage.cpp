@@ -89,9 +89,9 @@ CImage::CImage (Wallpapers::CScene& scene, const Image& image) :
     for (size_t i = 0; i < image.animationLayers.size (); i++) {
 	const auto& layer = *image.animationLayers[i];
 	const std::string name = "animationlayers " + std::to_string (i) + " ";
-	this->registerProperty (name + "rate", *layer.rate->value);
-	this->registerProperty (name + "blend", *layer.blend->value);
-	this->registerProperty (name + "visible", *layer.visible->value);
+	this->registerProperty (name + "rate", *layer.rate->value, static_cast<int> (i));
+	this->registerProperty (name + "blend", *layer.blend->value, static_cast<int> (i));
+	this->registerProperty (name + "visible", *layer.visible->value, static_cast<int> (i));
     }
 
     // get scene width and height to calculate positions
@@ -477,6 +477,22 @@ void CImage::pauseAnimationLayer (const size_t layer) {
 float CImage::getAnimationLayerFrame (const size_t layer) const {
     const auto* animation = this->findAnimation (layer);
     return animation != nullptr ? animation->framePosition (this->getAnimationLayerPosition (layer), 1.0f) : 0.0f;
+}
+
+int CImage::getAnimationLayerEnds (const size_t layer) const {
+    const auto* animation = this->findAnimation (layer);
+    if (animation == nullptr || animation->tracks.front ().size () < 2) {
+	return 0;
+    }
+
+    const auto last = static_cast<float> (animation->tracks.front ().size () - 1);
+    const float ends = this->getAnimationLayerPosition (layer) * animation->fps / last;
+    // a mirrored one is only at its end every other time
+    return static_cast<int> (
+	animation->mode == PuppetPlayMode::Single	? (ends >= 1.0f ? 1.0f : 0.0f)
+	    : animation->mode == PuppetPlayMode::Mirror ? std::floor ((ends + 1.0f) / 2.0f)
+							: std::floor (ends)
+    );
 }
 
 void CImage::setAnimationLayerFrame (const size_t layer, const float frame) {

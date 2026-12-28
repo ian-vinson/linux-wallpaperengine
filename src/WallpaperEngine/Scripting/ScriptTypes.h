@@ -28,7 +28,10 @@ struct ScriptOwner {
     int effect = -1;
     /** Which material of the effect, -1 for the effect itself */
     int material = -1;
+    /** Which of the animations of a puppet, -1 for anything else */
+    int animationLayer = -1;
 };
+
 /** Scripts run in this order: layer by layer, each layer first, then its effects, with their materials last */
 struct ScriptKey {
     int order;

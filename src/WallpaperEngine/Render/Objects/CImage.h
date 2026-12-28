@@ -47,6 +47,12 @@ public:
     [[nodiscard]] bool isAnimationLayerPlaying (size_t layer) const;
     [[nodiscard]] float getAnimationLayerFrame (size_t layer) const;
     void setAnimationLayerFrame (size_t layer, float frame);
+    /** How often it came to its end since it started */
+    [[nodiscard]] int getAnimationLayerEnds (size_t layer) const;
+    [[nodiscard]] const Data::Parsers::PuppetModel& getPuppet () const { return this->m_puppet; }
+    /** Where the bones are now, seen from the middle of the layer (y up) */
+    [[nodiscard]] std::vector<glm::mat4> getBones () const { return this->m_puppet.boneTransforms (this->getPuppetPlayback ()); }
+    [[nodiscard]] std::optional<glm::mat4> attachmentMatrix (const std::string& name) const override;
     void setUsedByOthers () { this->m_usedByOthers = true; }
 
     [[nodiscard]] GLuint getSceneSpacePosition () const;
@@ -84,7 +90,6 @@ private:
     [[nodiscard]] std::vector<Data::Parsers::PuppetPlayback> getPuppetPlayback () const;
     [[nodiscard]] glm::vec2 computePuppetCanvasSize (const glm::vec2& size) const;
     void updatePuppetPositionBuffer ();
-    [[nodiscard]] std::optional<glm::mat4> attachmentMatrix (const std::string& name) const override;
     void setupPuppetGeometryCallback (Effects::CPass* pass) const;
     ResolvedTransform updateGeometryBuffers ();
     [[nodiscard]] glm::vec2 resolveGeometrySize (float sceneWidth, float sceneHeight, glm::vec3& origin) const;

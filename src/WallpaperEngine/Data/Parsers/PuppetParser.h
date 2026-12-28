@@ -23,6 +23,8 @@ struct PuppetBone {
     /** always lower than the bone's own index, -1 for roots */
     int parent = -1;
     glm::mat4 inverseBindWorld = glm::mat4 (1.0f);
+    /** often empty */
+    std::string name = {};
 };
 
 /** A named point on a bone that other layers can be fixed to */
@@ -87,6 +89,9 @@ struct PuppetModel {
      */
     [[nodiscard]] std::optional<glm::mat4>
     attachment (const std::string& name, const std::vector<PuppetPlayback>& playing) const;
+
+    /** @return Where every bone is with the given animations applied, the bind pose if there are none */
+    [[nodiscard]] std::vector<glm::mat4> boneTransforms (const std::vector<PuppetPlayback>& playing) const;
 
 private:
     /** Where every bone is with the given animations applied, there have to be some */

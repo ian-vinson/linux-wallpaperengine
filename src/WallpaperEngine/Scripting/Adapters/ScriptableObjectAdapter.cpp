@@ -14,6 +14,9 @@
 #include "WallpaperEngine/Scripting/ScriptEngine.h"
 #include "WallpaperEngine/Scripting/ScriptableObject.h"
 
+#include <algorithm>
+#define GLM_ENABLE_EXPERIMENTAL
+#include <glm/gtx/euler_angles.hpp>
 #include <ranges>
 
 using namespace WallpaperEngine::Render::Objects;
@@ -166,8 +169,140 @@ JSValue layer_get_transform_matrix (JSContext* ctx, JSValueConst self, int, JSVa
 			     : JS_NULL;
 }
 
-JSValue layer_not_supported (JSContext* ctx, JSValueConst, int, JSValueConst*) {
-    return JS_ThrowTypeError (ctx, "Attachments of puppets are not supported in scripts yet");
+/** Points on puppets can be given by their name or their index */
+std::string attachmentName (JSContext* ctx, const ScriptableObject& object, JSValueConst value) {
+    if (JS_IsNumber (value)) {
+	int index = -1;
+	JS_ToInt32 (ctx, &index, value);
+	const auto* image = object.is<CImage> () ? object.as<CImage> () : nullptr;
+	return image != nullptr && index >= 0 && static_cast<size_t> (index) < image->getPuppet ().attachments.size ()
+	    ? image->getPuppet ().attachments[index].name
+	    : "";
+    }
+
+    const char* text = JS_ToCString (ctx, value);
+    const std::string result = text != nullptr ? text : "";
+    JS_FreeCString (ctx, text);
+    return result;
+}
+
+// measured in the real program: the forms are (parent, stay) and (parent, attachment, stay). With a point to follow,
+// "stay" puts the layer right there. Names of points that don't exist count as none at all, numbers always as one
+JSValue layer_set_parent (JSContext* ctx, JSValueConst self, int argc, JSValueConst* argv) {
+    auto* object = ScriptableObjectAdapter::extract (self);
+
+    if (object == nullptr) {
+	return JS_UNDEFINED;
+    }
+
+    const auto* parent = argc > 0 ? containerOf (self)->engine.getSceneObject ().findLayer (argv[0]) : nullptr;
+    const bool named = argc > 1 && (JS_IsString (argv[1]) || JS_IsNumber (argv[1]));
+    const std::string attachment = named && parent != nullptr ? attachmentName (ctx, *parent, argv[1]) : "";
+    const bool attached = parent != nullptr && named
+	&& (JS_IsNumber (argv[1]) || parent->attachmentMatrix (attachment).has_value ());
+    const int last = argc > 2 || named ? 2 : 1;
+    const bool stay = argc > last && JS_ToBool (ctx, argv[last]) > 0;
+
+    try {
+	object->setParent (
+	    parent, attached ? attachment : "",
+	    !stay	 ? ScriptableObject::Move::KeepValues
+		: attached ? ScriptableObject::Move::ToParent
+			   : ScriptableObject::Move::KeepPlace
+	);
+    } catch (const std::exception& e) {
+	return JS_ThrowTypeError (ctx, "%s", e.what ());
+    }
+    return JS_UNDEFINED;
+}
+
+enum BoneValue { BoneCount, BoneIndex, BoneParent, BoneTransform, LocalBoneTransform, LocalBoneOrigin };
+
+JSValue layer_get_bone (JSContext* ctx, JSValueConst self, int argc, JSValueConst* argv, int what) {
+    const auto* object = ScriptableObjectAdapter::extract (self);
+    const auto* image = object != nullptr && object->is<CImage> () ? object->as<CImage> () : nullptr;
+    const auto& adapters = containerOf (self)->engine.getAdapters ();
+    const auto count = image != nullptr ? static_cast<int> (image->getPuppet ().bones.size ()) : 0;
+    int index = -1;
+
+    if (what == BoneCount) {
+	return JS_NewInt32 (ctx, count);
+    }
+
+    if (argc > 0 && JS_IsNumber (argv[0])) {
+	// the index is only there for names
+	if (what != BoneIndex) {
+	    JS_ToInt32 (ctx, &index, argv[0]);
+	}
+    } else if (const char* name = argc > 0 ? JS_ToCString (ctx, argv[0]) : nullptr; name != nullptr) {
+	for (int i = count - 1; i >= 0; i--) {
+	    index = image->getPuppet ().bones[i].name == name ? i : index;
+	}
+	JS_FreeCString (ctx, name);
+    }
+
+    const bool found = index >= 0 && index < count;
+    const int parent = found ? image->getPuppet ().bones[index].parent : -1;
+
+    if (what == BoneIndex) {
+	return JS_NewInt32 (ctx, found ? index : -1);
+    }
+    if (what == BoneParent) {
+	return JS_NewInt32 (ctx, parent);
+    }
+
+    // measured in the real program: bones that don't exist are where nothing is
+    glm::mat4 result (1.0f);
+    if (found) {
+	const auto bones = image->getBones ();
+	result = what == BoneTransform ? object->getTransformMatrix () * bones[index]
+	    : parent >= 0	       ? glm::inverse (bones[parent]) * bones[index]
+				       : bones[index];
+    }
+    return what == LocalBoneOrigin ? adapters.vec3->instantiate (DynamicValue (glm::vec3 (result[3]))) : adapters.mat4->wrap (result);
+}
+
+enum AttachmentValue { AttachmentIndex, AttachmentMatrix, AttachmentOrigin, AttachmentAngles };
+
+JSValue layer_get_attachment (JSContext* ctx, JSValueConst self, int argc, JSValueConst* argv, int what) {
+    const auto* object = ScriptableObjectAdapter::extract (self);
+
+    if (object == nullptr) {
+	return JS_UNDEFINED;
+    }
+
+    const std::string name = argc > 0 ? attachmentName (ctx, *object, argv[0]) : "";
+
+    if (what == AttachmentIndex) {
+	int index = -1;
+	if (object->is<CImage> () && argc > 0 && JS_IsString (argv[0])) {
+	    const auto& attachments = object->as<CImage> ()->getPuppet ().attachments;
+	    const auto match = std::ranges::find (attachments, name, &WallpaperEngine::Data::Parsers::PuppetAttachment::name);
+	    index = match != attachments.end () ? static_cast<int> (match - attachments.begin ()) : -1;
+	}
+	return JS_NewInt32 (ctx, index);
+    }
+
+    // measured in the real program: it's the layer itself if there is no such point
+    const glm::mat4 result = object->getTransformMatrix () * object->attachmentMatrix (name).value_or (glm::mat4 (1.0f));
+    const auto& adapters = containerOf (self)->engine.getAdapters ();
+
+    if (what == AttachmentMatrix) {
+	return adapters.mat4->wrap (result);
+    }
+    if (what == AttachmentOrigin) {
+	return adapters.vec3->instantiate (DynamicValue (glm::vec3 (result[3])));
+    }
+
+    glm::vec3 angles (0.0f);
+    glm::mat4 turn (1.0f);
+    for (int axis = 0; axis < 3; axis++) {
+	if (const float length = glm::length (glm::vec3 (result[axis])); length > 0.0f) {
+	    turn[axis] = result[axis] / length;
+	}
+    }
+    glm::extractEulerAngleZYX (turn, angles.z, angles.y, angles.x);
+    return adapters.vec3->instantiate (DynamicValue (glm::degrees (angles)));
 }
 
 enum Action { Play, Pause, Stop, IsPlaying };
@@ -379,9 +514,23 @@ JSValue ScriptableObjectAdapter::getPrototype (const ScriptableObject& object) {
     method (ImageLayer | ModelLayer, "getAnimationLayer", layer_get_animation_layer, 1);
     method (ImageLayer | ModelLayer, "getAnimationLayerCount", layer_get_animation_layer_count, 0);
     method (ParticleLayer, "emitParticles", particle_emit, 1);
-    method (Any, "getAttachmentMatrix", layer_not_supported, 1);
-    method (Any, "getAttachmentOrigin", layer_not_supported, 1);
-    method (Any, "getAttachmentAngles", layer_not_supported, 1);
+    method (Any, "setParent", layer_set_parent, 1);
+
+    const auto lookup = [&] (const char* name, JSCFunctionMagic* function, const int what) {
+	JS_SetPropertyStr (ctx, prototype, name, JS_NewCFunctionMagic (ctx, function, name, 1, JS_CFUNC_generic_magic, what));
+    };
+    lookup ("getAttachmentIndex", layer_get_attachment, AttachmentIndex);
+    lookup ("getAttachmentMatrix", layer_get_attachment, AttachmentMatrix);
+    lookup ("getAttachmentOrigin", layer_get_attachment, AttachmentOrigin);
+    lookup ("getAttachmentAngles", layer_get_attachment, AttachmentAngles);
+    if (kind == ImageLayer || kind == ModelLayer) {
+	lookup ("getBoneCount", layer_get_bone, BoneCount);
+	lookup ("getBoneIndex", layer_get_bone, BoneIndex);
+	lookup ("getBoneParentIndex", layer_get_bone, BoneParent);
+	lookup ("getBoneTransform", layer_get_bone, BoneTransform);
+	lookup ("getLocalBoneTransform", layer_get_bone, LocalBoneTransform);
+	lookup ("getLocalBoneOrigin", layer_get_bone, LocalBoneOrigin);
+    }
 
     return prototype;
 }

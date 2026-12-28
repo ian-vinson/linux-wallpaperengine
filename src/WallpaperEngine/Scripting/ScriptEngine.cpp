@@ -1,6 +1,7 @@
 #include "ScriptEngine.h"
 
 #include "Adapters/EffectAdapter.h"
+#include "Adapters/PlaybackAdapter.h"
 #include "Adapters/Mat3Adapter.h"
 #include "Adapters/Mat4Adapter.h"
 #include "Adapters/ScriptableObjectAdapter.h"
@@ -18,6 +19,7 @@
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Render/CObject.h"
 #include "WallpaperEngine/Render/Objects/CSound.h"
+#include "WallpaperEngine/Render/Objects/CImage.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
 #include "WallpaperEngine/Scripting/Builtins.generated.h"
 #include "quickjs.h"
@@ -328,6 +330,10 @@ ScriptEngine::~ScriptEngine () {
 	JS_FreeValue (this->m_context, module.module);
     }
 
+    for (const auto& ended : this->m_endedCallbacks) {
+	JS_FreeValue (this->m_context, ended.callback);
+    }
+
     for (const auto& part : this->m_parts | std::views::values) {
 	JS_FreeValue (this->m_context, part);
     }
@@ -486,7 +492,8 @@ void ScriptEngine::enterModule (const ScriptKey& key, LoadedModule& module) {
     JS_SetPropertyStr (this->m_context, this->m_globalThis, "thisLayer", layer ());
     JS_SetPropertyStr (
 	this->m_context, this->m_globalThis, "thisObject",
-	module.owner.effect >= 0 ? JS_DupValue (this->m_context, this->getPart (module.owner)) : layer ()
+	module.owner.effect >= 0 || module.owner.animationLayer >= 0
+	    ? JS_DupValue (this->m_context, this->getPart (module.owner)) : layer ()
     );
 }
 
@@ -506,13 +513,64 @@ bool ScriptEngine::resumeScript (const std::optional<ScriptKey>& key) {
     return true;
 }
 
+void ScriptEngine::runCallback (const std::optional<ScriptKey>& key, JSValueConst callback) {
+    if (key.has_value () && !this->resumeScript (key)) {
+	return;
+    }
+
+    const JSValue result = JS_Call (this->m_context, callback, JS_UNDEFINED, 0, nullptr);
+
+    if (JS_IsException (result)) {
+	logJSException (this->m_context, key.has_value () ? key->name.c_str () : "callback");
+    }
+
+    JS_FreeValue (this->m_context, result);
+    this->leaveModule ();
+}
+
+void ScriptEngine::addEndedCallback (
+    const ScriptableObject& object, const size_t animationLayer, JSValueConst callback
+) {
+    this->m_endedCallbacks.push_back ({
+	.layer = object.getId (),
+	.animationLayer = animationLayer,
+	.script = this->m_runningKey,
+	.callback = JS_DupValue (this->m_context, callback),
+	.ends = object.as<Render::Objects::CImage> ()->getAnimationLayerEnds (animationLayer),
+    });
+}
+
+void ScriptEngine::runEndedCallbacks () {
+    std::vector<std::pair<std::optional<ScriptKey>, JSValue>> due;
+
+    for (auto& ended : this->m_endedCallbacks) {
+	const int ends = this->m_scene.getObject (ended.layer)->as<Render::Objects::CImage> ()->getAnimationLayerEnds (
+	    ended.animationLayer
+	);
+	if (ends > ended.ends) {
+	    due.emplace_back (ended.script, JS_DupValue (this->m_context, ended.callback));
+	}
+	ended.ends = ends;
+    }
+
+    // they can add more of them
+    for (const auto& [script, callback] : due) {
+	this->runCallback (script, callback);
+	JS_FreeValue (this->m_context, callback);
+    }
+}
+
 JSValue ScriptEngine::getPart (const Owner& owner) {
     const auto [it, added]
-	= this->m_parts.try_emplace ({ owner.object->getId (), owner.effect, owner.material }, JS_UNDEFINED);
+	= this->m_parts.try_emplace (
+	    { owner.object->getId (), owner.effect, owner.material, owner.animationLayer }, JS_UNDEFINED
+	);
 
     if (added) {
 	const JSValue layer = this->m_adapters.object->instantiate (*owner.object);
-	it->second = owner.material >= 0 ? Adapters::create_material (this->m_context, layer, owner.effect, owner.material)
+	it->second = owner.animationLayer >= 0
+	    ? Adapters::create_animation_layer (this->m_context, layer, owner.animationLayer)
+	    : owner.material >= 0 ? Adapters::create_material (this->m_context, layer, owner.effect, owner.material)
 					 : Adapters::create_effect (this->m_context, layer, owner.effect);
 	JS_FreeValue (this->m_context, layer);
     }
@@ -645,6 +703,13 @@ void ScriptEngine::forgetObject (const ScriptableObject& object) {
 	JS_FreeValue (this->m_context, entry.second);
 	return true;
     });
+    std::erase_if (this->m_endedCallbacks, [this, &object] (const EndedCallback& ended) {
+	if (ended.layer != object.getId ()) {
+	    return false;
+	}
+	JS_FreeValue (this->m_context, ended.callback);
+	return true;
+    });
     this->m_dynamicOrder.erase (object.getId ());
     this->m_adapters.object->forget (object.getId ());
 }
@@ -694,6 +759,7 @@ void ScriptEngine::tick () {
     this->runPendingInits ();
 
     this->m_engineObject->tick ();
+    this->runEndedCallbacks ();
 
     for (auto& [key, module] : this->m_scriptModules) {
 	this->runForValue (key, module, "update");

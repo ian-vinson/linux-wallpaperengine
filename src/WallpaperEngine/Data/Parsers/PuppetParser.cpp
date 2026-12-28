@@ -165,7 +165,7 @@ void readSkeleton (Cursor& cursor, PuppetModel& model) {
     std::vector<PuppetBone> bones;
 
     for (uint32_t index = 0; index < count; index++) {
-	cursor.string (); // name, usually empty
+	const std::string name = cursor.string (); // usually empty
 	cursor.next<uint32_t> (); // flags
 	const auto parent = cursor.next<int32_t> ();
 
@@ -178,7 +178,7 @@ void readSkeleton (Cursor& cursor, PuppetModel& model) {
 	cursor.string (); // settings as JSON (IK, physics), empty in old versions
 
 	bindWorld.push_back (parent >= 0 ? bindWorld[parent] * local : local);
-	bones.push_back ({ .parent = parent, .inverseBindWorld = glm::inverse (bindWorld.back ()) });
+	bones.push_back ({ .parent = parent, .inverseBindWorld = glm::inverse (bindWorld.back ()), .name = name });
     }
 
     model.bones = std::move (bones);
@@ -437,6 +437,18 @@ std::vector<glm::mat4> PuppetModel::boneMatrices (const std::vector<PuppetPlayba
     return world;
 }
 
+std::vector<glm::mat4> PuppetModel::boneTransforms (const std::vector<PuppetPlayback>& playing) const {
+    if (!playing.empty ()) {
+	return this->boneMatrices (playing);
+    }
+
+    std::vector<glm::mat4> result;
+    for (const auto& bone : this->bones) {
+	result.push_back (glm::inverse (bone.inverseBindWorld));
+    }
+    return result;
+}
+
 std::optional<glm::mat4>
 PuppetModel::attachment (const std::string& name, const std::vector<PuppetPlayback>& playing) const {
     const auto match = std::ranges::find (this->attachments, name, &PuppetAttachment::name);
@@ -444,9 +456,7 @@ PuppetModel::attachment (const std::string& name, const std::vector<PuppetPlayba
 	return std::nullopt;
     }
 
-    const glm::mat4 bone = playing.empty () ? glm::inverse (this->bones[match->bone].inverseBindWorld)
-					    : this->boneMatrices (playing)[match->bone];
-    return bone * match->matrix;
+    return this->boneTransforms (playing)[match->bone] * match->matrix;
 }
 
 std::vector<glm::vec2> PuppetModel::pose (const std::vector<PuppetPlayback>& playing) const {

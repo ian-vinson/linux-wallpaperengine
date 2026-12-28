@@ -2,52 +2,21 @@
 
 #include "WallpaperEngine/Scripting/ScriptEngine.h"
 
-using namespace WallpaperEngine::Scripting::Modules;
+#include <string_view>
 
-#define min_f(a, b, c) (fminf (a, fminf (b, c)))
-#define max_f(a, b, c) (fmaxf (a, fmaxf (b, c)))
+using namespace WallpaperEngine::Scripting::Modules;
 
 static uint32_t MathModuleInstanceId = 0;
 std::map<uint32_t, MathModule&> mathModules;
 
-JSValue wemath_smoothstep (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv, int magic) {
-    if (argc != 3) {
-	return JS_ThrowTypeError (ctx, "smoothStep() expects 3 arguments");
-    }
+// Measured in the real program: they calculate with whatever they get, like any script
+constexpr std::string_view SMOOTH_STEP = "(min, max, value) => {"
+					 "const part = Math.min(Math.max((value - min) / (max - min), 0), 1);"
+					 "return part * part * (3 - 2 * part); }";
+constexpr std::string_view MIX = "(a, b, amount) => a + (b - a) * amount";
 
-    if (!JS_IsNumber (argv[0]) || !JS_IsNumber (argv[1]) || !JS_IsNumber (argv[2])) {
-	return JS_ThrowTypeError (ctx, "smoothStep() expects 3 numeric arguments");
-    }
-
-    double edge0 = 0.0f;
-    double edge1 = 1.0f;
-    double x = 0.0f;
-
-    JS_ToFloat64 (ctx, &edge0, argv[0]);
-    JS_ToFloat64 (ctx, &edge1, argv[1]);
-    JS_ToFloat64 (ctx, &x, argv[2]);
-
-    return JS_NewFloat64 (ctx, glm::smoothstep (edge0, edge1, x));
-}
-
-JSValue wemath_mix (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv, int magic) {
-    if (argc != 3) {
-	return JS_ThrowTypeError (ctx, "mix() expects 3 arguments");
-    }
-
-    if (!JS_IsNumber (argv[0]) || !JS_IsNumber (argv[1]) || !JS_IsNumber (argv[2])) {
-	return JS_ThrowTypeError (ctx, "mix() expects 3 numeric arguments");
-    }
-
-    double a = 0.0f;
-    double b = 1.0f;
-    double value = 0.0f;
-
-    JS_ToFloat64 (ctx, &a, argv[0]);
-    JS_ToFloat64 (ctx, &b, argv[1]);
-    JS_ToFloat64 (ctx, &value, argv[2]);
-
-    return JS_NewFloat64 (ctx, glm::mix (a, b, value));
+JSValue compile (JSContext* ctx, const std::string_view source) {
+    return JS_Eval (ctx, source.data (), source.size (), "<WEMath>", JS_EVAL_TYPE_GLOBAL);
 }
 
 // Called lazily by QuickJS the first time this module is evaluated (not at JS_NewCModule time),
@@ -60,13 +29,8 @@ int wemath_init (JSContext* ctx, JSModuleDef* m) {
 	    continue;
 	}
 
-	JS_SetModuleExport (
-	    ctx, m, "smoothStep",
-	    JS_NewCFunctionMagic (ctx, wemath_smoothstep, "smoothStep", 3, JS_CFUNC_generic_magic, id)
-	);
-	JS_SetModuleExport (
-	    ctx, m, "mix", JS_NewCFunctionMagic (ctx, wemath_mix, "mix", 3, JS_CFUNC_generic_magic, id)
-	);
+	JS_SetModuleExport (ctx, m, "smoothStep", compile (ctx, SMOOTH_STEP));
+	JS_SetModuleExport (ctx, m, "mix", compile (ctx, MIX));
 	JS_SetModuleExport (ctx, m, "deg2rad", JS_NewFloat64 (ctx, 0.01745329251994329576923690768489));
 	JS_SetModuleExport (ctx, m, "rad2deg", JS_NewFloat64 (ctx, 57.295779513082320876798154814105));
 

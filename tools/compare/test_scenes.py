@@ -435,6 +435,73 @@ PARTICLES = [
     "shared.particles === 'true true false'",
 ]
 
+OPTIONS = [
+    # what the script "Options" notes: calculating with anything, like in every script, and options it can write to
+    "shared.mixed === '2|1 2 3NaN|11|0.15625'",
+    "shared.options === '3 true 5 6 s,q'",
+    "(() => { const old = console.error; console.error = () => 5; const good = console.error() === 5; console.error = old; "
+    "return good; })()",
+]
+PARENTS = [
+    "shared.parents === '-700 200 0/100 0 0/0.5 0.5 1/Invalid parent configuration./par/null'",
+]
+PUPPETS = [
+    # scripts on an animation of a puppet have that as their object
+    "shared.puppet === 'function false true one 10 10 1'",
+    "shared.ended === 1",
+    "(() => { const l = thisScene.getLayer('Bent'); return l.getBoneCount() === 2 && l.getBoneIndex('arm') === 1 "
+    "&& l.getBoneIndex('no') === -1 && l.getBoneIndex(1) === -1 && l.getBoneParentIndex('arm') === 0; })()",
+    # turned by 28.6 degrees around a place 10 pixels to the right, on a layer that is twice as big
+    "(() => { const m = thisScene.getLayer('Bent').getBoneTransform('arm').m; return Math.abs(m[0] - 2 * Math.cos(0.5)) < 0.001 "
+    "&& Math.abs(m[12] + 880) < 0.01 && Math.abs(m[13] - 300) < 0.01; })()",
+    "'' + thisScene.getLayer('Bent').getLocalBoneOrigin(1) === '10 0 0' && thisLayer.getBoneCount() === 0",
+    "(() => { const l = thisScene.getLayer('Bent'), o = l.getAttachmentOrigin('hand'); return l.getAttachmentIndex('hand') === 0 "
+    "&& l.getAttachmentIndex('no') === -1 && Math.abs(o.x + 871.22) < 0.01 && Math.abs(o.y - 304.79) < 0.01 "
+    "&& Math.abs(l.getAttachmentAngles(0).z - 28.648) < 0.01 && '' + l.getAttachmentOrigin('no') === '-900 300 0'; })()",
+    # goes right to the point it is attached to
+    "(() => { const k = thisScene.getLayer('Held'); k.setParent('Bent', 'hand', true); const o = k.getTransformMatrix().translation(); "
+    "return '' + k.origin + k.scale === '0 0 01 1 1' && Math.abs(o.x + 871.22) < 0.01; })()",
+]
+
+
+def puppet():
+    """A square on two bones. The second one is 10 pixels to the right and turns by a radian in a second"""
+    def floats(*values):
+        return struct.pack(f"<{len(values)}f", *values)
+
+    def ints(*values):
+        return struct.pack(f"<{len(values)}i", *values)
+
+    def text(value):
+        return value.encode() + b"\0"
+
+    def moved(x):
+        return floats(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, 0, 1)
+
+    def animation(identifier, mode):
+        data = ints(identifier, 0) + text("Turn") + text(mode) + floats(10) + ints(10, 0, 2)
+        for bone in (0, 1):
+            data += ints(0, 11 * 36)
+            data += b"".join(floats(10 * bone, 0, 0, 0, 0, bone * frame / 10, 1, 1, 1) for frame in range(11))
+        return data + bytes(36)
+
+    corners = [(-50, -50, 0), (50, -50, 0), (50, 50, 1), (-50, 50, 1)]
+    vertices = b"".join(floats(x, y, 0, 0, 0, 1, 1, 0, 0, 1) + ints(bone, 0, 0, 0)
+                        + floats(1, 0, 0, 0, (x + 50) / 100, (50 - y) / 100) for x, y, bone in corners)
+    data = text("MDLV0023") + ints(0x1800009, 1, 1) + text("materials/bent.json") + bytes(28)
+    data += ints(0x180000f, len(vertices)) + vertices + ints(12) + struct.pack("<6H", 0, 1, 2, 0, 2, 3)
+    data += b"\0\1" + ints(16, 0, 0, 0, 6, 0)
+    for name, content in (
+        ("MDLS0004", ints(2) + text("root") + ints(1, -1, 64) + moved(0) + text("") + text("arm") + ints(1, 0, 64) + moved(10)
+         + text("")),
+        ("MDAT0001", struct.pack("<2H", 1, 1) + text("hand") + moved(5)),
+        ("MDLA0006", ints(2) + animation(1, "loop") + animation(2, "single")),
+    ):
+        data += text(name)
+        # where the next one starts
+        data += ints(len(data) + 4 + len(content)) + content
+    return data
+
 
 def answering(folder):
     """One small square for every answer, green if it is right"""
@@ -477,6 +544,34 @@ export function init() {
             "export function cursorEnter(event) { note(event); }\n" \
             "export function cursorMove(event) { note(event); }\n" \
             "export function cursorLeave() { shared.NAME = 'left'; }"
+    options = """import * as WEMath from 'WEMath';
+export var scriptProperties = createScriptProperties().addSlider({name: 's', label: 's', value: 3, min: 0, max: 9}).finish();
+export function init() {
+    shared.mixed = [WEMath.mix(1, 3, 0.5), WEMath.mix(new Vec3(1, 2, 3), 5, 0.5), WEMath.mix('1', '3', 0.5),
+                    WEMath.smoothStep('0', '4', '1')].join('|');
+    const notes = [scriptProperties.s, scriptProperties.hasOwnProperty('s')];
+    scriptProperties.s = 5;
+    scriptProperties.q = 6;
+    shared.options = [...notes, scriptProperties.s, scriptProperties.q, Object.keys(scriptProperties)].join(' ');
+}"""
+    parents = """
+export function init() {
+    const kid = thisScene.getLayer('kid'), par = thisScene.getLayer('par'), notes = [];
+    kid.setParent(par); notes.push(kid.origin);
+    kid.setParent(null); kid.setParent('par', true); notes.push(kid.origin, kid.scale);
+    try { par.setParent(kid); } catch (error) { notes.push(error.message); }
+    notes.push(kid.getParent().name);
+    kid.setParent(undefined); notes.push(kid.getParent());
+    shared.parents = notes.map(String).join('/');
+}"""
+    bent = """
+export function init(value) {
+    shared.puppet = [typeof thisObject.addEndedCallback, thisObject === thisLayer, thisObject === thisLayer.getAnimationLayer(0),
+                     thisObject.name, thisObject.frameCount, thisObject.fps, thisObject.duration].join(' ');
+    thisObject.addEndedCallback(() => { shared.ended = (shared.ended || 0) + 1; });
+    return value;
+}"""
+    still = "export function init(value) { thisObject.pause(); thisObject.setFrame(5); return value; }"
     # two seconds are over when the picture is taken
     dots = "let time = 0, step = 0; const notes = [];\n" \
            "export function update() { time += engine.frametime; const all = [() => { thisLayer.pause(); }, " \
@@ -496,6 +591,11 @@ export function init() {
 
     def listening(name, origin, **settings):
         return {"origin": {"value": origin, "script": mouse.replace("NAME", name)}, **settings}
+
+    def bending(identifier, name, animation, script):
+        return {"id": identifier, "name": name, "image": "models/bent.json", "origin": "-900 300 0", "scale": "2 2 1",
+                "size": "100 100", "animationlayers": [{"id": 1, "animation": animation, "name": "one", "additive": False,
+                                                        "blend": 1.0, "rate": 1.0, "visible": {"value": True, "script": script}}]}
 
     objects = [
         {"id": 1, "name": "Text", "text": {"value": "Hello", "script": text}, "font": "systemfont_arial",
@@ -522,9 +622,17 @@ export function init() {
               "export function update(value) { time += engine.frametime; return time > 1 ? new Vec3(900, 0, 0) : value; }"}),
         {"id": 30, "name": "Dots", "particle": "particles/dots.json",
          "origin": {"value": "-500 0 0", "script": dots}},
+        solid(40, "Options", {"value": "0 0 0", "script": options}),
+        solid(41, "par", "-900 200 0", scale="2 2 1"),
+        solid(42, "kid", "-700 200 0"),
+        solid(43, "Parents", {"value": "0 0 0", "script": parents}),
+        bending(44, "Once", 2, bent),
+        bending(45, "Bent", 1, still),
+        solid(46, "Held", "-700 200 0"),
     ]
     expected = {}
-    for index, answer in enumerate(ANSWERS + VECTORS + LAYERS + ENGINE + TIMELINES + CURSOR + PARTICLES):
+    for index, answer in enumerate(ANSWERS + VECTORS + LAYERS + ENGINE + TIMELINES + CURSOR + PARTICLES + OPTIONS + PARENTS
+                                       + PUPPETS):
         x, y = 30 + index % 40 * 30, 30 + index // 40 * 30
         objects.append({"id": 100 + index, "name": f"Answer {index}", "image": "models/util/solidlayer.json",
                         "size": "20 20", "origin": f"{x} {720 - y} 0",
@@ -540,7 +648,11 @@ export function init() {
         "initializer": [{"id": 2, "name": "lifetimerandom", "min": 100, "max": 100}], "operator": [],
         "renderer": [{"id": 6, "name": "sprite"}], "maxcount": 100, "material": "materials/dot.json"}),
         ("materials/dot.json", {"passes": [{"shader": "genericparticle", "blending": "translucent", "cullmode": "nocull",
-                                            "depthtest": "disabled", "depthwrite": "disabled", "textures": ["util/white"]}]})])
+                                            "depthtest": "disabled", "depthwrite": "disabled", "textures": ["util/white"]}]}),
+        ("models/bent.json", {"width": 100, "height": 100, "material": "materials/bent.json", "puppet": "models/bent_puppet.mdl"}),
+        ("models/bent_puppet.mdl", puppet()),
+        ("materials/bent.json", {"passes": [{"shader": "genericimage4", "blending": "translucent", "cullmode": "nocull", "combos": {},
+                                             "depthtest": "disabled", "depthwrite": "disabled", "textures": ["util/white"]}]})])
     return expected
 
 

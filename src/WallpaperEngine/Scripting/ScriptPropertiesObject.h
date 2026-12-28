@@ -31,6 +31,5 @@ protected:
     JSClassID m_propertiesClassId;
     JSClassDef m_propertiesDefinition;
     JSValue m_propertiesPrototype;
-    JSClassExoticMethods m_exoticMethods;
 };
 }

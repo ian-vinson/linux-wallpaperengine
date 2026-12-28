@@ -14,6 +14,7 @@
 
 using namespace WallpaperEngine::Render;
 using namespace WallpaperEngine::Render::Objects;
+using namespace WallpaperEngine::Scripting;
 using namespace WallpaperEngine::Scripting::Adapters;
 
 namespace {
@@ -311,6 +312,14 @@ JSValue animation_layer_value (JSContext* ctx, JSValueConst, int argc, JSValueCo
     return JS_UNDEFINED;
 }
 
+JSValue animation_layer_ended (JSContext* ctx, JSValueConst, int argc, JSValueConst* argv, int, JSValueConst* bound) {
+    if (const auto* object = ScriptableObjectAdapter::extract (bound[BoundLayer]);
+	object != nullptr && argc > 0 && JS_IsFunction (ctx, argv[0])) {
+	object->getScene ().getScriptEngine ().addEndedCallback (*object, JS_VALUE_GET_INT (bound[BoundIndex]), argv[0]);
+    }
+    return JS_UNDEFINED;
+}
+
 JSValue animation_layer_timeline (JSContext* ctx, JSValueConst, int argc, JSValueConst* argv, int, JSValueConst* bound) {
     return find_timeline (ctx, bound[BoundLayer], argc, argv);
 }
@@ -405,11 +414,23 @@ JSValue WallpaperEngine::Scripting::Adapters::layer_get_animation_layer (
 	return JS_NULL;
     }
 
-    const JSValue result = create (ctx, this_val, PuppetSource, index);
-    JSValueConst bound[] = { this_val, JS_NewInt32 (ctx, PuppetSource), JS_NewInt32 (ctx, index) };
+    return JS_DupValue (
+	ctx, object->getScene ().getScriptEngine ().getPart (
+		 { .object = const_cast<ScriptableObject*> (object), .animationLayer = index }
+	     )
+    );
+}
+
+JSValue WallpaperEngine::Scripting::Adapters::create_animation_layer (JSContext* ctx, JSValueConst layer, const int index) {
+    const auto& layers = ScriptableObjectAdapter::extract (layer)->as<CImage> ()->getImage ().animationLayers;
+    const JSValue result = create (ctx, layer, PuppetSource, index);
+    JSValueConst bound[] = { layer, JS_NewInt32 (ctx, PuppetSource), JS_NewInt32 (ctx, index) };
     JS_SetPropertyStr (ctx, result, "name", JS_NewString (ctx, layers[index]->name.c_str ()));
     accessor (ctx, result, "visible", animation_layer_value, animation_layer_value, 0, 2, bound);
     accessor (ctx, result, "blend", animation_layer_value, animation_layer_value, 1, 3, bound);
+    JS_SetPropertyStr (
+	ctx, result, "addEndedCallback", JS_NewCFunctionData (ctx, animation_layer_ended, 1, 0, BoundCount, bound)
+    );
     JS_SetPropertyStr (
 	ctx, result, "getAnimation", JS_NewCFunctionData (ctx, animation_layer_timeline, 1, 0, BoundCount, bound)
     );

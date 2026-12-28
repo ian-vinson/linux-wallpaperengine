@@ -571,27 +571,10 @@ JSValue EngineObject::registerAudioBuffers (int32_t resolution) {
 void EngineObject::run (const Timeout& timeout) {
     JSContext* ctx = this->m_engine.getContext ();
 
-    // a layer that was destroyed doesn't need them anymore
-    if (timeout.script.has_value () && !this->m_engine.resumeScript (timeout.script)) {
-	return;
-    }
-
     // it can clear itself, which would free it while it runs
     const JSValue callback = JS_DupValue (ctx, timeout.callback);
-    const std::string name = timeout.script.has_value () ? timeout.script->name : "timer";
-    const JSValue result = JS_Call (ctx, callback, JS_UNDEFINED, 0, nullptr);
-
-    if (JS_IsException (result)) {
-	const JSValue exception = JS_GetException (ctx);
-	const char* text = JS_ToCString (ctx, exception);
-	sLog.error ("ScriptEngine [", name, "]: ", text != nullptr ? text : "<unknown error>");
-	JS_FreeCString (ctx, text);
-	JS_FreeValue (ctx, exception);
-    }
-
-    JS_FreeValue (ctx, result);
+    this->m_engine.runCallback (timeout.script, callback);
     JS_FreeValue (ctx, callback);
-    this->m_engine.leaveScript ();
 }
 
 void EngineObject::tick () {

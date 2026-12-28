@@ -7,6 +7,9 @@
 #include "WallpaperEngine/Data/Utils/ScopeGuard.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
 
+#include <ranges>
+#include <set>
+
 using namespace WallpaperEngine::Scripting;
 using namespace WallpaperEngine::Data::Builders;
 
@@ -31,12 +34,13 @@ struct OpaqueScriptProperties {
     std::map<std::string, JSValue> defaults;
 };
 
-JSValue scriptproperties_property_get (JSContext* ctx, JSValueConst obj_val, JSAtom atom, JSValueConst receiver) {
+/** One option, which is always what the wallpaper has at the moment. data: the options, and the name of this one */
+JSValue scriptproperties_property_get (JSContext* ctx, JSValueConst, int, JSValueConst*, int, JSValueConst* data) {
     JSClassID classId = 0;
 
-    auto* container = static_cast<OpaqueScriptPropertiesInstance*> (JS_GetAnyOpaque (obj_val, &classId));
+    auto* container = static_cast<OpaqueScriptPropertiesInstance*> (JS_GetAnyOpaque (data[0], &classId));
 
-    const char* name = JS_AtomToCString (ctx, atom);
+    const char* name = JS_ToCString (ctx, data[1]);
 
     if (name == nullptr) {
 	return JS_EXCEPTION;
@@ -73,14 +77,16 @@ JSValue scriptproperties_property_get (JSContext* ctx, JSValueConst obj_val, JSA
     }
 }
 
-int scriptproperties_property_set (
-    JSContext* ctx, JSValueConst obj_val, JSAtom atom, JSValueConst val, JSValueConst receiver, int flags
+/** Measured in the real program: scripts can put anything there, which only they see */
+JSValue scriptproperties_property_set (
+    JSContext* ctx, JSValueConst self, int argc, JSValueConst* argv, int, JSValueConst* data
 ) {
-    // do not support setting properties
-    const char* name = JS_AtomToCString (ctx, atom);
-    JS_ThrowTypeError (ctx, "Cannot assign to read-only scriptProperties property '%s'", name != nullptr ? name : "?");
-    JS_FreeCString (ctx, name);
-    return -1;
+    if (argc > 0 && JS_IsObject (self)) {
+	const JSAtom atom = JS_ValueToAtom (ctx, data[1]);
+	JS_DefinePropertyValue (ctx, self, atom, JS_DupValue (ctx, argv[0]), JS_PROP_C_W_E);
+	JS_FreeAtom (ctx, atom);
+    }
+    return JS_UNDEFINED;
 }
 
 // Builds a JS Vec3 instance from a "r g b" WE color string, matching what scripts expect to read
@@ -154,15 +160,36 @@ JSValue scriptpropertiescreator_finish (JSContext* ctx, JSValueConst this_val, i
     }
 
     // create a new object based off the properties in the dynamic value and call it a day
-    JSValue result = JS_NewObjectClass (ctx, container->object.getPropertiesClassId ());
+    std::set<std::string> names;
+    for (const auto& name : defaults | std::views::keys) {
+	names.insert (name);
+    }
+    for (const auto& name : module->value.getProperties () | std::views::keys) {
+	names.insert (name);
+    }
+
+    const JSValue instance = JS_NewObjectClass (ctx, container->object.getPropertiesClassId ());
     JS_SetOpaque (
-	result,
+	instance,
 	new OpaqueScriptPropertiesInstance {
 	    .object = container->object,
 	    .value = container->object.getEngine ().getRunningModule ()->value,
 	    .defaults = std::move (defaults),
 	}
     );
+
+    const JSValue result = JS_NewObject (ctx);
+    for (const auto& name : names) {
+	const JSAtom atom = JS_NewAtom (ctx, name.c_str ());
+	JSValue data[] = { instance, JS_NewString (ctx, name.c_str ()) };
+	JS_DefinePropertyGetSet (
+	    ctx, result, atom, JS_NewCFunctionData (ctx, scriptproperties_property_get, 0, 0, 2, data),
+	    JS_NewCFunctionData (ctx, scriptproperties_property_set, 1, 0, 2, data), JS_PROP_ENUMERABLE | JS_PROP_CONFIGURABLE
+	);
+	JS_FreeValue (ctx, data[1]);
+	JS_FreeAtom (ctx, atom);
+    }
+    JS_FreeValue (ctx, instance);
 
     return result;
 }
@@ -218,10 +245,6 @@ ScriptPropertiesObject::ScriptPropertiesObject (ScriptEngine& engine, Render::Wa
     m_propertiesClassId (0) {
     scriptPropertiesObjectInstances.emplace (this->m_instanceId, *this);
 
-    this->m_exoticMethods = {
-	.get_property = scriptproperties_property_get,
-	.set_property = scriptproperties_property_set,
-    };
     this->m_creatorDefinition = {
 	.class_name = "IScriptPropertiesCreator",
 	.finalizer = scriptpropertiescreator_finalizer,
@@ -233,7 +256,6 @@ ScriptPropertiesObject::ScriptPropertiesObject (ScriptEngine& engine, Render::Wa
     this->m_propertiesDefinition = {
 	.class_name = "IScriptProperties",
 	.finalizer = scriptproperties_finalizer,
-	.exotic = &this->m_exoticMethods,
     };
     JS_NewClassID (this->m_engine.getRuntime (), &this->m_propertiesClassId);
     JS_NewClass (this->m_engine.getRuntime (), this->m_propertiesClassId, &this->m_propertiesDefinition);
