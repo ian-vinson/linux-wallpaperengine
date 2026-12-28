@@ -1491,7 +1491,11 @@ void WallpaperApplication::render () {
 	// keep track of the previous frame's time
 	g_TimeLast = g_Time;
 	// calculate the current time value
-	g_Time = m_videoDriver->getRenderTime () - this->m_timePaused;
+	const float now = m_videoDriver->getRenderTime () - this->m_timePaused;
+	if (!this->m_timeStarted.has_value ()) {
+	    this->m_timeStarted = now;
+	}
+	g_Time = now - *this->m_timeStarted;
 	// update audio recorder
 	m_audioDriver->update ();
 	// update the media source
