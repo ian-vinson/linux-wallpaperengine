@@ -384,7 +384,7 @@ ImageAnimationLayerUniquePtr ObjectParser::parseAnimationLayer (const JSON& it, 
     });
 }
 
-ParticleUniquePtr ObjectParser::parseParticle (const JSON& it, const Project& project, ObjectData base) {
+ParticleUniquePtr ObjectParser::parseParticle (const JSON& it, const Project& project, ObjectData base, const int depth) {
     try {
 	const auto& properties = project.properties;
 	const auto particleIt = it.find ("particle");
@@ -518,7 +518,7 @@ ParticleUniquePtr ObjectParser::parseParticle (const JSON& it, const Project& pr
 	const auto childrenIt = particleJson.optional ("children");
 	if (childrenIt.has_value () && childrenIt->is_array ()) {
 	    for (const auto& child : *childrenIt) {
-		children.push_back (parseParticleChild (child, project));
+		children.push_back (parseParticleChild (child, project, depth + 1));
 	    }
 	}
 
@@ -908,7 +908,7 @@ ParticleControlPoint ObjectParser::parseParticleControlPoint (const JSON& it) {
     };
 }
 
-ParticleChild ObjectParser::parseParticleChild (const JSON& it, const Project& project) {
+ParticleChild ObjectParser::parseParticleChild (const JSON& it, const Project& project, const int depth) {
     std::string particleFile = "";
     const auto particleIt = it.find ("particle");
     if (particleIt != it.end () && particleIt->is_string ()) {
@@ -947,6 +947,30 @@ ParticleChild ObjectParser::parseParticleChild (const JSON& it, const Project& p
 	return defaultValue;
     };
 
+    // the file is in the name. Files can name each other, so this has to end somewhere
+    constexpr int DEEPEST_CHILD = 8;
+    const std::string& file = particleFile.empty () ? name : particleFile;
+    std::shared_ptr<Particle> particle = nullptr;
+    if (!file.empty () && depth <= DEEPEST_CHILD) {
+	JSON child = JSON::object ();
+	child["particle"] = file;
+	particle = parseParticle (
+	    child, project,
+	    ObjectData {
+		.id = -1,
+		.name = file,
+		.dependencies = {},
+		.parent = std::nullopt,
+		.origin = Builders::UserSettingBuilder::fromValue (glm::vec3 (0.0f)),
+		.groupScale = Builders::UserSettingBuilder::fromValue (glm::vec3 (1.0f)),
+		.groupAngles = Builders::UserSettingBuilder::fromValue (glm::vec3 (0.0f)),
+		.groupVisible = Builders::UserSettingBuilder::fromValue (true),
+		.parallaxDepth = Builders::UserSettingBuilder::fromValue (glm::vec2 (0.0f)),
+	    },
+	    depth
+	);
+    }
+
     return ParticleChild {
 	.type = type,
 	.name = name,
@@ -957,6 +981,7 @@ ParticleChild ObjectParser::parseParticleChild (const JSON& it, const Project& p
 	.origin = parseVec3 ("origin", glm::vec3 (0.0f)),
 	.scale = parseVec3 ("scale", glm::vec3 (1.0f)),
 	.particleFile = particleFile,
+	.particle = std::move (particle),
     };
 }
 

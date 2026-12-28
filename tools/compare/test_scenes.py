@@ -5,8 +5,10 @@
 
 "flat" has a camera that two scripts move, "deep" is a 3D scene with things in front of each other and "hidden" has
 layers that start hidden, are used by another layer or have no size. "moved" has the mouse a quarter from the left,
-with the places measured in recordings of the real Wallpaper Engine, and "sized" takes its size from its layer, "zoomed" has a zoom of its own and one of a camera, and "shaken" stands still where the
-camera shake starts. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and never touches the real desktop.
+with the places measured in recordings of the real Wallpaper Engine, and "sized" takes its size from its layer, "zoomed"
+has a zoom of its own and one of a camera, and "shaken" stands still where the camera shake starts. "particles" has
+systems with a start time, a color, children, a rope and a trail. Like capture.py this needs KWin and the files of an
+installed Wallpaper Engine, and never touches the real desktop.
 """
 import argparse
 import json
@@ -243,6 +245,48 @@ def shaken(folder):
     return {(568, 360): RED, (640, 360): GREY, (532, 160): GREEN, (568, 160): GREY}
 
 
+def particles(folder):
+    """Particles of 40 by 40 that don't move, except for the one with a trail"""
+    def system(color="0 255 0", velocity="0 0 0", rate=0.0, burst=1, places=("0 0 0",), renderer="sprite", **settings):
+        return {
+            "emitter": [{"id": 10 + i, "name": "sphererandom", "rate": rate, "instantaneous": burst, "distancemax": 0,
+                         "distancemin": 0, "directions": "1 1 0", "origin": place} for i, place in enumerate(places)],
+            "initializer": [{"id": 1, "name": "sizerandom", "min": 80, "max": 80},
+                            {"id": 2, "name": "lifetimerandom", "min": 100, "max": 100},
+                            {"id": 3, "name": "colorrandom", "min": color, "max": color},
+                            {"id": 4, "name": "velocityrandom", "min": velocity, "max": velocity}],
+            "operator": [{"id": 5, "name": "movement", "gravity": "0 0 0", "drag": 0}],
+            "renderer": [{"id": 6, "name": renderer, "length": 50.0}], "maxcount": 10, "material": "materials/dot.json",
+            **settings}
+
+    def child(name, kind, origin):
+        return {"id": 20, "name": f"particles/{name}.json", "type": kind, "origin": origin, "maxcount": 5}
+
+    systems = {
+        # one every twenty seconds, so there's none yet without the time that has already passed
+        "started": system(rate=0.05, burst=0, starttime=30),
+        "colored": system(),
+        "family": system("255 0 0", children=[child("beside", "static", "0 100 0"), child("above", "eventspawn", "100 0 0")]),
+        "beside": system(),
+        "above": system("0 0 255"),
+        "rope": system(places=("-50 0 0", "50 0 0"), renderer="rope"),
+        "trail": system(velocity="100 0 0", renderer="ropetrail"),
+    }
+    layers = {"started": "200 600", "colored": "400 600", "family": "640 500", "rope": "300 300", "trail": "640 200"}
+    save(folder, {
+        "version": 1,
+        "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [{"id": i + 1, "name": name, "particle": f"particles/{name}.json", "origin": f"{place} 0",
+                     **({"instanceoverride": {"id": 30, "colorn": "0.7071 0 1"}} if name == "colored" else {})}
+                    for i, (name, place) in enumerate(layers.items())],
+    }, [("materials/dot.json", {"passes": [{"shader": "genericparticle", "blending": "translucent", "cullmode": "nocull",
+                                            "depthtest": "disabled", "depthwrite": "disabled", "textures": ["util/white"]}]}),
+        *((f"particles/{name}.json", data) for name, data in systems.items())])
+    return {(200, 120): GREEN, (400, 120): (128, 0, 255), (640, 220): RED, (640, 120): GREEN, (740, 220): BLUE,
+            (300, 405): GREEN, (300, 435): GREEN, (300, 470): GREY, (690, 505): GREEN, (690, 535): GREEN, (590, 520): GREY}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("engine", type=Path)
@@ -251,9 +295,10 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
-        expected = {scene.__name__: scene(root / scene.__name__) for scene in (flat, deep, hidden, moved, sized, zoomed, shaken)}
+        scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles)
+        expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
         subprocess.run([sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
-                        f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "7", "--force", "--pointer", "320,360",
+                        f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "8", "--force", "--pointer", "320,360",
                         *(root / name for name in expected)], check=True, stdout=subprocess.DEVNULL)
         wrong = 0
         for name, colors in expected.items():

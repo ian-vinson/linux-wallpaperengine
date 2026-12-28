@@ -11,6 +11,9 @@
 #include <cmath>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <limits>
+#include <ranges>
+#include <unordered_map>
 
 extern float g_Time;
 
@@ -18,9 +21,12 @@ using namespace WallpaperEngine::Render::Objects;
 using namespace WallpaperEngine::Render::Utils;
 using namespace WallpaperEngine::Data::Model;
 
-CParticle::CParticle (Wallpapers::CScene& scene, const Particle& particle) :
+CParticle::CParticle (
+    Wallpapers::CScene& scene, const Particle& particle, CParticle* parent, const ParticleChild* child
+) :
     CObject (scene, particle), CRenderable (scene, particle, *particle.material->material),
-    ScriptableObject (scene, particle), m_particle (particle) {
+    ScriptableObject (scene, particle), m_particle (particle), m_parent (parent), m_child (child),
+    m_override (parent != nullptr ? parent->m_override : particle.instanceOverride) {
     this->registerProperty ("scale", *particle.scale->value);
     this->registerProperty ("angles", *particle.angles->value);
     this->registerProperty ("visible", *particle.visible->value);
@@ -59,19 +65,6 @@ CParticle::CParticle (Wallpapers::CScene& scene, const Particle& particle) :
     // Use wallpaper's specified count, or default if maxCount is 0
     // The count of the layer changes how fast they appear, not how many there can be
     m_maxParticles = (particle.maxCount > 0) ? particle.maxCount : DEFAULT_MAX_PARTICLES;
-
-    m_particles.resize (m_maxParticles);
-
-    // Calculate buffer sizes based on renderer type
-    if (!m_useRopeRenderer) {
-	// Trail particles: (N+1) * 2 vertices for ribbon strip, N * 6 indices for N quads
-	// Normal particles: 4 vertices, 6 indices
-	const int verticesPerParticle = 4;
-	const int indicesPerParticle = 6;
-
-	m_vertices.resize (m_maxParticles * verticesPerParticle * SPRITE_FLOATS_PER_VERTEX);
-	m_indices.resize (m_maxParticles * indicesPerParticle);
-    }
 }
 
 CParticle::~CParticle () {
@@ -99,9 +92,6 @@ void CParticle::setup () {
     // Convert origin from screen space to centered space
     // Projection uses ortho(-width/2, width/2, -height/2, height/2)
     // but particle origins are in screen space where (0,0) is top-left
-    m_lastScreenWidth = getScene ().getCamera ().getWidth ();
-    m_lastScreenHeight = getScene ().getCamera ().getHeight ();
-
     this->updateModelMatrix ();
 
     // Load particle material constants
@@ -155,6 +145,27 @@ void CParticle::setup () {
 	}
     }
 
+    for (const auto& emitter : m_particle.emitters) {
+	m_lastEmission = std::max (
+	    m_lastEmission,
+	    emitter.rate > 0.0f && emitter.duration <= 0.0f ? std::numeric_limits<float>::infinity ()
+							     : emitter.delay + std::max (0.0f, emitter.duration)
+	);
+    }
+
+    for (const auto& child : m_particle.children) {
+	if (child.particle == nullptr || child.particle->material == nullptr
+	    || child.particle->material->material == nullptr) {
+	    sLog.error ("Particle system has a child without a valid material, skipping: ", child.name);
+	    continue;
+	}
+	m_children.push_back (std::make_unique<CParticle> (getScene (), *child.particle, this, &child));
+	m_children.back ()->setup ();
+    }
+    if (m_parent == nullptr) {
+	m_created.push_back ({ 0, 0, glm::vec3 (0.0f) });
+    }
+
     m_initialized = true;
 }
 
@@ -183,23 +194,44 @@ void CParticle::render () {
 	// Also provides more consistent behavior across different FPS
 	dt = std::min (dt, 0.1f);
 	// the rate of the layer is how fast time passes for all of it
-	update (dt * std::max (0.0f, m_particle.instanceOverride.rate->value->getFloat ()));
+	update (dt * std::max (0.0f, m_override.rate->value->getFloat ()));
     }
 
     this->renderParticles ();
 }
 
 void CParticle::renderParticles () {
-    if (m_particleCount == 0 || !m_particle.material) {
-	return;
+    if (m_pass != nullptr) {
+	this->updateMatrices ();
+	m_vertices.clear ();
+	m_indices.clear ();
+
+	if (m_parent == nullptr) {
+	    this->appendParticles ();
+	} else {
+	    this->advanceAnimationTime ();
+	    for (auto& copy : m_copies) {
+		this->exchange (copy);
+		this->appendParticles ();
+		this->exchange (copy);
+	    }
+	}
+
+	this->drawVertices ();
     }
 
+    for (const auto& child : m_children) {
+	child->renderParticles ();
+    }
+}
+
+void CParticle::appendParticles () {
     if (m_useRopeRenderer && m_useTrailRenderer) {
-	this->renderTrails ();
+	this->appendTrails ();
     } else if (m_useRopeRenderer) {
-	this->renderRope ();
+	this->appendRope ();
     } else {
-	this->renderSprites ();
+	this->appendSprites ();
     }
 }
 
@@ -220,7 +252,7 @@ void CParticle::simulateStart () {
 	    );
 	}
     }
-    longest = std::max (1.0f, longest) * std::max (1.0f, m_particle.instanceOverride.lifetime->value->getFloat ());
+    longest = std::max (1.0f, longest) * std::max (1.0f, m_override.lifetime->value->getFloat ());
     for (const auto& emitter : m_particle.emitters) {
 	begin = std::max (
 	    begin, emitter.delay + emitter.duration + emitter.maxPeriodicDelay + emitter.maxPeriodicDuration
@@ -230,12 +262,16 @@ void CParticle::simulateStart () {
 
     const float step = std::clamp (remaining / 600.0f, 1.0f / 30.0f, 0.1f);
     for (; remaining > 0.0f; remaining -= step) {
-	this->update (std::min (step, remaining));
+	this->simulate (std::min (step, remaining));
     }
+
+    // nothing of this is an event for the children
+    m_born.clear ();
+    m_died.clear ();
 }
 
 glm::vec3 CParticle::spawnColor () const {
-    const auto& layer = m_particle.instanceOverride;
+    const auto& layer = m_override;
 
     if (!layer.hasColorn && !layer.hasColor) {
 	return glm::vec3 (1.0f);
@@ -248,52 +284,188 @@ glm::vec3 CParticle::spawnColor () const {
 }
 
 void CParticle::update (float dt) {
-    m_clock += dt;
+    this->updateModelMatrix ();
+    this->simulate (dt);
+    this->updateChildren (dt);
+}
 
-    // The layer can move, and so can everything it belongs to
-    float screenWidth = static_cast<float> (getScene ().getWidth ());
-    float screenHeight = static_cast<float> (getScene ().getHeight ());
+void CParticle::updateChildren (const float dt) {
+    for (const auto& child : m_children) {
+	child->updateChild (dt);
+    }
 
-    const glm::vec3 previousOrigin = m_transformedOrigin;
+    m_born.clear ();
+    m_died.clear ();
+    m_created.clear ();
+}
+
+glm::vec3 CParticle::fromParent (const glm::vec3& place) const {
+    // zero sizes can't be undone, but don't show anything either
+    const glm::mat3 shape = glm::mat3 (glm::inverse (m_parent->m_modelMatrix) * m_modelMatrix);
+    return std::abs (glm::determinant (shape)) > 1e-12f ? glm::inverse (shape) * place : glm::vec3 (0.0f);
+}
+
+void CParticle::exchange (ParticleSystemCopy& copy) {
+    std::swap (m_particles, copy.particles);
+    std::swap (m_particleCount, copy.count);
+    std::swap (m_emitters, copy.emitters);
+    std::swap (m_clock, copy.clock);
+    std::swap (m_offset, copy.offset);
+    std::swap (m_emitting, copy.emitting);
+    std::swap (m_copy, copy.id);
+}
+
+void CParticle::addCopy (const uint64_t particle, const uint64_t parentCopy, const glm::vec3& place) {
+    const auto others = std::ranges::count (m_copies, parentCopy, &ParticleSystemCopy::parentCopy);
+
+    if (m_child->type != "static"
+	&& (others >= m_child->maxCount
+	    || WallpaperEngine::Maths::randomFloat (m_rng, 0.0f, 1.0f) > m_child->probability)) {
+	return;
+    }
+
+    auto& copy = m_copies.emplace_back (ParticleSystemCopy {
+	.emitters = m_emitters,
+	.offset = this->fromParent (place),
+	.id = ++m_lastId,
+	.particle = particle,
+	.parentCopy = parentCopy,
+    });
+    m_created.push_back ({ copy.id, copy.id, copy.offset });
+
+    if (m_particle.startTime > 0.0f) {
+	// the events of the other copies have to stay
+	std::vector<Event> born, died;
+	std::swap (born, m_born);
+	std::swap (died, m_died);
+	this->exchange (copy);
+	this->simulateStart ();
+	this->exchange (copy);
+	std::swap (born, m_born);
+	std::swap (died, m_died);
+    }
+}
+
+void CParticle::moveCopy (ParticleSystemCopy& copy, const glm::vec3& place) const {
+    const glm::vec3 offset = this->fromParent (place);
+    const glm::vec3 moved = offset - copy.offset;
+    copy.offset = offset;
+
+    // particles in world space stay where they are
+    if ((m_particle.flags & 1) != 0) {
+	for (uint32_t i = 0; i < copy.count; i++) {
+	    copy.particles[i].position -= moved;
+	    for (auto& earlier : copy.particles[i].trail) {
+		earlier -= moved;
+	    }
+	}
+    }
+}
+
+void CParticle::updateChild (const float dt) {
     this->updateModelMatrix ();
 
-    if (screenWidth != m_lastScreenWidth || screenHeight != m_lastScreenHeight || previousOrigin != m_transformedOrigin) {
-	// Update world-space control points that aren't mouse-linked
-	for (auto& cp : m_controlPoints) {
-	    if (!cp.linkMouse && cp.worldSpace) {
-		cp.position = cp.offset - m_transformedOrigin;
-	    }
-	}
+    const bool follow = m_child->type == "eventfollow";
 
-	m_lastScreenWidth = screenWidth;
-	m_lastScreenHeight = screenHeight;
+    if (follow || m_child->type == "eventspawn" || m_child->type == "eventdeath") {
+	for (const auto& event : m_child->type == "eventdeath" ? m_parent->m_died : m_parent->m_born) {
+	    this->addCopy (event.particle, event.copy, event.place);
+	}
+    } else {
+	for (const auto& event : m_parent->m_created) {
+	    this->addCopy (0, event.copy, event.place);
+	}
     }
 
-    // Update control points with mouse position
+    if (follow && !m_copies.empty ()) {
+	std::unordered_map<uint64_t, glm::vec3> places;
+	const auto collect = [&places] (const std::vector<ParticleInstance>& particles, uint32_t count, glm::vec3 offset) {
+	    for (uint32_t i = 0; i < count; i++) {
+		places.emplace (particles[i].id, particles[i].position + offset);
+	    }
+	};
+	collect (m_parent->m_particles, m_parent->m_particleCount, m_parent->m_offset);
+	for (const auto& copy : m_parent->m_copies) {
+	    collect (copy.particles, copy.count, copy.offset);
+	}
+
+	for (auto& copy : m_copies) {
+	    if (const auto place = places.find (copy.particle); place != places.end ()) {
+		this->moveCopy (copy, place->second);
+	    } else {
+		copy.emitting = false;
+	    }
+	}
+    } else if (m_parent->m_parent != nullptr && m_child->type == "static") {
+	for (auto& copy : m_copies) {
+	    const auto parent = std::ranges::find (m_parent->m_copies, copy.parentCopy, &ParticleSystemCopy::id);
+	    if (parent != m_parent->m_copies.end ()) {
+		this->moveCopy (copy, parent->offset);
+		copy.emitting = parent->emitting;
+	    } else {
+		copy.emitting = false;
+	    }
+	}
+    }
+
+    for (auto& copy : m_copies) {
+	this->exchange (copy);
+	this->simulate (dt);
+	this->exchange (copy);
+    }
+
+    this->updateChildren (dt);
+
+    // make room for new ones. The time is a bit longer, so that the last particles really came
+    std::erase_if (m_copies, [this] (const ParticleSystemCopy& copy) {
+	return copy.count == 0 && (!copy.emitting || copy.clock > m_lastEmission + 0.5f);
+    });
+}
+
+void CParticle::updateControlPoints () {
+    const auto screenWidth = static_cast<float> (getScene ().getWidth ());
+    const auto screenHeight = static_cast<float> (getScene ().getHeight ());
     const glm::vec2* mousePos = getScene ().getMousePositionNormalized ();
-    if (mousePos) {
 
-	for (auto& cp : m_controlPoints) {
-	    if (cp.linkMouse) {
-		// Convert mouse position from normalized [0,1] to centered screen space
-		glm::vec3 position;
-		position.x = (mousePos->x * screenWidth) - (screenWidth / 2.0f);
-		position.y = (screenHeight / 2.0f) - (mousePos->y * screenHeight);
-		position.z = 0.0f;
+    for (auto& cp : m_controlPoints) {
+	if (cp.linkMouse && mousePos != nullptr) {
+	    // Convert mouse position from normalized [0,1] to centered screen space
+	    glm::vec3 position;
+	    position.x = (mousePos->x * screenWidth) - (screenWidth / 2.0f);
+	    position.y = (screenHeight / 2.0f) - (mousePos->y * screenHeight);
+	    position.z = 0.0f;
 
-		// Apply control point offset
-		position += cp.offset;
+	    // Apply control point offset
+	    position += cp.offset;
 
-		// Convert to particle local space to prevent double transformation by model matrix
-		// Both world-space and local-space CPs are handled the same way now
-		cp.position = glm::vec3 (m_modelMatrixInverse * glm::vec4 (position, 1.0f));
-	    }
+	    // Convert to particle local space to prevent double transformation by model matrix
+	    // Both world-space and local-space CPs are handled the same way now
+	    cp.position = glm::vec3 (m_modelMatrixInverse * glm::vec4 (position, 1.0f)) - m_offset;
+	} else if (!cp.linkMouse && cp.worldSpace) {
+	    // The layer can move, and so can everything it belongs to
+	    cp.position = cp.offset - m_transformedOrigin - m_offset;
 	}
     }
+}
+
+void CParticle::simulate (const float dt) {
+    m_clock += dt;
+
+    this->updateControlPoints ();
+
+    const uint32_t before = m_particleCount;
 
     // Emit particles
-    for (auto& emitter : m_emitters) {
-	emitter (m_particles, m_particleCount, dt);
+    if (m_emitting) {
+	for (auto& emitter : m_emitters) {
+	    emitter (m_particles, m_particleCount, dt);
+	}
+    }
+
+    if (!m_children.empty ()) {
+	for (uint32_t i = before; i < m_particleCount; i++) {
+	    m_born.push_back ({ m_particles[i].id, m_copy, m_particles[i].position + m_offset });
+	}
     }
 
     // A trail starts where the particle appeared, before it moves
@@ -365,6 +537,8 @@ void CParticle::update (float dt) {
 		m_particles[writeIdx] = std::move (m_particles[readIdx]);
 	    }
 	    writeIdx++;
+	} else if (!m_children.empty ()) {
+	    m_died.push_back ({ m_particles[readIdx].id, m_copy, m_particles[readIdx].position + m_offset });
 	}
     }
     m_particleCount = writeIdx;
@@ -374,21 +548,21 @@ const Particle& CParticle::getParticle () const { return m_particle; }
 
 const float& CParticle::getBrightness () const { return m_overbright; }
 
-const float& CParticle::getUserAlpha () const { return m_particle.instanceOverride.alpha->value->getFloat (); }
+const float& CParticle::getUserAlpha () const { return m_override.alpha->value->getFloat (); }
 
-const float& CParticle::getAlpha () const { return m_particle.instanceOverride.alpha->value->getFloat (); }
+const float& CParticle::getAlpha () const { return m_override.alpha->value->getFloat (); }
 
 const glm::vec3& CParticle::getColor () const {
     static const glm::vec3 defaultColor (1.0f);
-    if (m_particle.instanceOverride.color && m_particle.instanceOverride.color->value) {
-	return m_particle.instanceOverride.color->value->getVec3 ();
+    if (m_override.color && m_override.color->value) {
+	return m_override.color->value->getVec3 ();
     }
     return defaultColor;
 }
 
 glm::vec4 CParticle::getColor4 () const {
-    if (m_particle.instanceOverride.color && m_particle.instanceOverride.color->value) {
-	return m_particle.instanceOverride.color->value->getVec4 ();
+    if (m_override.color && m_override.color->value) {
+	return m_override.color->value->getVec4 ();
     }
     return glm::vec4 (1.0f);
 }
@@ -480,7 +654,7 @@ uint32_t EmissionTimer::advance (std::mt19937& rng, const float dt, const float 
 }
 
 EmitterFunc CParticle::createBoxEmitter (const ParticleEmitter& emitter) {
-    DynamicValue* countOverride = m_particle.instanceOverride.count->value.get ();
+    DynamicValue* countOverride = m_override.count->value.get ();
 
     glm::vec3 transformedEmitterOrigin = emitter.origin;
     transformedEmitterOrigin.y = -transformedEmitterOrigin.y;
@@ -499,14 +673,17 @@ EmitterFunc CParticle::createBoxEmitter (const ParticleEmitter& emitter) {
     return
 	[this, emitter, transformedEmitterOrigin, controlPointIndex, countOverride, flippedDirections,
 	 timer = EmissionTimer (emitter)] (std::vector<ParticleInstance>& particles, uint32_t& count, float dt) mutable {
-	    if (count >= particles.size ()) {
+	    if (count >= m_maxParticles) {
 		return;
 	    }
 
 	    const uint32_t toEmit = timer.advance (m_rng, dt, countOverride->getFloat ());
 
 	    // Emit particles
-	    for (uint32_t i = 0; i < toEmit && count < particles.size (); i++) {
+	    for (uint32_t i = 0; i < toEmit && count < m_maxParticles; i++) {
+		if (count == particles.size ()) {
+		    particles.emplace_back ();
+		}
 		auto& p = particles[count];
 
 		glm::vec3 spawnOrigin = transformedEmitterOrigin;
@@ -540,9 +717,9 @@ EmitterFunc CParticle::createBoxEmitter (const ParticleEmitter& emitter) {
 		p.angularAcceleration = glm::vec3 (0.0f);
 
 		p.color = this->spawnColor ();
-		p.alpha = 1.0f * m_particle.instanceOverride.alpha->value->getFloat ();
-		p.size = 20.0f * m_particle.instanceOverride.size->value->getFloat ();
-		p.lifetime = 1.0f * m_particle.instanceOverride.lifetime->value->getFloat ();
+		p.alpha = 1.0f * m_override.alpha->value->getFloat ();
+		p.size = 20.0f * m_override.size->value->getFloat ();
+		p.lifetime = 1.0f * m_override.lifetime->value->getFloat ();
 		p.age = 0.0f;
 		p.alive = true;
 		p.frame = -1.0f;
@@ -557,6 +734,7 @@ EmitterFunc CParticle::createBoxEmitter (const ParticleEmitter& emitter) {
 		p.oscillateSize = {};
 		p.oscillatePosition = {};
 		p.trail.clear ();
+		p.id = ++m_lastId;
 
 		// Apply initializers
 		for (auto& init : m_initializers) {
@@ -569,8 +747,8 @@ EmitterFunc CParticle::createBoxEmitter (const ParticleEmitter& emitter) {
 }
 
 EmitterFunc CParticle::createSphereEmitter (const ParticleEmitter& emitter) {
-    DynamicValue* countOverride = m_particle.instanceOverride.count->value.get ();
-    float lifetime = 1.0f * m_particle.instanceOverride.lifetime->value->getFloat ();
+    DynamicValue* countOverride = m_override.count->value.get ();
+    float lifetime = 1.0f * m_override.lifetime->value->getFloat ();
 
     // Convert emitter origin from screen space (Y down) to centered space (Y up)
     glm::vec3 transformedEmitterOrigin = emitter.origin;
@@ -590,13 +768,16 @@ EmitterFunc CParticle::createSphereEmitter (const ParticleEmitter& emitter) {
 	    timer = EmissionTimer (emitter)] (
 	       std::vector<ParticleInstance>& particles, uint32_t& count, float dt
 	   ) mutable {
-	if (count >= particles.size ()) {
+	if (count >= m_maxParticles) {
 	    return;
 	}
 
 	const uint32_t toEmit = timer.advance (m_rng, dt, countOverride->getFloat ());
 
-	for (uint32_t i = 0; i < toEmit && count < particles.size (); i++) {
+	for (uint32_t i = 0; i < toEmit && count < m_maxParticles; i++) {
+	    if (count == particles.size ()) {
+	        particles.emplace_back ();
+	    }
 	    auto& p = particles[count];
 
 	    // Determine spawn origin (control point or emitter origin)
@@ -676,8 +857,8 @@ EmitterFunc CParticle::createSphereEmitter (const ParticleEmitter& emitter) {
 	    p.angularAcceleration = glm::vec3 (0.0f);
 
 	    p.color = this->spawnColor ();
-	    p.alpha = 1.0f * m_particle.instanceOverride.alpha->value->getFloat ();
-	    p.size = 20.0f * m_particle.instanceOverride.size->value->getFloat ();
+	    p.alpha = 1.0f * m_override.alpha->value->getFloat ();
+	    p.size = 20.0f * m_override.size->value->getFloat ();
 	    p.lifetime = lifetime;
 	    p.age = 0.0f;
 	    p.alive = true;
@@ -693,6 +874,7 @@ EmitterFunc CParticle::createSphereEmitter (const ParticleEmitter& emitter) {
 	    p.oscillateSize = {};
 	    p.oscillatePosition = {};
 	    p.trail.clear ();
+	    p.id = ++m_lastId;
 
 	    for (auto& init : m_initializers) {
 		init (p);
@@ -751,7 +933,7 @@ InitializerFunc CParticle::createColorRandomInitializer (const ColorRandomInitia
 
     return [this, minValue, maxValue] (ParticleInstance& p) {
 	// the color of the layer replaces this one
-	if (!m_particle.instanceOverride.hasColorn && !m_particle.instanceOverride.hasColor) {
+	if (!m_override.hasColorn && !m_override.hasColor) {
 	    p.color = Data::Builders::ColorBuilder::fromBytes (
 		WallpaperEngine::Maths::randomVec3 (m_rng, minValue->getVec3 (), maxValue->getVec3 ())
 	    );
@@ -764,7 +946,7 @@ InitializerFunc CParticle::createSizeRandomInitializer (const SizeRandomInitiali
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
     DynamicValue* exponentValue = init.exponent->value.get ();
-    DynamicValue* sizeOverride = m_particle.instanceOverride.size->value.get ();
+    DynamicValue* sizeOverride = m_override.size->value.get ();
 
     return [this, minValue, maxValue, exponentValue, sizeOverride] (ParticleInstance& p) {
 	float t = WallpaperEngine::Maths::randomFloat (m_rng, 0.0f, 1.0f);
@@ -782,7 +964,7 @@ InitializerFunc CParticle::createSizeRandomInitializer (const SizeRandomInitiali
 InitializerFunc CParticle::createAlphaRandomInitializer (const AlphaRandomInitializer& init) {
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
-    DynamicValue* alphaOverride = m_particle.instanceOverride.alpha->value.get ();
+    DynamicValue* alphaOverride = m_override.alpha->value.get ();
 
     return [this, minValue, maxValue, alphaOverride] (ParticleInstance& p) {
 	p.alpha = WallpaperEngine::Maths::randomFloat (m_rng, minValue->getFloat (), maxValue->getFloat ())
@@ -794,7 +976,7 @@ InitializerFunc CParticle::createAlphaRandomInitializer (const AlphaRandomInitia
 InitializerFunc CParticle::createLifetimeRandomInitializer (const LifetimeRandomInitializer& init) {
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
-    DynamicValue* lifetimeOverride = m_particle.instanceOverride.lifetime->value.get ();
+    DynamicValue* lifetimeOverride = m_override.lifetime->value.get ();
 
     return [this, minValue, maxValue, lifetimeOverride] (ParticleInstance& p) {
 	p.lifetime = WallpaperEngine::Maths::randomFloat (m_rng, minValue->getFloat (), maxValue->getFloat ())
@@ -806,7 +988,7 @@ InitializerFunc CParticle::createLifetimeRandomInitializer (const LifetimeRandom
 InitializerFunc CParticle::createVelocityRandomInitializer (const VelocityRandomInitializer& init) {
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
-    DynamicValue* speedOverride = m_particle.instanceOverride.speed->value.get ();
+    DynamicValue* speedOverride = m_override.speed->value.get ();
 
     return [this, minValue, maxValue, speedOverride] (ParticleInstance& p) {
 	glm::vec3 vel = WallpaperEngine::Maths::randomVec3 (m_rng, minValue->getVec3 (), maxValue->getVec3 ())
@@ -819,7 +1001,7 @@ InitializerFunc CParticle::createVelocityRandomInitializer (const VelocityRandom
 InitializerFunc CParticle::createRotationRandomInitializer (const RotationRandomInitializer& init) {
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
-    DynamicValue* speedOverride = m_particle.instanceOverride.speed->value.get ();
+    DynamicValue* speedOverride = m_override.speed->value.get ();
 
     return [this, minValue, maxValue, speedOverride] (ParticleInstance& p) {
 	p.rotation = WallpaperEngine::Maths::randomVec3 (m_rng, minValue->getVec3 (), maxValue->getVec3 ())
@@ -831,7 +1013,7 @@ InitializerFunc CParticle::createAngularVelocityRandomInitializer (const Angular
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
     DynamicValue* exponentValue = init.exponent->value.get ();
-    DynamicValue* speedOverride = m_particle.instanceOverride.speed->value.get ();
+    DynamicValue* speedOverride = m_override.speed->value.get ();
 
     return [this, minValue, maxValue, exponentValue, speedOverride] (ParticleInstance& p) {
 	glm::vec3 minVec = minValue->getVec3 ();
@@ -863,7 +1045,7 @@ InitializerFunc CParticle::createTurbulentVelocityRandomInitializer (const Turbu
     DynamicValue* phaseMinVal = init.phaseMin->value.get ();
     DynamicValue* phaseMaxVal = init.phaseMax->value.get ();
     DynamicValue* rightVal = init.right->value.get ();
-    DynamicValue* speedOverride = m_particle.instanceOverride.speed->value.get ();
+    DynamicValue* speedOverride = m_override.speed->value.get ();
 
     return [this, speedMin, speedMax, offsetVal, scaleVal, forwardVal, timeScaleVal, phaseMinVal, phaseMaxVal, rightVal,
 	    speedOverride] (ParticleInstance& p) {
@@ -961,7 +1143,7 @@ CParticle::createMapSequenceAroundControlPointInitializer (const MapSequenceArou
     DynamicValue* countValue = init.count->value.get ();
     DynamicValue* speedMinValue = init.speedMin->value.get ();
     DynamicValue* speedMaxValue = init.speedMax->value.get ();
-    DynamicValue* speedOverride = m_particle.instanceOverride.speed->value.get ();
+    DynamicValue* speedOverride = m_override.speed->value.get ();
 
     // Sequence counter shared across all particles spawned with this initializer
     // This creates the circular distribution pattern
@@ -1057,7 +1239,7 @@ void CParticle::setupOperators () {
 OperatorFunc CParticle::createMovementOperator (const MovementOperator& op) {
     DynamicValue* dragValue = op.drag->value.get ();
     DynamicValue* gravityValue = op.gravity->value.get ();
-    DynamicValue* speedOverride = m_particle.instanceOverride.speed->value.get ();
+    DynamicValue* speedOverride = m_override.speed->value.get ();
 
     return [dragValue, gravityValue, speedOverride] (
 	       std::vector<ParticleInstance>& particles, uint32_t count, const std::vector<ControlPointData>&, float,
@@ -1097,7 +1279,7 @@ OperatorFunc CParticle::createMovementOperator (const MovementOperator& op) {
 OperatorFunc CParticle::createAngularMovementOperator (const AngularMovementOperator& op) {
     DynamicValue* dragValue = op.drag->value.get ();
     DynamicValue* forceValue = op.force->value.get ();
-    DynamicValue* speedOverride = m_particle.instanceOverride.speed->value.get ();
+    DynamicValue* speedOverride = m_override.speed->value.get ();
 
     return [dragValue, forceValue, speedOverride] (
 	       std::vector<ParticleInstance>& particles, uint32_t count, const std::vector<ControlPointData>&, float,
@@ -1281,7 +1463,7 @@ OperatorFunc CParticle::createTurbulenceOperator (const TurbulenceOperator& op) 
     DynamicValue* maskValue = op.mask->value.get ();
     DynamicValue* phaseMinValue = op.phaseMin->value.get ();
     DynamicValue* phaseMaxValue = op.phaseMax->value.get ();
-    DynamicValue* speedOverride = m_particle.instanceOverride.speed->value.get ();
+    DynamicValue* speedOverride = m_override.speed->value.get ();
 
     // TODO: Audio processing support
     // DynamicValue* audioModeValue = op.audioProcessingMode->value.get ();
@@ -1346,7 +1528,7 @@ OperatorFunc CParticle::createVortexOperator (const VortexOperator& op) {
     DynamicValue* ringPullDistanceValue = op.ringPullDistance->value.get ();
     DynamicValue* ringPullForceValue = op.ringPullForce->value.get ();
     DynamicValue* audioModeValue = op.audioProcessingMode->value.get ();
-    DynamicValue* speedOverride = m_particle.instanceOverride.speed->value.get ();
+    DynamicValue* speedOverride = m_override.speed->value.get ();
 
     // Check if audio processing is enabled
     int audioMode = static_cast<int> (audioModeValue->getFloat ());
@@ -1495,7 +1677,7 @@ OperatorFunc CParticle::createControlPointAttractOperator (const ControlPointAtt
     DynamicValue* originValue = op.origin->value.get ();
     DynamicValue* scaleValue = op.scale->value.get ();
     DynamicValue* thresholdValue = op.threshold->value.get ();
-    DynamicValue* speedOverride = m_particle.instanceOverride.speed->value.get ();
+    DynamicValue* speedOverride = m_override.speed->value.get ();
 
     return [controlPoint, originValue, scaleValue, thresholdValue, speedOverride] (
 	       std::vector<ParticleInstance>& particles, uint32_t count,
@@ -1633,7 +1815,7 @@ OperatorFunc CParticle::createOscillatePositionOperator (const OscillatePosition
     DynamicValue* phaseMinValue = op.phaseMin->value.get ();
     DynamicValue* phaseMaxValue = op.phaseMax->value.get ();
     DynamicValue* maskValue = op.mask->value.get ();
-    DynamicValue* speedOverride = m_particle.instanceOverride.speed->value.get ();
+    DynamicValue* speedOverride = m_override.speed->value.get ();
 
     return [this, freqMinValue, freqMaxValue, scaleMinValue, scaleMaxValue, phaseMinValue, phaseMaxValue, maskValue,
 	    speedOverride] (
@@ -1886,6 +2068,19 @@ void CParticle::updateMatrices () {
 }
 
 void CParticle::updateModelMatrix () {
+    if (m_parent != nullptr) {
+	m_modelMatrix = glm::translate (
+	    m_parent->m_modelMatrix, glm::vec3 (m_child->origin.x, -m_child->origin.y, m_child->origin.z)
+	);
+	m_modelMatrix = glm::rotate (m_modelMatrix, -m_child->angles.z, glm::vec3 (0, 0, 1));
+	m_modelMatrix = glm::rotate (m_modelMatrix, m_child->angles.y, glm::vec3 (0, 1, 0));
+	m_modelMatrix = glm::rotate (m_modelMatrix, -m_child->angles.x, glm::vec3 (1, 0, 0));
+	m_modelMatrix = glm::scale (m_modelMatrix, m_child->scale);
+	m_modelMatrixInverse = glm::inverse (m_modelMatrix);
+	m_transformedOrigin = glm::vec3 (m_modelMatrix[3]);
+	return;
+    }
+
     // the origin counts from the lower left corner, this draws from the middle with y down
     const auto transform = this->resolveTransform (m_particle);
     m_transformedOrigin = { transform.origin.x - getScene ().getCamera ().getWidth () / 2.0f,
@@ -1904,7 +2099,13 @@ void CParticle::updateModelMatrix () {
 }
 
 void CParticle::updateParticleViewProjection () {
-    if ((m_particle.flags & 4) != 0) {
+    // measured: children are drawn like the system they belong to, whatever they say themselves
+    const CParticle* system = this;
+    while (system->m_parent != nullptr) {
+	system = system->m_parent;
+    }
+
+    if ((system->m_particle.flags & 4) != 0) {
 	// Perspective particles use a dedicated perspective projection
 	float width = getScene ().getCamera ().getWidth ();
 	float height = getScene ().getCamera ().getHeight ();
@@ -1967,28 +2168,10 @@ void CParticle::updateParticleRenderVars () {
     }
 }
 
-void CParticle::renderSprites () {
-    if (m_particleCount == 0 || m_pass == nullptr) {
-	return;
-    }
-
-    // Count alive particles
-    uint32_t aliveCount = 0;
-    for (uint32_t i = 0; i < m_particleCount; i++) {
-	if (m_particles[i].alive) {
-	    aliveCount++;
-	}
-    }
-
-    if (aliveCount == 0) {
-	return;
-    }
-
+void CParticle::appendSprites () {
     // Build vertex data in WP shader layout:
     // a_Position(3) + a_TexCoordVec4(uv.x, uv.y, rotZ, size)(4) + a_Color(4)
     //   + a_TexCoordVec4C1(vel.x, vel.y, vel.z, lifetime)(4) + a_TexCoordC2(rotX, rotY)(2) = 17 floats
-    uint32_t vertexIndex = 0;
-    uint32_t indexOffset = 0;
 
     for (uint32_t i = 0; i < m_particleCount; i++) {
 	const auto& p = m_particles[i];
@@ -2021,108 +2204,29 @@ void CParticle::renderSprites () {
 	    }
 	}
 
-	auto addVertex = [&] (float u, float v) {
-	    const uint32_t base = vertexIndex * SPRITE_FLOATS_PER_VERTEX;
-	    // a_Position (vec3)
-	    m_vertices[base + 0] = p.position.x;
-	    m_vertices[base + 1] = p.position.y;
-	    m_vertices[base + 2] = p.position.z;
-	    // a_TexCoordVec4 (vec4: uv.x, uv.y, rotZ, size)
-	    m_vertices[base + 3] = u;
-	    m_vertices[base + 4] = v;
-	    m_vertices[base + 5] = p.rotation.z;
-	    m_vertices[base + 6] = p.size;
-	    // a_Color (vec4: r, g, b, a)
-	    m_vertices[base + 7] = p.color.r;
-	    m_vertices[base + 8] = p.color.g;
-	    m_vertices[base + 9] = p.color.b;
-	    m_vertices[base + 10] = p.alpha;
-	    // a_TexCoordVec4C1 (vec4: vel.x, vel.y, vel.z, lifetime)
-	    m_vertices[base + 11] = p.velocity.x;
-	    m_vertices[base + 12] = p.velocity.y;
-	    m_vertices[base + 13] = p.velocity.z;
-	    m_vertices[base + 14] = lifetime;
-	    // a_TexCoordC2 (vec2: rotX, rotY)
-	    m_vertices[base + 15] = p.rotation.x;
-	    m_vertices[base + 16] = p.rotation.y;
-	    vertexIndex++;
-	};
+	const auto first = static_cast<uint32_t> (m_vertices.size () / SPRITE_FLOATS_PER_VERTEX);
+	const glm::vec3 position = p.position + m_offset;
 
-	// 4 vertices for quad corners
-	uint32_t baseVertex = vertexIndex;
-	addVertex (0.0f, 1.0f); // 0: Bottom-left
-	addVertex (1.0f, 1.0f); // 1: Bottom-right
-	addVertex (1.0f, 0.0f); // 2: Top-right
-	addVertex (0.0f, 0.0f); // 3: Top-left
+	// bottom left, bottom right, top right and top left
+	for (const auto& [u, v] : { std::pair (0.0f, 1.0f), { 1.0f, 1.0f }, { 1.0f, 0.0f }, { 0.0f, 0.0f } }) {
+	    m_vertices.insert (
+		m_vertices.end (),
+		{
+		    position.x,	  position.y,	position.z, // a_Position
+		    u,		  v,		p.rotation.z, p.size, // a_TexCoordVec4
+		    p.color.r,	  p.color.g,	p.color.b,    p.alpha, // a_Color
+		    p.velocity.x, p.velocity.y, p.velocity.z, lifetime, // a_TexCoordVec4C1
+		    p.rotation.x, p.rotation.y, // a_TexCoordC2
+		}
+	    );
+	}
 
-	// 6 indices forming 2 triangles
-	m_indices[indexOffset++] = baseVertex + 0;
-	m_indices[indexOffset++] = baseVertex + 1;
-	m_indices[indexOffset++] = baseVertex + 2;
-	m_indices[indexOffset++] = baseVertex + 2;
-	m_indices[indexOffset++] = baseVertex + 3;
-	m_indices[indexOffset++] = baseVertex + 0;
+	m_indices.insert (m_indices.end (), { first, first + 1, first + 2, first + 2, first + 3, first });
     }
-
-    m_activeIndexCount = static_cast<GLsizei> (indexOffset);
-    if (m_activeIndexCount == 0) {
-	return;
-    }
-
-#if !NDEBUG
-    std::string str = "Particles ";
-    str += this->getParticle ().name + " (" + std::to_string (this->getId ()) + ", " + this->getParticle ().particleFile
-	+ ")";
-    glPushDebugGroup (GL_DEBUG_SOURCE_APPLICATION, 0, -1, str.c_str ());
-#endif
-
-    // Upload vertex and index data
-    glBindBuffer (GL_ARRAY_BUFFER, m_vbo);
-    glBufferData (
-	GL_ARRAY_BUFFER, static_cast<GLsizeiptr> (vertexIndex * SPRITE_FLOATS_PER_VERTEX * sizeof (float)),
-	m_vertices.data (), GL_DYNAMIC_DRAW
-    );
-
-    glBindBuffer (GL_ELEMENT_ARRAY_BUFFER, m_ebo);
-    glBufferData (
-	GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr> (indexOffset * sizeof (uint32_t)), m_indices.data (),
-	GL_DYNAMIC_DRAW
-    );
-
-    // Update matrices and uniform data
-    updateMatrices ();
-
-    // For REFRACT: blit current scene content into the copy FBO before rendering.
-    // This gives the shader a snapshot of what's behind the particles for refraction,
-    // without a feedback loop (rendering to scene FBO while reading from copy FBO).
-    if (m_hasRefract && m_refractFBO) {
-	auto sceneFBO = getScene ().getFBO ();
-	GLint w = static_cast<GLint> (sceneFBO->getRealWidth ());
-	GLint h = static_cast<GLint> (sceneFBO->getRealHeight ());
-	glBindFramebuffer (GL_READ_FRAMEBUFFER, sceneFBO->getFramebuffer ());
-	glBindFramebuffer (GL_DRAW_FRAMEBUFFER, m_refractFBO->getFramebuffer ());
-	glBlitFramebuffer (0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    }
-
-    // The shader's ComputeParticleTrailTangents produces a right vector with a Z component
-    // (from cross(eyeDirection, velocity) where eyeDirection has XY offset from model transform).
-    // For 2D/ortho particles at z≈0, the ortho near plane sits at ndc.z=-1 — any Z offset from
-    // the right vector pushes vertices past the near plane, causing half the quad to be clipped.
-    // GL_DEPTH_CLAMP prevents near/far clipping by clamping depth instead.
-    glEnable (GL_DEPTH_CLAMP);
-
-    // CPass::render() handles: FBO binding, texture setup, uniforms, blending, draw call, cleanup
-    m_pass->render ();
-
-    glDisable (GL_DEPTH_CLAMP);
-
-#if !NDEBUG
-    glPopDebugGroup ();
-#endif
 }
 
-void CParticle::renderRope () {
-    if (m_particleCount < 2 || m_pass == nullptr) {
+void CParticle::appendRope () {
+    if (m_particleCount < 2) {
 	return;
     }
 
@@ -2190,8 +2294,6 @@ void CParticle::renderRope () {
     // 1/(trailLength-1) of UV space per quad. Express trailLength and trailPosition
     // in sub-segment units so each sub-segment quad gets the correct UV slice.
     // UV scale divides the effective length, making UVs exceed [0,1] → texture repeats.
-    m_vertices.clear ();
-    m_indices.clear ();
     const uint32_t totalSubSegments = totalPoints - 1;
     const float uvScale = (m_ropeUVScale > 0.0f) ? m_ropeUVScale : 1.0f;
     const float trailLength = static_cast<float> (totalSubSegments) / uvScale + 1.0f;
@@ -2244,8 +2346,6 @@ void CParticle::renderRope () {
 	    trailLength, trailPosition
 	);
     }
-
-    this->drawRopeQuads ();
 }
 
 void CParticle::appendRopeQuad (
@@ -2257,10 +2357,10 @@ void CParticle::appendRopeQuad (
     // Without a geometry shader, genericropeparticle draws all of the line on one side of the points, and one unit off.
     // Move them by half the width, and the neighbors so that the shader still gets the same directions
     const glm::vec3 eye = glm::mat3 (m_modelMatrixInverse) * m_orientationForward;
-    const auto middle = [&eye] (const glm::vec3& point, const glm::vec3& direction, const float size) {
+    const auto middle = [this, &eye] (const glm::vec3& point, const glm::vec3& direction, const float size) {
 	const glm::vec3 right = glm::cross (eye, direction);
 	const float length = glm::length (right);
-	return point + 1.0f - (length > 0.0f ? right / length * size : glm::vec3 (0.0f));
+	return point + m_offset + 1.0f - (length > 0.0f ? right / length * size : glm::vec3 (0.0f));
     };
     const glm::vec3 from = middle (start.position, end.position - before.position, start.size);
     const glm::vec3 to = middle (end.position, after.position - start.position, end.size);
@@ -2286,14 +2386,7 @@ void CParticle::appendRopeQuad (
     m_indices.insert (m_indices.end (), { first, first + 1, first + 2, first + 2, first + 3, first });
 }
 
-void CParticle::renderTrails () {
-    if (m_particleCount == 0 || m_pass == nullptr) {
-	return;
-    }
-
-    m_vertices.clear ();
-    m_indices.clear ();
-
+void CParticle::appendTrails () {
     const float interval = this->trailInterval ();
     const int parts = std::max (0, m_ropeSubdivision) + 1;
     std::vector<glm::vec3> places;
@@ -2363,8 +2456,6 @@ void CParticle::renderTrails () {
 	    );
 	}
     }
-
-    this->drawRopeQuads ();
 }
 
 size_t CParticle::trailPlaces () const { return static_cast<size_t> (std::max (1, m_ropeSegments)); }
@@ -2386,14 +2477,14 @@ void CParticle::updateTrails (const float dt) {
     }
 }
 
-void CParticle::drawRopeQuads () {
+void CParticle::drawVertices () {
     m_activeIndexCount = static_cast<GLsizei> (m_indices.size ());
     if (m_activeIndexCount == 0) {
 	return;
     }
 
 #if !NDEBUG
-    std::string str = "Rope particles ";
+    std::string str = "Particles ";
     str += this->getParticle ().name + " (" + std::to_string (this->getId ()) + ", " + this->getParticle ().particleFile
 	+ ")";
     glPushDebugGroup (GL_DEBUG_SOURCE_APPLICATION, 0, -1, str.c_str ());
@@ -2412,9 +2503,6 @@ void CParticle::drawRopeQuads () {
 	GL_DYNAMIC_DRAW
     );
 
-    // Update matrices and uniform data
-    updateMatrices ();
-
     // For REFRACT: blit current scene content into the copy FBO before rendering
     if (m_hasRefract && m_refractFBO) {
 	auto sceneFBO = getScene ().getFBO ();
@@ -2425,8 +2513,16 @@ void CParticle::drawRopeQuads () {
 	glBlitFramebuffer (0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     }
 
+    // The shader's ComputeParticleTrailTangents produces a right vector with a Z component
+    // (from cross(eyeDirection, velocity) where eyeDirection has XY offset from model transform).
+    // For 2D/ortho particles at z≈0, the ortho near plane sits at ndc.z=-1 — any Z offset from
+    // the right vector pushes vertices past the near plane, causing half the quad to be clipped.
+    // GL_DEPTH_CLAMP prevents near/far clipping by clamping depth instead.
     glEnable (GL_DEPTH_CLAMP);
+
+    // CPass::render() handles: FBO binding, texture setup, uniforms, blending, draw call, cleanup
     m_pass->render ();
+
     glDisable (GL_DEPTH_CLAMP);
 
 #if !NDEBUG

@@ -524,6 +524,8 @@ struct ParticleRenderer {
 /**
  * Child particle system
  */
+class Particle;
+
 struct ParticleChild {
     std::string type;
     std::string name;
@@ -534,6 +536,8 @@ struct ParticleChild {
     glm::vec3 origin;
     glm::vec3 scale;
     std::string particleFile;
+    /** The system itself, empty if it couldn't be loaded. Its instance override isn't used, the layer's counts */
+    std::shared_ptr<Particle> particle;
 };
 
 /**

@@ -22,7 +22,7 @@ private:
     static SoundUniquePtr parseSound (const JSON& it, const Project& project, ObjectData base);
     static ImageUniquePtr
     parseImage (const JSON& it, const Project& project, ObjectData base, const std::string& image);
-    static ParticleUniquePtr parseParticle (const JSON& it, const Project& project, ObjectData base);
+    static ParticleUniquePtr parseParticle (const JSON& it, const Project& project, ObjectData base, int depth = 0);
     static TextUniquePtr parseText (const JSON& it, const Project& project, ObjectData base);
     static CameraObjectUniquePtr parseCamera (const JSON& it, const Project& project, ObjectData base);
     // Returns nullptr (falls through to the existing typeless placeholder, unchanged) when the
@@ -44,7 +44,7 @@ private:
     static ParticleOperatorUniquePtr parseParticleOperator (const JSON& it, const Properties& properties);
     static ParticleRenderer parseParticleRenderer (const JSON& it);
     static ParticleControlPoint parseParticleControlPoint (const JSON& it);
-    static ParticleChild parseParticleChild (const JSON& it, const Project& project);
+    static ParticleChild parseParticleChild (const JSON& it, const Project& project, int depth);
     static ParticleInstanceOverride parseParticleInstanceOverride (const JSON& it, const Properties& properties);
 };
 } // namespace WallpaperEngine::Data::Parsers

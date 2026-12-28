@@ -26,6 +26,9 @@ constexpr uint32_t DEFAULT_MAX_PARTICLES = 1000;
  * Runtime particle instance state
  */
 struct ParticleInstance {
+    /** Different for every particle of a system, so that children can find theirs again */
+    uint64_t id { 0 };
+
     // Position and movement
     glm::vec3 position { 0.0f };
     glm::vec3 velocity { 0.0f };
@@ -130,11 +133,35 @@ using InitializerFunc = std::function<void (ParticleInstance&)>;
 using OperatorFunc = std::function<
     void (std::vector<ParticleInstance>&, uint32_t, const std::vector<ControlPointData>&, float, float)>;
 
+/**
+ * One running copy of a particle system. Layers have a single one, children have one for each particle they belong to
+ */
+struct ParticleSystemCopy {
+    std::vector<ParticleInstance> particles {};
+    uint32_t count { 0 };
+    std::vector<EmitterFunc> emitters {};
+    double clock { 0.0 };
+    /** Where it is, on top of what all copies have in common */
+    glm::vec3 offset { 0.0f };
+    bool emitting { true };
+    uint64_t id { 0 };
+    /** The particle it belongs to, and the copy of the parent system that one is in */
+    uint64_t particle { 0 };
+    uint64_t parentCopy { 0 };
+};
+
 class CParticle final : public CRenderable, public Scripting::ScriptableObject {
     friend CObject;
 
 public:
-    CParticle (Wallpapers::CScene& scene, const Particle& particle);
+    /**
+     * @param parent the system this is a child of
+     * @param child how it belongs to the parent
+     */
+    CParticle (
+	Wallpapers::CScene& scene, const Particle& particle, CParticle* parent = nullptr,
+	const ParticleChild* child = nullptr
+    );
     ~CParticle ();
 
     void setup () override;
@@ -195,13 +222,31 @@ protected:
     OperatorFunc createOscillateSizeOperator (const OscillateSizeOperator& op);
     OperatorFunc createOscillatePositionOperator (const OscillatePositionOperator& op);
 
+    /** Moves the particles of the current copy */
+    void simulate (float dt);
+    void updateControlPoints ();
+    /** Lets time pass for all copies of a child, after its parent */
+    void updateChild (float dt);
+    void updateChildren (float dt);
+    /** A new copy for something that happened in the parent, unless there are too many already */
+    void addCopy (uint64_t particle, uint64_t parentCopy, const glm::vec3& place);
+    void moveCopy (ParticleSystemCopy& copy, const glm::vec3& place) const;
+    /** Exchanges the current copy with that one. The same call again changes back */
+    void exchange (ParticleSystemCopy& copy);
+    /** From the parent's coordinates to an offset for one of our copies */
+    [[nodiscard]] glm::vec3 fromParent (const glm::vec3& place) const;
+
     // Rendering
-    void renderSprites ();
-    /** Draws a line from each particle to the next one */
-    void renderRope ();
-    /** Draws a line along the way each particle came */
-    void renderTrails ();
+    /** These collect what has to be drawn for the current copy */
+    void appendParticles ();
+    void appendSprites ();
+    /** A line from each particle to the next one */
+    void appendRope ();
+    /** A line along the way each particle came */
+    void appendTrails ();
+    /** Draws all copies at once, and then the children on top */
     void renderParticles ();
+    void drawVertices ();
     void updateTrails (float dt);
     /** How many earlier places a trail goes through, and how many seconds are between them */
     [[nodiscard]] size_t trailPlaces () const;
@@ -218,7 +263,6 @@ protected:
 	const RopePoint& before, const RopePoint& start, const RopePoint& end, const RopePoint& after, float trailLength,
 	float trailPosition
     );
-    void drawRopeQuads ();
     void setupPass ();
     void setupGeometryCallbacks ();
     void setupParticleUniforms ();
@@ -229,6 +273,30 @@ protected:
 
 private:
     const Particle& m_particle;
+    CParticle* m_parent;
+    const ParticleChild* m_child;
+    /** What the layer changes. It's the same for all children */
+    const ParticleInstanceOverride& m_override;
+
+    std::vector<std::unique_ptr<CParticle>> m_children;
+    /** Only for children. The members below belong to the one that's currently calculated */
+    std::vector<ParticleSystemCopy> m_copies;
+    glm::vec3 m_offset { 0.0f };
+    uint64_t m_copy { 0 };
+    bool m_emitting { true };
+    uint64_t m_lastId { 0 };
+    /** After this many seconds no copy makes new particles anymore */
+    float m_lastEmission { 0.0f };
+
+    /** What happened since the children were updated, in the coordinates all copies have in common */
+    struct Event {
+	uint64_t particle;
+	uint64_t copy;
+	glm::vec3 place;
+    };
+    std::vector<Event> m_born;
+    std::vector<Event> m_died;
+    std::vector<Event> m_created;
 
     std::vector<ParticleInstance> m_particles;
     uint32_t m_particleCount { 0 };
@@ -310,10 +378,6 @@ private:
 
     // Transformed origin (screen space to centered space conversion)
     glm::vec3 m_transformedOrigin { 0.0f };
-
-    // Last known resolution for detecting changes
-    float m_lastScreenWidth { 0.0f };
-    float m_lastScreenHeight { 0.0f };
 
     // Random number generator
     std::mt19937 m_rng;
