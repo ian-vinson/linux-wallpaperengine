@@ -804,6 +804,9 @@ def switched(folder):
             {**solid, "id": 1, "name": "Behind", "color": "1 0 1", "origin": "1100 360 0"},
             {"id": 50, "name": "Compose", "image": "models/util/composelayer.json", "size": "100 100", "origin": "1100 360 0",
              "parallaxDepth": "0 0"},
+            # covered by the layer whose picture it has
+            {**solid, "id": 60, "name": "Below", "origin": "1100 120 0", "dependencies": [61]},
+            {**solid, "id": 61, "name": "Above", "color": "0 0 1", "origin": "1100 120 0"},
             *({**solid, "id": 10 + i, "name": f"Layer {i}", "origin": f"{100 + 120 * (i % 8)} {600 - 240 * (i // 8)} 0", **layer}
               for i, layer in enumerate(layers)),
         ],
@@ -811,7 +814,8 @@ def switched(folder):
         ("models/instance.json", {"instanced": True, "material": "materials/util/solidlayer_instance_4.json", "solidlayer": True})])
     colors = [(0, 102, 255), (255, 102, 0), (255, 102, 0), (0, 102, 0), (255, 102, 0), (0, 102, 0), (255, 0, 255), (51, 102, 128),
               (0, 102, 255), (0, 0, 0)]
-    return {(100 + 120 * (i % 8), 120 + 240 * (i // 8)): color for i, color in enumerate(colors)} | {(1100, 360): (255, 0, 255)}
+    return {(100 + 120 * (i % 8), 120 + 240 * (i // 8)): color for i, color in enumerate(colors)} | {(1100, 360): (255, 0, 255),
+                                                                                                     (1100, 600): BLUE}
 
 
 TOLD = (b"""

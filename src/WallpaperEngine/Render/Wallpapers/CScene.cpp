@@ -409,7 +409,15 @@ void CScene::addObjectToRenderOrder (const Object& object) {
 	auto depIt = std::ranges::find_if (this->getScene ().objects, [&dep] (const auto& o) { return o->id == dep; });
 
 	if (depIt != this->getScene ().objects.end ()) {
-	    this->addObjectToRenderOrder (**depIt);
+	    // visible ones stay where they are, or they'd be hidden by layers that belong behind them. The one that uses
+	    // the picture has the one of the last frame then
+	    const auto& dependency = **depIt;
+	    const bool isVisibleImage = dependency.is<Image> () && dependency.as<Image> ()->visible->value->getBool ();
+	    const bool isVisibleText = dependency.is<Text> () && dependency.as<Text> ()->visible->value->getBool ();
+
+	    if (!isVisibleImage && !isVisibleText) {
+		this->addObjectToRenderOrder (dependency);
+	    }
 	} else {
 	    sLog.error ("Cannot find dependency ", dep, " for object ", object.id);
 	}
