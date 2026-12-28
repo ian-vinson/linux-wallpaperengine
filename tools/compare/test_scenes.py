@@ -10,7 +10,7 @@ has a zoom of its own and one of a camera, and "shaken" stands still where the c
 systems with a start time, a color, children, a rope and a trail. "scripted" has scripts on the settings of the scene,
 "glowing" a glow that a script switches on, with the brightness measured in a recording, "started" dots that are there
 before a script changes their size, "answering" a square for
-everything scripts have to find, "layered" the colors of layers with effects and "written" those of texts. "timed" has the events of
+everything scripts have to find, "layered" the colors of layers with effects, "switched" effects that come and go and lenient shaders, and "written" those of texts. "timed" has the events of
 animations and timelines that share their pace. "paged" is a web page
 with a square for everything pages are given. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
 never touches the real desktop.
@@ -729,6 +729,89 @@ def layered(folder):
     return {(200, 360): (153, 26, 26), (400, 360): (153, 26, 26), (600, 360): (102, 38, 38), (800, 360): (51, 51, 179)}
 
 
+MARK = b"""
+varying vec2 v_TexCoord;
+uniform sampler2D g_Texture0; // {"hidden":true}
+uniform vec3 u_mark; // {"material":"mark","default":"0 0 0"}
+void main() {
+    gl_FragColor = texSample2D(g_Texture0, v_TexCoord) + vec4(u_mark, 0.0);
+}
+"""
+OTHER = b"""
+varying vec2 v_TexCoord;
+uniform sampler2D g_Texture1; // {"hidden":true}
+void main() { gl_FragColor = texSample2D(g_Texture1, v_TexCoord); }
+"""
+# HLSL takes all of this: a varying with another size than in the vertex shader, that is changed, vectors that are cut,
+# whole numbers times others, a number as condition, a name that means something in GLSL and text after a directive
+LENIENT = b"""
+varying vec4 v_TexCoord;
+uniform sampler2D g_Texture0; // {"hidden":true}
+uniform float u_half; // {"material":"half","default":0.5}
+float third(float value) { return value; }
+#if NOTHING == 1;
+broken
+#endif NOTHING
+void main() {
+    v_TexCoord.x *= 0.5;
+    vec4 input = texSample2D(g_Texture0, v_TexCoord);
+    int one = 1;
+    vec3 color = input;
+    color.b = one * 0.5;
+    if (u_half) color.r = third(vec3(0.2, 1.0, 1.0));
+    gl_FragColor = vec4(color, 1.0);
+}
+"""
+
+
+def switched(folder):
+    """Effects that are shown and hidden, pictures of other layers, and shaders that are only valid in HLSL"""
+    solid = {"image": "models/util/solidlayer.json", "size": "100 100", "parallaxDepth": "0 0", "color": "0 0.4 0"}
+
+    def mark(identifier, color, visible=True):
+        return {"id": identifier, "name": f"Mark {identifier}", "file": "effects/mark/effect.json", "visible": visible,
+                "passes": [{"id": identifier + 1, "constantshadervalues": {"mark": color}}]}
+
+    def script(result, value=True):
+        return {"value": value, "script": "let frame = 0; export function update() { frame++; return " + result + "; }"}
+
+    def simple(identifier, name, **settings):
+        return {"id": identifier, "name": name, "file": f"effects/{name}/effect.json", "passes": [{"id": identifier + 1, **settings}]}
+
+    red, blue = "1 0 0", "0 0 1"
+    layers = [
+        {"effects": [mark(100, red, script("false")), mark(102, blue)]},
+        {"effects": [mark(110, red), mark(112, blue, script("false"))]},
+        {"effects": [mark(120, red, script("frame > 5", False)), mark(122, blue, script("frame < 5"))]},
+        {"effects": [mark(130, red, script("false")), mark(132, blue, script("false"))]},
+        # shown by the script of another layer
+        {"name": "Shown", "effects": [mark(140, red, False), mark(142, blue, False)]},
+        {"effects": [], "alpha": {"value": 1.0, "script": "export function update(value) { "
+                     "thisScene.getLayer('Shown').getEffect(0).visible = true; return value; }"}},
+        # has the picture of the compose layer, that is what's behind that one
+        {"dependencies": [50], "effects": [simple(160, "other", textures=[None, "_rt_imageLayerComposite_50_a"])]},
+        {"effects": [simple(170, "lenient")]},
+        {"effects": [simple(180, "missing"), mark(182, blue)]},
+        # its own picture instead of the white one of the material
+        {"image": "models/instance.json", "color": "1 1 1", "instance": {"id": 5, "textures": ["util/black"]}},
+    ]
+    save(folder, {
+        "version": 1, "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [
+            {**solid, "id": 1, "name": "Behind", "color": "1 0 1", "origin": "1100 360 0"},
+            {"id": 50, "name": "Compose", "image": "models/util/composelayer.json", "size": "100 100", "origin": "1100 360 0",
+             "parallaxDepth": "0 0"},
+            *({**solid, "id": 10 + i, "name": f"Layer {i}", "origin": f"{100 + 120 * (i % 8)} {600 - 240 * (i // 8)} 0", **layer}
+              for i, layer in enumerate(layers)),
+        ],
+    }, [*effect("mark", MARK), *effect("other", OTHER), *effect("lenient", LENIENT),
+        ("models/instance.json", {"instanced": True, "material": "materials/util/solidlayer_instance_4.json", "solidlayer": True})])
+    colors = [(0, 102, 255), (255, 102, 0), (255, 102, 0), (0, 102, 0), (255, 102, 0), (0, 102, 0), (255, 0, 255), (51, 102, 128),
+              (0, 102, 255), (0, 0, 0)]
+    return {(100 + 120 * (i % 8), 120 + 240 * (i // 8)): color for i, color in enumerate(colors)} | {(1100, 360): (255, 0, 255)}
+
+
 def written(folder):
     """Letters are mixed with what's behind them before the effects, so their opacity counts three times"""
     letter = {"text": {"value": "I"}, "font": "systemfont_arial", "pointsize": 72.0, "horizontalalign": "center",
@@ -906,7 +989,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
         scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, started, answering,
-                  layered, written, paged, timed)
+                  layered, switched, written, paged, timed)
         expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
         subprocess.run([sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
                         f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "8", "--force", "--pointer", "320,360",

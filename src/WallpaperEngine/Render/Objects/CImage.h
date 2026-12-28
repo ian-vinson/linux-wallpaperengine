@@ -99,7 +99,23 @@ protected:
 	Wallpapers::CScene& scene, const Image& image, ScriptableObject* layer,
 	std::shared_ptr<const TextureProvider> texture, const glm::vec2& middle
     );
+    /** An effect of this layer, built when it's shown for the first time */
+    struct EffectPasses {
+        const ImageEffect& effect;
+        int index;
+        bool built = false;
+        /** Whether it was visible when the passes were arranged */
+        bool shown = false;
+        std::vector<Effects::CPass*> passes = {};
+    };
+
+    /** Puts together what's drawn: the layer and the effects that are visible now */
+    void arrangePasses ();
     void setupPasses ();
+    void buildBasePasses ();
+    void buildEffect (EffectPasses& built);
+    void buildTintPass (const glm::vec3& tint);
+    void buildColorBlendPass ();
 
     void updateScreenSpacePosition ();
 
@@ -183,6 +199,11 @@ private:
     /** The framebuffers of the effects, and what part of the layer's size they have */
     std::vector<std::pair<std::shared_ptr<CFBO>, float>> m_effectFBOs = {};
 
+    /** Everything that was built, including the passes of hidden effects */
+    std::vector<Effects::CPass*> m_ownedPasses = {};
+    std::vector<Effects::CPass*> m_basePasses = {};
+    Effects::CPass* m_tintPass = nullptr;
+    /** What is drawn at the moment, in this order */
     std::vector<Effects::CPass*> m_passes = {};
     std::vector<MaterialPassUniquePtr> m_virtualPassess = {};
 
@@ -223,22 +244,7 @@ private:
     };
     std::vector<FullFrameBufferShadow> m_fullFrameBufferShadows;
 
-    /**
-     * An effect whose own "visible" field is a script (e.g. NEW-32's mediaThumbnailChanged
-     * hooks, `export function mediaThumbnailChanged(event) { thisObject.visible =
-     * event.hasThumbnail; }`) can turn visible AFTER setup() already ran -- unlike a plain
-     * bool/user-bound visible, there's no way to know its eventual value at setup time. Rather
-     * than skip building such an effect's passes the way setupPasses() does for ordinary
-     * invisible effects (which would permanently discard them, since setup() only runs once),
-     * these are built unconditionally and gated here instead: render() checks each pass's
-     * associated DynamicValue's current bool every frame before drawing it, so the effect can
-     * still start hidden and turn visible later once its script actually runs.
-     */
-    struct ScriptedEffectVisibility {
-        Effects::CPass* pass;
-        Data::Model::DynamicValue* visible;
-    };
-    std::vector<ScriptedEffectVisibility> m_scriptedEffectPasses;
+    std::vector<EffectPasses> m_effects = {};
 
     glm::vec4 m_pos = {};
     glm::vec3 m_sceneCenter = {};
@@ -247,6 +253,8 @@ private:
     bool m_initialized = false;
     /** Other layers have the picture of this one as texture, so it's needed even if this one is hidden */
     bool m_usedByOthers = false;
+    /** A compose layer without effects isn't drawn, it only has a picture for others */
+    bool m_onlyForOthers = false;
 
     /** The pass that draws the finished layer: into the scene, and into the layer's own FBO if others use it */
     struct FinalPass {

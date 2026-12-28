@@ -324,7 +324,17 @@ Render::CObject* CScene::dispatchObjectType (const Object& object) {
     Render::CObject* renderObject = nullptr;
 
     if (object.is<Image> ()) {
-	renderObject = new Objects::CImage (*this, *object.as<Image> ());
+	auto* image = new Objects::CImage (*this, *object.as<Image> ());
+
+	// the setup already has to know, and it can come before the layers that use this one
+	if (std::ranges::any_of (this->getScene ().objects, [&object] (const auto& other) {
+		return other->id != object.id
+		    && std::ranges::find (other->dependencies, object.id) != other->dependencies.end ();
+	    })) {
+	    image->setUsedByOthers ();
+	}
+
+	renderObject = image;
     } else if (object.is<Sound> ()) {
 	renderObject = new Objects::CSound (*this, *object.as<Sound> ());
     } else if (object.is<Text> ()) {

@@ -351,7 +351,7 @@ CImage::~CImage () {
     this->m_texture->decrementUsageCount ();
 
     // delete passes first as they depend on the image's data
-    for (auto* pass : this->m_passes) {
+    for (auto* pass : this->m_ownedPasses) {
 	delete pass;
     }
 
@@ -672,31 +672,128 @@ void CImage::setup () {
 	return;
     }
 
-    // TODO: CHECK ORDER OF THINGS, 2419444134'S ID 27 DEPENDS ON 104'S COMPOSITE_A WHEN OUR LAST RENDER IS ON
-    // COMPOSITE_B
-    // TODO: SUPPORT PASSTHROUGH (IT'S A SHADER)
-    if (this->m_image.model->passthrough) {
-	// passthrough images without effects are bad, do not draw them
-	if (this->m_image.effects.empty ()) {
-	    return;
-	}
-
-	// Some have attempted to declare effects with visible set to false.
-	bool allEffectsInvisible = true;
-	for (const auto& cur : this->m_image.effects) {
-	    if (cur->visible->value->getBool ()) {
-		allEffectsInvisible = false;
-		break;
-	    }
-	}
-
-	if (allEffectsInvisible) {
-	    return;
-	}
+    // a compose layer without effects isn't drawn, but other layers can still take its picture: what's behind it
+    if (this->m_image.model->passthrough && this->m_image.effects.empty () && !this->m_usedByOthers) {
+	return;
     }
 
     const auto& debug = this->getScene ().getContext ().getApp ().getContext ().settings.render.debug;
 
+    if (!debug.baseOnly) {
+	for (int index = -1; const auto& cur : this->m_image.effects) {
+	    index++;
+
+	    if (std::ranges::find (debug.skipEffects, static_cast<int> (cur->id)) != debug.skipEffects.end ()) {
+		continue;
+	    }
+
+	    this->m_effects.push_back ({ .effect = *cur, .index = index });
+	}
+    }
+
+    this->arrangePasses ();
+
+    CRenderable::setup ();
+
+    this->m_initialized = true;
+}
+
+void CImage::arrangePasses () {
+    const auto& debug = this->getScene ().getContext ().getApp ().getContext ().settings.render.debug;
+    const bool isPassthrough = this->m_image.model->passthrough;
+
+    for (auto& cur : this->m_effects) {
+	cur.shown = cur.effect.visible->value->getBool ();
+    }
+
+    this->m_passes.clear ();
+    this->m_finalPass = {};
+    this->m_backdrop = nullptr;
+    this->m_onlyForOthers = isPassthrough && std::ranges::none_of (this->m_effects, &EffectPasses::shown);
+
+    // the scripts of an effect have to run even if nothing is shown yet, they can be the ones that show it
+    const auto isNeeded = [] (const EffectPasses& effect) {
+	return effect.shown || effect.effect.visible->value->getScriptSource ().has_value ();
+    };
+
+    if (this->m_onlyForOthers && !this->m_usedByOthers && std::ranges::none_of (this->m_effects, isNeeded)) {
+	return;
+    }
+
+    if (this->m_basePasses.empty ()) {
+	this->buildBasePasses ();
+    }
+
+    this->m_passes = this->m_basePasses;
+
+    // hidden effects are built when somebody shows them for the first time
+    for (auto& cur : this->m_effects) {
+	if (!cur.built && isNeeded (cur)) {
+	    this->buildEffect (cur);
+	}
+
+	if (cur.shown) {
+	    this->m_passes.insert (this->m_passes.end (), cur.passes.begin (), cur.passes.end ());
+	}
+    }
+
+    // the same as without effects, but because none of them could be loaded
+    if (isPassthrough && this->m_passes.size () == this->m_basePasses.size ()) {
+	this->m_onlyForOthers = true;
+    }
+
+    if (this->m_onlyForOthers && !this->m_usedByOthers) {
+	this->m_passes.clear ();
+	return;
+    }
+
+    if (const auto tint = findMagentaCompositeTint (this->m_image, debug.skipEffects); !debug.baseOnly && tint) {
+	if (this->m_tintPass == nullptr) {
+	    this->buildTintPass (*tint);
+	}
+
+	this->m_passes.push_back (this->m_tintPass);
+    }
+
+    const bool hasEffects = this->m_passes.size () > this->m_basePasses.size ();
+    // measured: texts with effects are not added to what's behind them. Modes 8, 11, 13, 30 and 32 work
+    const bool isPlain = this->m_layer != nullptr && hasEffects
+	&& this->m_image.colorBlendMode->value->getInt () == BLEND_ADDITIVE;
+
+    // extra render pass if there's any blending to be done
+    if (!debug.baseOnly && !isPlain && this->m_image.colorBlendMode->value->getInt () > 0) {
+	if (this->m_colorBlendPass == nullptr) {
+	    this->buildColorBlendPass ();
+	}
+
+	this->m_passes.push_back (this->m_colorBlendPass);
+    }
+
+    for (auto* pass : this->m_passes) {
+	pass->setBlendingMode (pass->getPass ().blending);
+	pass->setLayerColors (
+	    pass == this->m_colorBlendPass ? CPass::LayerColors::Never : CPass::LayerColors::UnlessSet
+	);
+    }
+
+    // if there's more than one pass the blendmode has to be moved from the beginning to the end
+    if (this->m_passes.size () > 1) {
+	const auto first = this->m_passes.begin ();
+	const auto last = this->m_passes.rbegin ();
+
+	(*last)->setBlendingMode ((*first)->getBlendingMode ());
+	(*first)->setBlendingMode (BlendingMode_Normal);
+    }
+
+    if (this->m_layer != nullptr && hasEffects) {
+	this->m_backdrop = std::make_unique<Backdrop> ();
+	this->m_passes.front ()->setBlendingMode (BlendingMode_Translucent);
+    }
+
+    this->setupPasses ();
+}
+
+void CImage::buildBasePasses () {
     // copy pass to the composite layer
     for (const auto& cur : this->getImage ().model->material->passes) {
 	const auto passFBOProvider = std::make_shared<FBOProvider> (this);
@@ -725,250 +822,186 @@ void CImage::setup () {
 	}
 
 	auto* newPass = new CPass (*this, passFBOProvider, *cur, std::nullopt, std::nullopt, std::nullopt);
-	this->m_passes.push_back (newPass);
+	this->m_ownedPasses.push_back (newPass);
+	this->m_basePasses.push_back (newPass);
 
 	if (shadowFBO) {
 	    this->m_fullFrameBufferShadows.push_back ({ newPass, shadowFBO });
 	}
     }
+}
 
-    const size_t passesWithoutEffects = this->m_passes.size ();
+void CImage::buildEffect (EffectPasses& built) {
+    const auto* cur = &built.effect;
+    const int index = built.index;
+    std::vector<CPass*> passes;
+    const auto add = [&] (CPass* pass) {
+	this->m_ownedPasses.push_back (pass);
+	passes.push_back (pass);
+    };
 
-    // prepare the passes list
-    if (!debug.baseOnly && !this->getImage ().effects.empty ()) {
-	// generate the effects used by this material
-	for (int effectIndex = -1; const auto& cur : this->m_image.effects) {
-	    effectIndex++;
-	    if (std::find (debug.skipEffects.begin (), debug.skipEffects.end (), static_cast<int> (cur->id))
-		!= debug.skipEffects.end ()) {
-		continue;
-	    }
+    built.built = true;
 
-	    // do not add non-visible effects, this might need some adjustements tho as some effects might not be
-	    // visible but affect the output of the image... UNLESS this effect's visible field is
-	    // itself a script (e.g. mediaThumbnailChanged setting thisObject.visible -- see NEW-32):
-	    // its eventual value can't be known yet at setup() time (setup() only ever runs once,
-	    // right after construction, well before any script has had a chance to run), so skipping
-	    // it here would discard it permanently. Built unconditionally instead and gated per-frame
-	    // in render() via m_scriptedEffectPasses.
-	    const bool hasScriptedVisibility = cur->visible->value->getScriptSource ().has_value ();
-	    if (!cur->visible->value->getBool () && !hasScriptedVisibility) {
-		continue;
-	    }
+    // one bad effect must not take the whole layer with it. All of its passes are left out then, the last one of an
+    // incomplete effect would draw into one of its own framebuffers and the layer would be gone
+    try {
+	const auto fboProvider = std::make_shared<FBOProvider> (this);
 
-	    const size_t passesBeforeThisEffect = this->m_passes.size ();
+	// create all the fbos for this effect
+	for (const auto& fbo : cur->effect->fbos) {
+	    this->m_effectFBOs.emplace_back (
+		fboProvider->create (*fbo, this->m_texture->getFlags (), this->getSize ()), fbo->scale
+	    );
+	}
 
-	    // A single bad effect (one glslang-rejected shader among many stacked on this object)
-	    // must not take the whole object down with it -- CScene::createObject()'s own catch
-	    // already deletes the ENTIRE object (all effects, base image included) on any setup()
-	    // exception, so anything thrown here needs to be contained to just this one effect
-	    // instance. Any CPass objects already pushed for a partially-constructed effect stay
-	    // (harmless -- CImage's destructor cleans up m_passes regardless of how it was filled),
-	    // so this is at worst one visually incomplete effect layer, never a dangling resource.
-	    try {
-		const auto fboProvider = std::make_shared<FBOProvider> (this);
+	// TODO: MAKE USE OF ZIP OPERATOR IN BOOST? WAY OVERKILL JUST FOR THIS...
 
-		// create all the fbos for this effect
-		for (const auto& fbo : cur->effect->fbos) {
-		    this->m_effectFBOs.emplace_back (
-			fboProvider->create (*fbo, this->m_texture->getFlags (), this->getSize ()), fbo->scale
+	auto curEffect = cur->effect->passes.begin ();
+	auto endEffect = cur->effect->passes.end ();
+	auto curOverride = cur->passOverrides.begin ();
+	auto endOverride = cur->passOverrides.end ();
+
+	for (; curEffect != endEffect; ++curEffect) {
+	    if (!(*curEffect)->material.has_value ()) {
+		if (!(*curEffect)->command.has_value ()) {
+		    sLog.error ("Pass without material and command not supported");
+		    continue;
+		}
+
+		if (!(*curEffect)->source.has_value ()) {
+		    sLog.error ("Pass without material and source not supported");
+		    continue;
+		}
+
+		if (!(*curEffect)->target.has_value ()) {
+		    sLog.error ("Pass without material and target not supported");
+		    continue;
+		}
+
+		if ((*curEffect)->command != Command_Copy) {
+		    sLog.error ("Only copy command is supported for pass without material");
+		    continue;
+		}
+
+		auto virtualPass
+		    = std::make_unique<MaterialPass> (MaterialPass { .blending = BlendingMode_Normal,
+								     .cullmode = CullingMode_Disable,
+								     .depthtest = DepthtestMode_Disabled,
+								     .depthwrite = DepthwriteMode_Disabled,
+								     .shader = "commands/copy",
+								     .textures = { { 0, *(*curEffect)->source } },
+								     .combos = {},
+								     .constants = {} });
+
+		const auto& config = *this->m_virtualPassess.emplace_back (std::move (virtualPass));
+
+		// build a pass for a copy shader
+		add (new CPass (
+		    *this, fboProvider, config, std::nullopt, std::nullopt, (*curEffect)->target.value ()
+		));
+	    } else {
+		for (auto& pass : (*curEffect)->material.value ()->passes) {
+		    const auto override = curOverride != endOverride
+			? **curOverride
+			: std::optional<std::reference_wrapper<const ImageEffectPassOverride>> (std::nullopt);
+		    const auto target = (*curEffect)->target.has_value ()
+			? *(*curEffect)->target
+			: std::optional<std::reference_wrapper<std::string>> (std::nullopt);
+
+		    add (
+			new CPass (
+			    *this, fboProvider, *pass, override, (*curEffect)->binds, target, index,
+			    static_cast<int> (std::distance (cur->effect->passes.begin (), curEffect))
+			)
 		    );
 		}
 
-		// TODO: MAKE USE OF ZIP OPERATOR IN BOOST? WAY OVERKILL JUST FOR THIS...
-
-		auto curEffect = cur->effect->passes.begin ();
-		auto endEffect = cur->effect->passes.end ();
-		auto curOverride = cur->passOverrides.begin ();
-		auto endOverride = cur->passOverrides.end ();
-
-		for (; curEffect != endEffect; ++curEffect) {
-		    if (!(*curEffect)->material.has_value ()) {
-			if (!(*curEffect)->command.has_value ()) {
-			    sLog.error ("Pass without material and command not supported");
-			    continue;
-			}
-
-			if (!(*curEffect)->source.has_value ()) {
-			    sLog.error ("Pass without material and source not supported");
-			    continue;
-			}
-
-			if (!(*curEffect)->target.has_value ()) {
-			    sLog.error ("Pass without material and target not supported");
-			    continue;
-			}
-
-			if ((*curEffect)->command != Command_Copy) {
-			    sLog.error ("Only copy command is supported for pass without material");
-			    continue;
-			}
-
-			auto virtualPass
-			    = std::make_unique<MaterialPass> (MaterialPass { .blending = BlendingMode_Normal,
-									     .cullmode = CullingMode_Disable,
-									     .depthtest = DepthtestMode_Disabled,
-									     .depthwrite = DepthwriteMode_Disabled,
-									     .shader = "commands/copy",
-									     .textures = { { 0, *(*curEffect)->source } },
-									     .combos = {},
-									     .constants = {} });
-
-			const auto& config = *this->m_virtualPassess.emplace_back (std::move (virtualPass));
-
-			// build a pass for a copy shader
-			this->m_passes.push_back (new CPass (
-			    *this, fboProvider, config, std::nullopt, std::nullopt, (*curEffect)->target.value ()
-			));
-		    } else {
-			for (auto& pass : (*curEffect)->material.value ()->passes) {
-			    const auto override = curOverride != endOverride
-				? **curOverride
-				: std::optional<std::reference_wrapper<const ImageEffectPassOverride>> (std::nullopt);
-			    const auto target = (*curEffect)->target.has_value ()
-				? *(*curEffect)->target
-				: std::optional<std::reference_wrapper<std::string>> (std::nullopt);
-
-			    this->m_passes.push_back (
-				new CPass (
-				    *this, fboProvider, *pass, override, (*curEffect)->binds, target, effectIndex,
-				    static_cast<int> (std::distance (cur->effect->passes.begin (), curEffect))
-				)
-			    );
-			}
-
-			if (curOverride != endOverride) {
-			    ++curOverride;
-			}
-		    }
-		}
-	    } catch (const std::exception& e) {
-		sLog.error (
-		    "Failed to setup effect ", cur->id, " on object ", this->getId (), ", skipping this effect: ",
-		    e.what ()
-		);
-	    }
-
-	    if (hasScriptedVisibility) {
-		this->getScene ().getScriptEngine ().queueScript (
-		    "visible", *cur->visible->value, { .object = &this->getScriptLayer (), .effect = effectIndex },
-		    Scripting::ValueKind::Boolean
-		);
-
-		for (size_t i = passesBeforeThisEffect; i < this->m_passes.size (); i++) {
-		    this->m_scriptedEffectPasses.push_back ({ this->m_passes[i], cur->visible->value.get () });
+		if (curOverride != endOverride) {
+		    ++curOverride;
 		}
 	    }
 	}
-    }
 
-    // the same as above, but because none of the effects could be loaded
-    if (!debug.baseOnly && this->m_image.model->passthrough && this->m_passes.size () == passesWithoutEffects) {
-	for (const auto* pass : this->m_passes) {
-	    delete pass;
-	}
-	this->m_passes.clear ();
-	this->m_fullFrameBufferShadows.clear ();
-	return;
-    }
-
-    if (!debug.baseOnly) {
-	const auto magentaCompositeTint = findMagentaCompositeTint (this->m_image, debug.skipEffects);
-	if (magentaCompositeTint.has_value ()) {
-	    auto tintOverride = std::make_unique<ImageEffectPassOverride> (ImageEffectPassOverride {
-		.id = -1,
-		.combos = {
-		    { "BLENDMODE", 30 },
-		},
-		.constants = {},
-		.textures = {},
-	    });
-	    tintOverride->constants.emplace ("color", UserSettingBuilder::fromValue (magentaCompositeTint.value ()));
-	    tintOverride->constants.emplace ("alpha", UserSettingBuilder::fromValue (1.0f));
-
-	    this->m_materials.compatibilityMaterials.emplace_back (
-		MaterialParser::load (this->getScene ().getScene ().project, "materials/effects/tint.json")
-	    );
-	    this->m_materials.compatibilityOverrides.emplace_back (std::move (tintOverride));
-
-	    this->m_passes.push_back (new CPass (
-		*this, std::make_shared<FBOProvider> (this),
-		**this->m_materials.compatibilityMaterials.back ()->passes.begin (),
-		*this->m_materials.compatibilityOverrides.back (), std::nullopt, std::nullopt
-	    ));
-	}
-    }
-
-    const size_t passesWithEffects = this->m_passes.size ();
-    // measured: texts with effects are not added to what's behind them. Modes 8, 11, 13, 30 and 32 work
-    const bool isPlain = this->m_layer != nullptr && passesWithEffects > passesWithoutEffects
-	&& this->m_image.colorBlendMode->value->getInt () == BLEND_ADDITIVE;
-
-    // extra render pass if there's any blending to be done
-    if (!debug.baseOnly && !isPlain && this->m_image.colorBlendMode->value->getInt () > 0) {
-	this->m_materials.colorBlending.material
-	    = MaterialParser::load (this->getScene ().getScene ().project, "materials/util/effectpassthrough.json");
-	this->m_materials.colorBlending.override = std::make_unique<ImageEffectPassOverride> (ImageEffectPassOverride {
-            .id = -1,
-            .combos = {
-                {"BLENDMODE", this->m_image.colorBlendMode->value->getInt()},
-            },
-            .constants = {},
-            .textures = {},
-        });
-
-	// This pass has no explicit target, so it's the object's final pass and renders straight
-	// to getScene().getFBO() -- which IS "_rt_FullFrameBuffer" (see CWallpaper::setupFramebuffers()).
-	// Its shader (genericimage3, BLENDMODE combo) reads g_Texture4, whose hidden default is also
-	// "_rt_FullFrameBuffer" -- sampling the same texture this draw call is writing to, a read/write
-	// hazard undefined by the GL spec. Same bug class as CParticle's REFRACT combo; same fix: shadow
-	// the reserved name with a local snapshot FBO so resolveFBO() finds it before the real one.
-	const auto colorBlendFBOProvider = std::make_shared<FBOProvider> (this);
-	const auto sceneFBO = this->getScene ().getFBO ();
-	const auto sceneW = static_cast<float> (sceneFBO->getRealWidth ());
-	const auto sceneH = static_cast<float> (sceneFBO->getRealHeight ());
-
-	this->m_colorBlendShadowFBO = colorBlendFBOProvider->create (
-	    "_rt_FullFrameBuffer", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0f, { sceneW, sceneH },
-	    { sceneW, sceneH }
-	);
-
-	this->m_colorBlendPass = new CPass (
-	    *this, colorBlendFBOProvider, **this->m_materials.colorBlending.material->passes.begin (),
-	    *this->m_materials.colorBlending.override, std::nullopt, std::nullopt
-	);
-	this->m_passes.push_back (this->m_colorBlendPass);
-    }
-
-    for (auto* pass : this->m_passes) {
-	pass->setLayerColors (
-	    pass == this->m_colorBlendPass ? CPass::LayerColors::Never : CPass::LayerColors::UnlessSet
+	built.passes = std::move (passes);
+    } catch (const std::exception& e) {
+	sLog.error (
+	    "Failed to setup effect ", cur->id, " on object ", this->getId (), ", skipping this effect: ", e.what ()
 	);
     }
 
-    // if there's more than one pass the blendmode has to be moved from the beginning to the end
-    if (this->m_passes.size () > 1) {
-	const auto first = this->m_passes.begin ();
-	const auto last = this->m_passes.rbegin ();
-
-	(*last)->setBlendingMode ((*first)->getBlendingMode ());
-	(*first)->setBlendingMode (BlendingMode_Normal);
+    if (cur->visible->value->getScriptSource ().has_value ()) {
+	this->getScene ().getScriptEngine ().queueScript (
+	    "visible", *cur->visible->value, { .object = &this->getScriptLayer (), .effect = index },
+	    Scripting::ValueKind::Boolean
+	);
     }
+}
 
-    if (this->m_layer != nullptr && passesWithEffects > passesWithoutEffects) {
-	this->m_backdrop = std::make_unique<Backdrop> ();
-	this->m_passes.front ()->setBlendingMode (BlendingMode_Translucent);
-    }
+void CImage::buildTintPass (const glm::vec3& tint) {
+    auto tintOverride = std::make_unique<ImageEffectPassOverride> (ImageEffectPassOverride {
+	.id = -1,
+	.combos = {
+	    { "BLENDMODE", 30 },
+	},
+	.constants = {},
+	.textures = {},
+    });
+    tintOverride->constants.emplace ("color", UserSettingBuilder::fromValue (tint));
+    tintOverride->constants.emplace ("alpha", UserSettingBuilder::fromValue (1.0f));
 
-    CRenderable::setup ();
+    this->m_materials.compatibilityMaterials.emplace_back (
+	MaterialParser::load (this->getScene ().getScene ().project, "materials/effects/tint.json")
+    );
+    this->m_materials.compatibilityOverrides.emplace_back (std::move (tintOverride));
 
-    this->setupPasses ();
+    this->m_tintPass = new CPass (
+	*this, std::make_shared<FBOProvider> (this),
+	**this->m_materials.compatibilityMaterials.back ()->passes.begin (),
+	*this->m_materials.compatibilityOverrides.back (), std::nullopt, std::nullopt
+    );
+    this->m_ownedPasses.push_back (this->m_tintPass);
+}
 
-    this->m_initialized = true;
+void CImage::buildColorBlendPass () {
+    this->m_materials.colorBlending.material
+	= MaterialParser::load (this->getScene ().getScene ().project, "materials/util/effectpassthrough.json");
+    this->m_materials.colorBlending.override = std::make_unique<ImageEffectPassOverride> (ImageEffectPassOverride {
+	.id = -1,
+	.combos = {
+	    {"BLENDMODE", this->m_image.colorBlendMode->value->getInt()},
+	},
+	.constants = {},
+	.textures = {},
+    });
+
+    // This pass has no explicit target, so it's the object's final pass and renders straight
+    // to getScene().getFBO() -- which IS "_rt_FullFrameBuffer" (see CWallpaper::setupFramebuffers()).
+    // Its shader (genericimage3, BLENDMODE combo) reads g_Texture4, whose hidden default is also
+    // "_rt_FullFrameBuffer" -- sampling the same texture this draw call is writing to, a read/write
+    // hazard undefined by the GL spec. Same bug class as CParticle's REFRACT combo; same fix: shadow
+    // the reserved name with a local snapshot FBO so resolveFBO() finds it before the real one.
+    const auto colorBlendFBOProvider = std::make_shared<FBOProvider> (this);
+    const auto sceneFBO = this->getScene ().getFBO ();
+    const auto sceneW = static_cast<float> (sceneFBO->getRealWidth ());
+    const auto sceneH = static_cast<float> (sceneFBO->getRealHeight ());
+
+    this->m_colorBlendShadowFBO = colorBlendFBOProvider->create (
+	"_rt_FullFrameBuffer", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0f, { sceneW, sceneH },
+	{ sceneW, sceneH }
+    );
+
+    this->m_colorBlendPass = new CPass (
+	*this, colorBlendFBOProvider, **this->m_materials.colorBlending.material->passes.begin (),
+	*this->m_materials.colorBlending.override, std::nullopt, std::nullopt
+    );
+    this->m_ownedPasses.push_back (this->m_colorBlendPass);
 }
 
 void CImage::setupPasses () {
     // do a pass on everything and setup proper inputs and values
+    this->m_currentMainFBO = this->m_mainFBO;
+    this->m_currentSubFBO = this->m_subFBO;
+    this->m_puppetDrawsToScene = false;
     std::shared_ptr<const CFBO> drawTo = this->m_currentMainFBO;
     std::shared_ptr<const TextureProvider> asInput = this->getTexture ();
     GLuint texcoord = this->getTexCoordCopy ();
@@ -1094,7 +1127,7 @@ void CImage::renderFinalPass (bool shown) {
 
     const auto& debug = this->getScene ().getContext ().getApp ().getContext ().settings.render.debug;
 
-    if (shown && !(debug.noSolidFinal && this->getImage ().model->solidlayer)) {
+    if (shown && !this->m_onlyForOthers && !(debug.noSolidFinal && this->getImage ().model->solidlayer)) {
 	this->aimFinalPass (true);
 	glColorMask (true, true, true, false);
 	this->m_finalPass.pass->render ();
@@ -1163,6 +1196,22 @@ void CImage::render () {
 	return;
     }
 
+    // settings and scripts can show or hide effects at any time
+    if (std::ranges::any_of (this->m_effects, [] (const EffectPasses& cur) {
+	    return cur.shown != cur.effect.visible->value->getBool ();
+	})) {
+	try {
+	    this->arrangePasses ();
+	} catch (const std::exception& e) {
+	    sLog.error ("Failed to change the effects of object ", this->getId (), ": ", e.what ());
+	    this->m_passes.clear ();
+	}
+    }
+
+    if (this->m_passes.empty ()) {
+	return;
+    }
+
     glColorMask (true, true, true, true);
 
     // Always update screen transform (handles rotation + parallax dynamically)
@@ -1200,17 +1249,6 @@ void CImage::render () {
     auto cur = this->m_passes.begin ();
 
     for (const auto end = this->m_passes.end (); cur != end; ++cur) {
-	// Passes belonging to an effect whose own "visible" is a script (see
-	// m_scriptedEffectPasses' declaration, NEW-32) are built unconditionally at setup() time
-	// since their eventual value isn't known yet -- gate actual drawing here instead, on
-	// whatever the script has set the value to as of THIS frame.
-	const auto scriptedVisibility = std::ranges::find_if (
-	    this->m_scriptedEffectPasses, [&] (const auto& entry) { return entry.pass == *cur; }
-	);
-	if (scriptedVisibility != this->m_scriptedEffectPasses.end () && !scriptedVisibility->visible->getBool ()) {
-	    continue;
-	}
-
 	// Snapshot the scene's current content into the shadow FBO right before the colorBlend
 	// pass reads it -- see m_colorBlendShadowFBO's declaration for why this can't just read
 	// the scene FBO directly.
