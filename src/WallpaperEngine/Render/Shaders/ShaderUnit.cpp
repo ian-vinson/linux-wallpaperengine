@@ -6,6 +6,7 @@
 #include <exception>
 #include <regex>
 #include <set>
+#include <sstream>
 #include <stack>
 #include <string>
 #include <utility>
@@ -137,33 +138,33 @@ void ShaderUnit::preprocessVariables () {
     while ((end = this->m_preprocessed.find ('\n', start)) != std::string::npos) {
 	// Extract a line from the string
 	std::string line = this->m_preprocessed.substr (start, end - start);
-	const size_t combo = line.find ("// [COMBO] ");
-	const size_t uniform = line.find ("uniform ");
-	const size_t comment = line.find ("// ");
-	const size_t semicolon = line.find (';');
+	// commented out lines don't count
+	const size_t first = std::min (line.find_first_not_of (" \t"), line.size ());
+	const auto json = [&line] (const size_t from) {
+	    const size_t start = line.find_first_not_of (" \t", from);
+	    return start != std::string::npos && line[start] == '{' ? line.substr (start) : std::string ();
+	};
+	constexpr std::string_view combo = "// [COMBO]";
 
-	if (combo != std::string::npos) {
-	    this->parseComboConfiguration (line.substr (combo + strlen ("// [COMBO] ")), 0);
-	} else if (
-	    uniform != std::string::npos && comment != std::string::npos && semicolon != std::string::npos &&
-	    // this check ensures that the comment is after the semicolon (so it's not a commented-out line)
-	    // this needs further refining as it's not taking into account block comments
-	    semicolon < comment
-	) {
-	    // uniforms with comments should never have a value assigned, use this fact to detect the required parts
-	    const size_t last_space = line.find_last_of (' ', semicolon);
+	if (line.compare (first, combo.size (), combo) == 0) {
+	    if (const std::string settings = json (first + combo.size ()); !settings.empty ()) {
+		this->parseComboConfiguration (settings, 0);
+	    }
+	} else if (const size_t semicolon = line.find (';');
+		   line.compare (first, strlen ("uniform "), "uniform ") == 0 && semicolon != std::string::npos) {
+	    const size_t comment = line.find_first_not_of (" \t", semicolon + 1);
+	    const std::string settings
+		= comment != std::string::npos && line.compare (comment, 2, "//") == 0 ? json (comment + 2) : std::string ();
+	    // uniforms with comments should never have a value assigned
+	    std::istringstream declaration (line.substr (first, semicolon - first));
+	    std::string word, type, name;
 
-	    if (last_space != std::string::npos) {
-		const size_t previous_space = line.find_last_of (' ', last_space - 1);
+	    while (declaration >> word) {
+		type = std::exchange (name, word);
+	    }
 
-		if (previous_space != std::string::npos) {
-		    // extract type and name
-		    std::string type = line.substr (previous_space + 1, last_space - previous_space - 1);
-		    std::string name = line.substr (last_space + 1, semicolon - last_space - 1);
-		    std::string json = line.substr (comment + 2);
-
-		    this->parseParameterConfiguration (type, name, json);
-		}
+	    if (!settings.empty ()) {
+		this->parseParameterConfiguration (type, name, settings);
 	    }
 	}
 

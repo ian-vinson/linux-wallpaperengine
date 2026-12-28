@@ -123,3 +123,4 @@ Compared with Wallpaper Engine and left out because no wallpaper visibly improve
 | Framebuffers of effects: formats, sizes and swapping them | The stock fluid simulation needs all of it. Effects of our own that show the size, the range and the order as colors, in the running program |
 | Depth of texts in flat scenes | 3675966045 and 3151551777 have texts far in front of the picture, recorded in the running program |
 | Layers keep their place although others use their picture | Recording of 3151551777 in the running program |
+| Comments with the settings of shaders | 13 wallpapers write them without a space. 41 ways to write them in effects of our own, asked in the running program |

@@ -831,7 +831,7 @@ void main() {
 }
 """, b"""
 varying vec4 v_TexCoord;
-uniform float u_value; // {"material":"two","default":"0.75"}
+uniform float u_value;	//{"material":"two","default":"0.75"}
 uniform float u_other; // {"material":"shared","default":0.5}
 void main() { gl_FragColor = vec4(v_TexCoord.z, u_value, v_TexCoord.w, 1.0); }
 """)
