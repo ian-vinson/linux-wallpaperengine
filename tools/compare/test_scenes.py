@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Draws three small scenes made here and checks the colours at a few places.
+"""Draws a few small scenes made here and checks the colours at a few places.
 
   test_scenes.py /path/to/linux-wallpaperengine [--keep DIR]
 
 "flat" has a camera that two scripts move, "deep" is a 3D scene with things in front of each other and "hidden" has
-layers that start hidden, are used by another layer or have no size. Like capture.py
+layers that start hidden, are used by another layer or have no size. "moved" has the mouse a quarter from the left,
+with the places measured in recordings of the real Wallpaper Engine, and "sized" takes its size from its layer. Like capture.py
 this needs KWin and the files of an installed Wallpaper Engine, and never touches the real desktop.
 """
 import argparse
@@ -166,6 +167,50 @@ def hidden(folder):
     return {(240, 360): RED, (640, 360): GREEN, (1040, 360): GREY, (640, 60): GREY}
 
 
+def moved(folder):
+    """The mouse is 320 left of the middle: layers go 0.1 or 1 times their distance from it, on top of where they were"""
+    solid = {"image": "models/util/solidlayer.json", "size": "40 40"}
+    keep = {"passes": [{"shader": "effects/hidden", "blending": "normal", "cullmode": "nocull", "depthtest": "disabled",
+                        "depthwrite": "disabled"}]}
+    corners = [(-20, -20, 0), (20, -20, 0), (20, 20, 0), (-20, 20, 0)]
+    save(folder, {
+        "version": 1,
+        "general": {**GENERAL, "farz": 1000.0, "orthogonalprojection": {"width": 1280, "height": 720}, "cameraparallax": True,
+                    "cameraparallaxamount": 1.0, "cameraparallaxdelay": 0.0, "cameraparallaxmouseinfluence": 1.0},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [
+            {**solid, "id": 1, "name": "Still", "color": "1 0 0", "origin": "100 360 0", "parallaxDepth": "0 0"},
+            {**solid, "id": 2, "name": "Some", "color": "0 1 0", "origin": "900 360 0", "parallaxDepth": "0.1 0.1"},
+            {**solid, "id": 3, "name": "Not set, so 1", "color": "0 0 1", "origin": "400 360 0"},
+            # turned by a quarter, so its child is above it
+            {"id": 4, "name": "Group", "origin": "300 360 0", "angles": "0 0 1.5707963", "parallaxDepth": "0.1 0"},
+            {**solid, "id": 5, "name": "Child", "color": "1 0 0", "origin": "200 0 0", "parent": 4, "parallaxDepth": "0.5 0.5"},
+            {"id": 6, "name": "Model", "model": "models/flat.mdl", "origin": "1100 100 -100", "parallaxDepth": "0 0"},
+            # the name of its own buffer means the picture so far, whichever of the two that is
+            {**solid, "id": 7, "name": "Own", "color": "0 1 0", "origin": "100 100 0", "parallaxDepth": "0 0", "effects": [
+                {"id": 8, "name": "Keep", "file": "effects/keep/effect.json", "passes": [
+                    {"id": 9, "constantshadervalues": {"alpha": 1.0}, "textures": ["_rt_imageLayerComposite_7_b"]}]}]},
+        ],
+    }, [("models/flat.mdl", model("materials/flat.json", corners, (0, 0, 1))),
+        ("materials/flat.json", {"passes": [{"shader": "generic4", "blending": "normal", "cullmode": "normal",
+            "depthtest": "enabled", "depthwrite": "enabled", "textures": [None], "constantshadervalues": {"color": "0 0 1"}}]}),
+        ("effects/keep/effect.json", {"name": "Keep", "version": 1, "passes": [{"material": "materials/effects/keep.json"}]}),
+        ("materials/effects/keep.json", keep), ("shaders/effects/hidden.vert", VERTEX), ("shaders/effects/hidden.frag", FRAGMENT)])
+    return {(100, 360): RED, (958, 360): GREEN, (900, 360): GREY, (480, 360): BLUE, (298, 160): RED, (1100, 620): BLUE,
+            (100, 620): GREEN}
+
+
+def sized(folder):
+    """The layer is the whole scene"""
+    save(folder, {
+        "version": 1, "general": {**GENERAL, "orthogonalprojection": {"auto": True, "width": None, "height": None}},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [{"id": 1, "name": "All", "image": "models/util/solidlayer.json", "color": "1 0 0", "size": "320 180",
+                     "origin": "160 90 0"}],
+    })
+    return {(20, 20): RED, (1260, 700): RED}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("engine", type=Path)
@@ -174,9 +219,9 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
-        expected = {scene.__name__: scene(root / scene.__name__) for scene in (flat, deep, hidden)}
+        expected = {scene.__name__: scene(root / scene.__name__) for scene in (flat, deep, hidden, moved, sized)}
         subprocess.run([sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
-                        f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "3", "--force",
+                        f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "5", "--force", "--pointer", "320,360",
                         *(root / name for name in expected)], check=True, stdout=subprocess.DEVNULL)
         wrong = 0
         for name, colors in expected.items():
