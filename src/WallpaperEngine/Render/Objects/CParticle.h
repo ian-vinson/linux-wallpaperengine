@@ -382,7 +382,10 @@ private:
     int m_spritesheetCols { 0 };
     int m_spritesheetRows { 0 };
     int m_spritesheetFrames { 0 };
-    float m_spritesheetDuration { 1.0f };
+    glm::vec4 m_sheetResolution = {};
+    /** In pixels of the texture */
+    [[nodiscard]] glm::vec2 sheetPictureSize () const;
+    [[nodiscard]] float sheetWidth () const;
 
     // Material shader constants
     float m_overbright { 1.0f };

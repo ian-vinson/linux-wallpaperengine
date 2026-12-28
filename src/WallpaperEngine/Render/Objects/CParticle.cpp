@@ -131,7 +131,6 @@ void CParticle::setup () {
 	m_spritesheetCols = static_cast<int> (texture->getSpritesheetCols ());
 	m_spritesheetRows = static_cast<int> (texture->getSpritesheetRows ());
 	m_spritesheetFrames = static_cast<int> (texture->getSpritesheetFrames ());
-	m_spritesheetDuration = texture->getSpritesheetDuration ();
     }
 
     setupEmitters ();
@@ -568,31 +567,16 @@ void CParticle::simulate (const float dt) {
 	auto& p = m_particles[i];
 
 	if (m_spritesheetFrames > 0) {
-	    float lifetimePos = p.getLifetimePos ();
-	    float animSpeed = m_particle.sequenceMultiplier > 0.0f ? m_particle.sequenceMultiplier : 1.0f;
-
 	    if (m_particle.animationMode == "randomframe") {
 		if (p.frame < 0.0f) {
-		    std::mt19937 particleRng (
-			static_cast<std::mt19937::result_type> (reinterpret_cast<uintptr_t> (&p))
-		    );
 		    std::uniform_int_distribution<int> dist (0, m_spritesheetFrames - 1);
-		    p.frame = static_cast<float> (dist (particleRng));
+		    p.frame = static_cast<float> (dist (m_rng));
 		}
-	    } else if (m_particle.animationMode == "once") {
-		p.frame = std::min (
-		    lifetimePos * m_spritesheetFrames * animSpeed, static_cast<float> (m_spritesheetFrames - 1)
-		);
 	    } else {
-		if (m_spritesheetDuration > 0.0f) {
-		    float timeInCycle = std::fmod (p.age * animSpeed, m_spritesheetDuration);
-		    float cyclePos = timeInCycle / m_spritesheetDuration;
-		    p.frame = std::fmod (cyclePos * m_spritesheetFrames, static_cast<float> (m_spritesheetFrames));
-		} else {
-		    p.frame = std::fmod (
-			lifetimePos * m_spritesheetFrames * animSpeed, static_cast<float> (m_spritesheetFrames)
-		    );
-		}
+		// measured: the pictures always go with the lifetime of the particle, whatever their own times are, and
+		// "once" is the same as "sequence"
+		const auto frames = static_cast<float> (m_spritesheetFrames);
+		p.frame = std::fmod (p.getLifetimePos () * frames * m_particle.sequenceMultiplier, frames);
 	    }
 	}
     }
@@ -1957,6 +1941,13 @@ void CParticle::setupPass () {
     }
     if (m_spritesheetFrames > 0) {
 	m_passOverride->combos["SPRITESHEET"] = 1;
+	// measured: every picture fades into the next one
+	m_passOverride->combos["SPRITESHEETBLEND"] = 1;
+
+	// the texture can be larger than the pictures in it
+	if (this->sheetWidth () < static_cast<float> (getTexture ()->getTextureWidth (0))) {
+	    m_passOverride->combos["SPRITESHEETBLENDNPOT"] = 1;
+	}
     }
     if (m_useTrailRenderer) {
 	m_passOverride->combos["TRAILRENDERER"] = 1;
@@ -2121,6 +2112,9 @@ void CParticle::setupParticleUniforms () {
     m_pass->addUniform ("g_EyePosition", &m_eyePosition);
     m_pass->addUniform ("g_RenderVar0", &m_renderVar0);
     m_pass->addUniform ("g_RenderVar1", &m_renderVar1);
+    if (m_spritesheetFrames > 0) {
+	m_pass->addUniform ("g_Texture0Resolution", &m_sheetResolution);
+    }
 
     // REFRACT: set g_RefractAmount (shader default 0.05, may not be applied by CPass's parameter system)
     if (m_hasRefract) {
@@ -2211,27 +2205,34 @@ void CParticle::updateParticleViewProjection () {
     }
 }
 
+glm::vec2 CParticle::sheetPictureSize () const {
+    const auto texture = getTexture ();
+    const auto& frames = texture->getFrames ();
+
+    if (!frames.empty ()) {
+	return { frames.front ()->width1, frames.front ()->height1 };
+    }
+
+    return { static_cast<float> (texture->getTextureWidth (0)) / static_cast<float> (m_spritesheetCols),
+	     static_cast<float> (texture->getTextureHeight (0)) / static_cast<float> (m_spritesheetRows) };
+}
+
+float CParticle::sheetWidth () const { return sheetPictureSize ().x * static_cast<float> (m_spritesheetCols); }
+
 void CParticle::updateParticleRenderVars () {
     m_renderVar0 = m_useRopeRenderer && m_useTrailRenderer
 	? glm::vec4 (0.0f)
 	: glm::vec4 (m_trailLength, m_trailMaxLength, m_trailMinLength, 0.0f);
 
     if (m_spritesheetFrames > 0 && m_spritesheetCols > 0 && m_spritesheetRows > 0) {
-	float frameWidth = 1.0f / static_cast<float> (m_spritesheetCols);
-	float frameHeight = 1.0f / static_cast<float> (m_spritesheetRows);
-	float textureRatio = 1.0f;
-	if (const auto texture = getTexture ()) {
-	    // Use atlas dimensions (from resolution vec4) for textureRatio, NOT getRealWidth/Height
-	    // which returns per-frame dimensions for animated textures. The shader needs the
-	    // per-frame pixel aspect ratio: (atlasH * frameHeight) / (atlasW * frameWidth).
-	    const glm::vec4* res = texture->getResolution ();
-	    float w = res->x; // atlas/GL texture width
-	    float h = res->y; // atlas/GL texture height
-	    if (w > 0.0f) {
-		textureRatio = (h * frameHeight) / (w * frameWidth);
-	    }
-	}
-	m_renderVar1 = glm::vec4 (frameWidth, frameHeight, static_cast<float> (m_spritesheetFrames), textureRatio);
+	const auto texture = getTexture ();
+	const glm::vec2 picture = sheetPictureSize ();
+	const glm::vec2 whole (texture->getTextureWidth (0), texture->getTextureHeight (0));
+	const glm::vec2 part = picture / whole;
+	m_renderVar1 = glm::vec4 (part, static_cast<float> (m_spritesheetFrames), picture.y / picture.x);
+	m_sheetResolution = glm::vec4 (
+	    whole, picture * glm::vec2 (static_cast<float> (m_spritesheetCols), static_cast<float> (m_spritesheetRows))
+	);
     } else {
 	// No spritesheet - texture ratio is height/width
 	float textureRatio = 1.0f;
@@ -2272,8 +2273,8 @@ void CParticle::appendSprites () {
 
 	if (m_spritesheetFrames > 0 && p.frame >= 0.0f) {
 	    if (m_particle.animationMode == "randomframe") {
-		// Center within the frame to avoid floating-point edge cases
-		lifetime = (p.frame + 0.5f) / static_cast<float> (m_spritesheetFrames);
+		// just inside of the picture, so it neither is the one before nor fades into the next one
+		lifetime = (p.frame + 0.001f) / static_cast<float> (m_spritesheetFrames);
 	    } else {
 		// Encode frame index + fractional blend: shader reconstructs via
 		// floor(lifetime * numFrames) = current frame,

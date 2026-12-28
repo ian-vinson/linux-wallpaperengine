@@ -119,3 +119,4 @@ Compared with Wallpaper Engine and left out because no wallpaper visibly improve
 | Settings of shaders: one name for two of them, and defaults | The stock shader `foliagesway` has two settings in `g_Speed`. Small effects of our own in the running program show the rest: which default counts, and what is made of missing, short and odd ones |
 | Effects that come and go, and compose layers that others use | The idea to follow the visibility while running is from pull request 562 of the original project by LogosZR. Scenes of our own and recordings of 2974757317 and 2983846453 in the running program |
 | Corners, matrices, frame time and mouse state for shaders | Small effects of our own that show these values as colors, asked in the running program for turned and stretched layers, in the last pass and the ones before |
+| Sprite sheets of particles | Sheets of our own with grey pictures, recorded in the running program: 22 variants of mode, speed, size and padding |

@@ -10,7 +10,8 @@ has a zoom of its own and one of a camera, and "shaken" stands still where the c
 systems with a start time, a color, children, a rope and a trail. "scripted" has scripts on the settings of the scene,
 "glowing" a glow that a script switches on, with the brightness measured in a recording, "started" dots that are there
 before a script changes their size, "answering" a square for
-everything scripts have to find, "layered" the colors of layers with effects, "switched" effects that come and go and lenient shaders, and "written" those of texts. "timed" has the events of
+everything scripts have to find, "layered" the colors of layers with effects, "switched" effects that come and go and lenient shaders, "placed" what
+shaders are told about settings and places, and "written" the colors of texts. "timed" has the events of
 animations and timelines that share their pace. "paged" is a web page
 with a square for everything pages are given. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
 never touches the real desktop.
@@ -687,12 +688,12 @@ def bent_files(events=()):
                                                  "depthtest": "disabled", "depthwrite": "disabled", "textures": ["util/white"]}]})]
 
 
-def effect(name, shader):
+def effect(name, shader, vertex=None):
     """An effect with one pass"""
     return [(f"effects/{name}/effect.json", {"name": name, "version": 1, "passes": [{"material": f"materials/effects/{name}.json"}]}),
             (f"materials/effects/{name}.json", {"passes": [{"shader": f"effects/{name}", "blending": "normal", "cullmode": "nocull",
                                                             "depthtest": "disabled", "depthwrite": "disabled"}]}),
-            (f"shaders/effects/{name}.vert", VERTEX), (f"shaders/effects/{name}.frag", shader)]
+            (f"shaders/effects/{name}.vert", vertex or VERTEX), (f"shaders/effects/{name}.frag", shader)]
 
 
 # its setting has the same name as the opacity of the layer
@@ -810,6 +811,83 @@ def switched(folder):
     colors = [(0, 102, 255), (255, 102, 0), (255, 102, 0), (0, 102, 0), (255, 102, 0), (0, 102, 0), (255, 0, 255), (51, 102, 128),
               (0, 102, 255), (0, 0, 0)]
     return {(100 + 120 * (i % 8), 120 + 240 * (i // 8)): color for i, color in enumerate(colors)} | {(1100, 360): (255, 0, 255)}
+
+
+TOLD = (b"""
+attribute vec3 a_Position;
+attribute vec2 a_TexCoord;
+uniform mat4 g_ModelViewProjectionMatrix;
+uniform float u_value; // {"material":"one"}
+uniform float u_shared; // {"material":"shared","default":0.1}
+varying vec4 v_TexCoord;
+void main() {
+    gl_Position = mul(vec4(a_Position, 1.0), g_ModelViewProjectionMatrix);
+    v_TexCoord = vec4(a_TexCoord, u_value, u_shared);
+}
+""", b"""
+varying vec4 v_TexCoord;
+uniform float u_value; // {"material":"two","default":"0.75"}
+uniform float u_other; // {"material":"shared","default":0.5}
+void main() { gl_FragColor = vec4(v_TexCoord.z, u_value, v_TexCoord.w, 1.0); }
+""")
+PLACED = (b"""
+attribute vec3 a_Position;
+attribute vec2 a_TexCoord;
+uniform mat4 g_ModelViewProjectionMatrix;
+uniform mat4 g_LayerModelMatrix;
+varying vec4 v_TexCoord;
+void main() {
+    vec3 position = a_Position;
+    position.xy += vec2(200.0, 100.0);
+    gl_Position = mul(vec4(position, 1.0), g_ModelViewProjectionMatrix);
+    v_TexCoord = vec4(a_TexCoord, mul(vec4(0.0, 0.0, 0.0, 1.0), g_LayerModelMatrix).xy / vec2(1280.0, 720.0));
+}
+""", b"""
+varying vec4 v_TexCoord;
+void main() { gl_FragColor = vec4(v_TexCoord.zw, 0.0, 1.0); }
+""")
+
+
+def sheet(colors, size=32, width=256, seconds=0.25):
+    """A texture with one picture for each color, and white where there are none"""
+    row = b"".join(bytes([*color, 255]) * size for color in colors).ljust(width * 4, b"\xff")
+    return (b"TEXV0005\0TEXI0001\0" + struct.pack("<7i", 0, 6, width, size, size * len(colors), size, 0)
+            + b"TEXB0003\0" + struct.pack("<8i", 1, -1, 1, width, size, 0, 0, len(row) * size) + row * size
+            + b"TEXS0003\0" + struct.pack("<3i", len(colors), size, size)
+            + b"".join(struct.pack("<i7f", 0, seconds, i * size, 0, size, 0, 0, size) for i in range(len(colors))))
+
+
+def placed(folder):
+    """What shaders are told: settings of each stage, the corners and the place of a layer. And pictures of particles"""
+    def layer(identifier, name, origin, **settings):
+        return {"id": identifier, "name": name, "image": "models/util/solidlayer.json", "size": "100 100", "origin": origin,
+                "parallaxDepth": "0 0", "color": "1 1 1",
+                "effects": [{"id": identifier + 1, "name": name, "file": f"effects/{name}/effect.json",
+                             "passes": [{"id": identifier + 2}]}], **settings}
+
+    def system(**settings):
+        return {"emitter": [{"id": 1, "name": "sphererandom", "rate": 0, "instantaneous": 1, "distancemax": 0, "distancemin": 0,
+                             "directions": "1 1 0", "origin": "0 0 0"}],
+                "initializer": [{"id": 2, "name": "sizerandom", "min": 80, "max": 80},
+                                {"id": 3, "name": "lifetimerandom", "min": 100, "max": 100}],
+                "operator": [], "renderer": [{"id": 4, "name": "sprite"}], "maxcount": 1, "starttime": 60,
+                "material": "materials/sheet.json", **settings}
+
+    systems = {"spread": system(animationmode="sequence"), "still": system(animationmode="sequence", sequencemultiplier=0),
+               "once": system(animationmode="once", sequencemultiplier=0.5)}
+    save(folder, {
+        "version": 1, "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [layer(10, "told", "200 360 0"), layer(20, "placed", "640 360 0", scale="0.5 1 1"),
+                    *({"id": 30 + i, "name": name, "particle": f"particles/{name}.json", "origin": f"{200 + 200 * i} 100 0"}
+                      for i, name in enumerate(systems))],
+    }, [*(file for name, (vertex, fragment) in (("told", TOLD), ("placed", PLACED)) for file in effect(name, fragment, vertex)),
+        ("materials/own.tex", sheet((RED, GREEN, GREEN, BLUE, BLUE))),
+        ("materials/sheet.json", {"passes": [{"shader": "genericparticle", "blending": "translucent", "cullmode": "nocull",
+                                              "depthtest": "disabled", "depthwrite": "disabled", "textures": ["own"]}]}),
+        *((f"particles/{name}.json", data) for name, data in systems.items())])
+    return {(200, 360): (0, 191, 128), (640, 360): GREY, (740, 260): (128, 128, 0), (740, 360): GREY,
+            (200, 620): BLUE, (400, 620): RED, (600, 620): GREEN}
 
 
 def written(folder):
@@ -989,7 +1067,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
         scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, started, answering,
-                  layered, switched, written, paged, timed)
+                  layered, switched, placed, written, paged, timed)
         expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
         subprocess.run([sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
                         f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "8", "--force", "--pointer", "320,360",
