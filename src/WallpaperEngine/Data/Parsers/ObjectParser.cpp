@@ -358,7 +358,12 @@ std::vector<ImageEffectUniquePtr> ObjectParser::parseEffects (const JSON& it, co
     std::vector<ImageEffectUniquePtr> result = {};
 
     for (const auto& cur : it) {
-	result.push_back (parseEffect (cur, project));
+	// the layer is still there without the effect
+	try {
+	    result.push_back (parseEffect (cur, project));
+	} catch (const std::exception& e) {
+	    sLog.error ("Cannot load an effect, skipping it: ", e.what ());
+	}
     }
 
     return result;
