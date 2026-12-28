@@ -4,8 +4,11 @@
 #include "WallpaperEngine/WebBrowser/CEF/SubprocessApp.h"
 #include "include/cef_app.h"
 #include "include/cef_render_handler.h"
+#include <chrono>
 #include <filesystem>
 #include <random>
+#include <thread>
+#include <unistd.h>
 
 using namespace WallpaperEngine::WebBrowser;
 
@@ -61,6 +64,9 @@ WebBrowserContext::WebBrowserContext (WallpaperEngine::Application::WallpaperApp
     if (!commandLine->HasSwitch ("type")) {
 	this->m_browserApplication = new CEF::BrowserApp (wallpaperApplication);
     } else {
+	// whoever stops the engine may send the signal to its whole process group. If that ends the helpers first, the
+	// browser starts them again and aborts when it can't. They end by themselves once the engine is gone
+	setpgid (0, 0);
 	this->m_browserApplication = new CEF::SubprocessApp (wallpaperApplication);
     }
 
@@ -120,7 +126,16 @@ WebBrowserContext::~WebBrowserContext () {
     // here are logged and swallowed rather than propagated.
     if (!this->m_cachePath.empty ()) {
         std::error_code ec;
-        std::filesystem::remove_all (this->m_cachePath, ec);
+
+        // processes that are still ending can write their last file in the meantime
+        for (int i = 0; i < 10; i++) {
+            std::filesystem::remove_all (this->m_cachePath, ec);
+            std::this_thread::sleep_for (std::chrono::milliseconds (i * 5));
+
+            if (!ec && !std::filesystem::exists (this->m_cachePath)) {
+                break;
+            }
+        }
 
         if (ec) {
             sLog.error ("Failed to remove CEF cache directory ", this->m_cachePath.string (), ": ", ec.message ());
