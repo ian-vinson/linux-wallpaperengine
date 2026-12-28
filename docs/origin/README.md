@@ -101,3 +101,4 @@ Compared with Wallpaper Engine and left out because no wallpaper visibly improve
 | Mouse events of layers | The same: only layers under the mouse get them, all of them, even hidden or covered ones, with the place in their own pixels |
 | Music in scripts | Wallpaper Engine's public script documentation: times are in seconds, and the events have more fields than we gave. Events only come when something changed |
 | Parents that scripts change, and options that scripts write to | The public script documentation has `setParent`. A scene of our own, asked in the running program, shows what the layer keeps, that it can't become its own parent, and that the options and the functions of `WEMath` are ordinary JavaScript |
+| Particles that are there from the start, with settings that scripts change | Scenes of our own, recorded in the running program: that time passes before any script runs, so they keep the values of the scene file |

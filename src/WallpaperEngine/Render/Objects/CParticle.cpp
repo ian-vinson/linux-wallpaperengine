@@ -188,11 +188,7 @@ void CParticle::render () {
     }
 
     // Initialize time on first render to avoid huge dt spike
-    if (!m_started) {
-	m_started = true;
-	m_time = g_Time;
-	this->simulateStart ();
-    }
+    this->start ();
 
     // Update particles
     float dt = g_Time - static_cast<float> (m_time);
@@ -241,6 +237,14 @@ void CParticle::appendParticles () {
 	this->appendRope ();
     } else {
 	this->appendSprites ();
+    }
+}
+
+void CParticle::start () {
+    if (!m_started && m_initialized) {
+	m_started = true;
+	m_time = g_Time;
+	this->simulateStart ();
     }
 }
 

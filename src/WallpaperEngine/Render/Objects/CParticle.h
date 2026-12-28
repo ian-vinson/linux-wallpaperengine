@@ -174,6 +174,8 @@ public:
 
     // for scripts, see IParticleSystem in the documentation
     /** Makes new particles again, from the start if it was stopped */
+    /** The time before the first frame passes now, if it hasn't yet */
+    void start ();
     void play ();
     /** Makes no more particles, those that are there go on */
     void pause ();

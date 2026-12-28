@@ -8,7 +8,8 @@ layers that start hidden, are used by another layer or have no size. "moved" has
 with the places measured in recordings of the real Wallpaper Engine, and "sized" takes its size from its layer, "zoomed"
 has a zoom of its own and one of a camera, and "shaken" stands still where the camera shake starts. "particles" has
 systems with a start time, a color, children, a rope and a trail. "scripted" has scripts on the settings of the scene,
-"glowing" a glow that a script switches on, with the brightness measured in a recording, and "answering" a square for
+"glowing" a glow that a script switches on, with the brightness measured in a recording, "started" dots that are there
+before a script changes their size, and "answering" a square for
 everything scripts have to find. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
 never touches the real desktop.
 """
@@ -356,6 +357,7 @@ VECTORS = [
     "'' + new Vec3(5, -5, 7).mod(3) === '2 1 1' && '' + new Vec3(1.5, 2.5, -1.5).round() === '2 3 -1'",
     "'' + new Vec3(1, 2, 3).step(2) === '0 1 1' && new Vec3(1, 2, 3).smoothStep(0, 4).y === 0.5",
     "'' + new Vec3(1, 2, 3).clamp(1.5, 2.5) === '1.5 2 2.5' && '' + new Vec3(1, 2, 3).reflect(new Vec3(0, 1, 0)) === '1 -2 3'",
+    "'' + new Vec3(1, 2, 3).project(new Vec3(0)) === '0 0 0' && Number.isNaN(new Vec3(0).normalize().x)",
     "'' + new Vec2(3, 4).perpendicular() === '4 -3' && Math.round(new Vec2(3, 4).angleBetween(new Vec2(1, 0))) === -53",
     "'' + new Vec2(3, 4).rotate(90).round() === '-4 3' && new Vec3(1, 2, 3).equals(new Vec3(1, 2, 3))",
     "'' + new Vec3(1, 2, 3).toSpherical().round() === '4 58 72' && Vec3.fromSpherical(1, 0, 0).y === 1",
@@ -434,6 +436,27 @@ PARTICLES = [
     "&& '' + p.instance.controlpoint0 === '0 0 0' && p.alpha === undefined && p.size === undefined; })()",
     "shared.particles === 'true true false'",
 ]
+
+def started(folder):
+    """Dots that are there from the start keep their size, those that come later get the one a script gives them"""
+    script = "export function update() { return 0.1; }"
+    save(folder, {
+        "version": 1,
+        "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}, "clearcolor": "0 0 0"},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [{"id": index, "name": name, "particle": f"particles/{name}.json", "origin": f"{300 * index} 360 0",
+                     "instanceoverride": {"id": 1, "size": {"value": 1.0, "script": script}}}
+                    for index, name in enumerate(("early", "late"), 1)],
+    }, [*((f"particles/{name}.json", {
+        "emitter": [{"id": 10, "name": "sphererandom", "rate": 20, "distancemax": 0, "distancemin": 0, "origin": "0 0 0"}],
+        "initializer": [{"id": 2, "name": "lifetimerandom", "min": 100, "max": 100}, {"id": 3, "name": "sizerandom", "min": 80, "max": 80},
+                        {"id": 4, "name": "colorrandom", "min": "0 255 0", "max": "0 255 0"}], "operator": [],
+        "renderer": [{"id": 6, "name": "sprite"}], "maxcount": 100, "starttime": time, "material": "materials/dot.json"})
+        for name, time in (("early", 1), ("late", 0))),
+        ("materials/dot.json", {"passes": [{"shader": "genericparticle", "blending": "translucent", "cullmode": "nocull",
+                                            "depthtest": "disabled", "depthwrite": "disabled", "textures": ["util/white"]}]})])
+    return {(300, 360): GREEN, (315, 360): GREEN, (600, 360): GREEN, (615, 360): (0, 0, 0)}
+
 
 OPTIONS = [
     # what the script "Options" notes: calculating with anything, like in every script, and options it can write to
@@ -664,7 +687,7 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
-        scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, answering)
+        scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, started, answering)
         expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
         subprocess.run([sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
                         f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "8", "--force", "--pointer", "320,360",

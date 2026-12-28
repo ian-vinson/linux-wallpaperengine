@@ -143,6 +143,13 @@ CScene::CScene (
     // thisScene.getLayer("someName") in init(), and that lookup searches
     // getObjectsByRenderOrder() (SceneObject.cpp's get_layer), not the construction-order object
     // map — so this has to wait for the render-order loop too, not just construction.
+    // measured: what is there from the start doesn't know what scripts are going to change
+    for (auto* object : this->m_objectsByRenderOrder) {
+	if (object->is<Objects::CParticle> () && object->as<Objects::CParticle> ()->getParticle ().visible->value->getBool ()) {
+	    object->as<Objects::CParticle> ()->start ();
+	}
+    }
+
     this->m_scriptEngine->runPendingInits ();
 
     // create extra framebuffers for the bloom effect
