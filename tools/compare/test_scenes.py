@@ -10,7 +10,8 @@ has a zoom of its own and one of a camera, and "shaken" stands still where the c
 systems with a start time, a color, children, a rope and a trail. "scripted" has scripts on the settings of the scene,
 "glowing" a glow that a script switches on, with the brightness measured in a recording, "started" dots that are there
 before a script changes their size, "answering" a square for
-everything scripts have to find, "layered" the colors of layers with effects and "written" those of texts. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
+everything scripts have to find, "layered" the colors of layers with effects and "written" those of texts. "paged" is a web page
+with a square for everything pages are given. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
 never touches the real desktop.
 """
 import argparse
@@ -19,6 +20,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import wave
 from pathlib import Path
 
 from PIL import Image
@@ -741,6 +743,64 @@ def written(folder):
             (1000, 360): (153, 26, 26), (960, 360): (26, 153, 26), (560, 360): GREY}
 
 
+PAGE = """<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#333"><script>
+const names = %s, cells = {};
+names.forEach((name, i) => {
+    const cell = document.createElement('div');
+    cell.style.cssText = `position:absolute;width:80px;height:80px;left:${40 + 100 * (i %% 12)}px;top:${40 + 100 * Math.floor(i / 12)}px;background:red`;
+    document.body.append(cells[name] = cell);
+});
+const mark = (name, good = true) => { cells[name].style.background = good ? 'lime' : 'red'; };
+const picture = (name, address) => { const i = new Image(); i.onload = () => mark(name); i.src = address; };
+window.wallpaperPropertyListener = {
+    applyUserProperties(p) {
+        mark('options', p.number.value === 3 && p.schemecolor.value.split(' ').length === 3);
+        picture('chosen', 'file:///' + p.chosen.value);
+    },
+    applyGeneralProperties(p) { mark('general', p.fps === 30 && p.language.includes('-')); },
+    userDirectoryFilesAddedOrChanged(name, files) { files.forEach(file => picture('folder', 'file:///' + file)); }
+};
+wallpaperRegisterMediaStatusListener(event => mark('media', event.enabled && wallpaperMediaIntegration.PLAYBACK_PAUSED === 2));
+mark('utilities', wallpaperGetUtilities().isWallpaper());
+wallpaperRequestRandomFileForProperty('nothing', (name, file) => mark('random', name === 'nothing' && file === ''));
+picture('space', 'with space.svg');
+picture('case', 'With Space.SVG');
+picture('letters', 'größe#1.svg'.replace('#', '%%23'));
+const sound = new Audio('sound.wav');
+sound.muted = true;
+sound.onloadeddata = () => { sound.currentTime = 1; };
+sound.onseeked = () => mark('sound', sound.currentTime === 1);
+mark('frame');
+addEventListener('message', () => mark('frame', false));
+document.body.append(Object.assign(document.createElement('iframe'), { src: 'frame.html', hidden: true }));
+navigator.geolocation.getCurrentPosition(() => {}, () => mark('place'));
+localStorage.setItem('a', 'b');
+mark('storage', localStorage.getItem('a') === 'b');
+setTimeout(() => { open('frame.html'); alert('nobody answers'); location.href = 'frame.html'; mark('stays'); }, 500);
+</script>"""
+
+
+def paged(folder):
+    """A web page with a square for everything pages are given"""
+    names = ["options", "general", "media", "utilities", "random", "space", "case", "letters", "sound", "frame", "place",
+             "storage", "stays", "chosen", "folder"]
+    picture = '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>'
+    chosen = folder / "chosen #1"
+    (chosen / "deeper").mkdir(parents=True)
+    for file in (folder / "with space.svg", folder / "größe#1.svg", chosen / "50% ü.svg", chosen / "deeper" / "a.svg"):
+        file.write_text(picture)
+    (folder / "frame.html").write_text('<script>parent.postMessage("here", "*")</script><body style="background:red">')
+    (folder / "index.html").write_text(PAGE % json.dumps(names))
+    with wave.open(str(folder / "sound.wav"), "wb") as sound:
+        sound.setnchannels(1), sound.setsampwidth(2), sound.setframerate(8000)
+        sound.writeframes(bytes(2 * 8000 * 2))
+    option = lambda kind, value, **more: {"order": 1, "text": kind, "type": kind, "value": value, **more}
+    (folder / "project.json").write_text(json.dumps({"type": "web", "title": "paged", "file": "index.html", "general": {"properties": {
+        "number": option("slider", 3, min=0, max=9), "chosen": option("file", str(chosen / "50% ü.svg")),
+        "files": option("directory", str(chosen / "deeper" / ".."), mode="fetchall")}}}))
+    return {(80 + 100 * (i % 12), 80 + 100 * (i // 12)): GREEN for i in range(len(names))}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("engine", type=Path)
@@ -750,7 +810,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
         scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, started, answering,
-                  layered, written)
+                  layered, written, paged)
         expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
         subprocess.run([sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
                         f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "8", "--force", "--pointer", "320,360",
