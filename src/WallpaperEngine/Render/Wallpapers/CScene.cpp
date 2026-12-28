@@ -61,16 +61,14 @@ CScene::CScene (
 		continue;
 	    }
 
-	    const glm::vec3 origin = image->origin->value->getVec3 ();
-	    const glm::vec2 halfSize = image->size / 2.0f;
-
-	    maxExtent.x = glm::max (maxExtent.x, glm::abs (origin.x) + halfSize.x);
-	    maxExtent.y = glm::max (maxExtent.y, glm::abs (origin.y) + halfSize.y);
+	    // the lower left corner of the scene is 0, 0
+	    const glm::vec2 corner = glm::vec2 (image->origin->value->getVec3 ()) + image->size / 2.0f;
+	    maxExtent = glm::max (maxExtent, corner);
 	}
 
 	if (maxExtent.x > 0.0f && maxExtent.y > 0.0f) {
-	    width = maxExtent.x * 2.0f;
-	    height = maxExtent.y * 2.0f;
+	    width = maxExtent.x;
+	    height = maxExtent.y;
 	} else {
 	    width = this->getContext ().getOutput ().getFullWidth ();
 	    height = this->getContext ().getOutput ().getFullHeight ();
