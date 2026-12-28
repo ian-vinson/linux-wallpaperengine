@@ -845,10 +845,15 @@ void CPass::setupTextureUniforms () {
 
     this->addUserTextures (this->m_pass.usertextures);
 
+    // The editor stores the name the layer's buffer happened to have when the effect was added. It always means the
+    // picture from before this effect, like a "previous" bind, and which of the two buffers that is can differ here.
+    const std::string ownBuffer = "_rt_imageLayerComposite_" + std::to_string (this->m_renderable.getId ()) + "_";
+
     // override any texture
     for (const auto& [index, textureName] : this->m_override.textures) {
 	try {
-	    auto texture = textureName.find ("_rt_") == 0 || textureName.find ("_alias_") == 0
+	    auto texture = textureName.starts_with (ownBuffer) ? nullptr
+		: textureName.find ("_rt_") == 0 || textureName.find ("_alias_") == 0
 		? this->resolveFBO (textureName)
 		: this->getContext ().resolveTexture (textureName, this->m_renderable.getAssetLocator ());
 
