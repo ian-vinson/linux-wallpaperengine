@@ -102,18 +102,35 @@ CObject::ResolvedTransform CObject::resolveTransform (const Object& object) cons
     // Accumulate top-down: the root's local transform is already its resolved
     // transform, then fold each child onto its already-resolved parent.
     ResolvedTransform resolved = localTransform (*chain[count - 1]);
-    for (int i = count - 2; i >= 0; --i) {
-	ResolvedTransform local = localTransform (*chain[i]);
+    const auto fold = [&resolved] (ResolvedTransform local) {
 	const glm::vec2 offset
 	    = rotateVec2 ({ local.origin.x * resolved.scale.x, local.origin.y * resolved.scale.y }, resolved.angle);
 	local.origin.x = resolved.origin.x + offset.x;
 	local.origin.y = resolved.origin.y + offset.y;
 	local.origin.z = resolved.origin.z + local.origin.z * resolved.scale.z;
 	resolved = { local.origin, local.scale * resolved.scale, local.angle + resolved.angle };
+    };
+    for (int i = count - 2; i >= 0; --i) {
+	if (!chain[i]->attachment.empty ()) {
+	    const auto* parent = this->getScene ().getObject (chain[i + 1]->id);
+	    if (const auto point = parent->attachmentMatrix (chain[i]->attachment); point.has_value ()) {
+		const glm::vec2 right ((*point)[0]), up ((*point)[1]);
+		const float width = glm::length (right);
+		const float area = right.x * up.y - right.y * up.x;
+		fold ({
+		    .origin = glm::vec3 (glm::vec2 ((*point)[3]), 0.0f),
+		    .scale = glm::vec3 (width, width > 0.0f ? area / width : 0.0f, 1.0f),
+		    .angle = std::atan2 (right.y, right.x),
+		});
+	    }
+	}
+	fold (localTransform (*chain[i]));
     }
 
     return resolved;
 }
+
+std::optional<glm::mat4> CObject::attachmentMatrix (const std::string& name) const { return std::nullopt; }
 
 glm::vec2 CObject::parallaxShift (const Object& object) const {
     const auto& parallax = this->getScene ().getScene ().camera.parallax;

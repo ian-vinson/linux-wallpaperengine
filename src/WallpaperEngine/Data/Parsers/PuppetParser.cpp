@@ -268,6 +268,22 @@ void readAnimations (const std::vector<char>& data, Cursor& cursor, PuppetModel&
     }
 }
 
+void readAttachments (Cursor& cursor, PuppetModel& model) {
+    cursor.next<uint32_t> (); // offset of the next section
+    const auto count = cursor.next<uint16_t> ();
+
+    for (uint16_t index = 0; index < count; index++) {
+	PuppetAttachment attachment;
+	attachment.bone = cursor.next<uint16_t> ();
+	attachment.name = cursor.string ();
+	attachment.matrix = cursor.next<glm::mat4> ();
+	if (attachment.bone >= model.bones.size ()) {
+	    throw std::runtime_error ("attachment on a bone that doesn't exist");
+	}
+	model.attachments.push_back (std::move (attachment));
+    }
+}
+
 PuppetKeyframe mix (const PuppetKeyframe& from, const PuppetKeyframe& to, const float amount) {
     return { .position = glm::mix (from.position, to.position, amount),
 	     .rotation = glm::mix (from.rotation, to.rotation, amount),
@@ -341,6 +357,11 @@ PuppetModel PuppetModel::parse (const std::vector<char>& data) {
 	readSkeleton (cursor, model);
 
 	const size_t animationOffset = findMarker (data, "MDLA", cursor.offset ());
+	const size_t attachmentOffset = findMarker (data, "MDAT", cursor.offset ());
+	if (attachmentOffset < animationOffset) {
+	    cursor.seek (attachmentOffset + MarkerSize);
+	    readAttachments (cursor, model);
+	}
 	if (animationOffset < data.size ()) {
 	    cursor.seek (animationOffset + MarkerSize);
 	    readAnimations (data, cursor, model);
@@ -390,11 +411,7 @@ std::vector<PuppetKeyframe> PuppetModel::restPose () const {
     return result;
 }
 
-std::vector<glm::vec2> PuppetModel::pose (const std::vector<PuppetPlayback>& playing) const {
-    if (playing.empty () || this->bones.empty ()) {
-	return this->positions;
-    }
-
+std::vector<glm::mat4> PuppetModel::boneMatrices (const std::vector<PuppetPlayback>& playing) const {
     const auto rest = this->restPose ();
     auto frames = rest;
 
@@ -412,12 +429,34 @@ std::vector<glm::vec2> PuppetModel::pose (const std::vector<PuppetPlayback>& pla
     }
 
     std::vector<glm::mat4> world (frames.size ());
-    std::vector<glm::mat4> skin (frames.size ());
     for (size_t bone = 0; bone < frames.size (); bone++) {
 	const glm::mat4 local = toMatrix (frames[bone]);
 	const int parent = this->bones[bone].parent;
 	world[bone] = parent >= 0 ? world[parent] * local : local;
-	skin[bone] = world[bone] * this->bones[bone].inverseBindWorld;
+    }
+    return world;
+}
+
+std::optional<glm::mat4>
+PuppetModel::attachment (const std::string& name, const std::vector<PuppetPlayback>& playing) const {
+    const auto match = std::ranges::find (this->attachments, name, &PuppetAttachment::name);
+    if (match == this->attachments.end ()) {
+	return std::nullopt;
+    }
+
+    const glm::mat4 bone = playing.empty () ? glm::inverse (this->bones[match->bone].inverseBindWorld)
+					    : this->boneMatrices (playing)[match->bone];
+    return bone * match->matrix;
+}
+
+std::vector<glm::vec2> PuppetModel::pose (const std::vector<PuppetPlayback>& playing) const {
+    if (playing.empty () || this->bones.empty ()) {
+	return this->positions;
+    }
+
+    auto skin = this->boneMatrices (playing);
+    for (size_t bone = 0; bone < skin.size (); bone++) {
+	skin[bone] = skin[bone] * this->bones[bone].inverseBindWorld;
     }
 
     std::vector<glm::vec2> result = this->positions;

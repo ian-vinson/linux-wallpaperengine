@@ -75,6 +75,7 @@ private:
     [[nodiscard]] std::vector<Data::Parsers::PuppetPlayback> getPuppetPlayback () const;
     [[nodiscard]] glm::vec2 computePuppetCanvasSize (const glm::vec2& size) const;
     void updatePuppetPositionBuffer ();
+    [[nodiscard]] std::optional<glm::mat4> attachmentMatrix (const std::string& name) const override;
     void setupPuppetGeometryCallback (Effects::CPass* pass) const;
     ResolvedTransform updateGeometryBuffers ();
     [[nodiscard]] glm::vec2 resolveGeometrySize (float sceneWidth, float sceneHeight, glm::vec3& origin) const;

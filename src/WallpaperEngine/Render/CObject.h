@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 
 #include <glm/mat4x4.hpp>
@@ -39,6 +40,9 @@ protected:
      * An object moves as one with everything it belongs to, so this goes by the topmost parent.
      */
     [[nodiscard]] glm::vec2 parallaxShift (const Object& object) const;
+
+    /** Where a named point of this object's puppet is, seen from the middle of the object (y up) */
+    [[nodiscard]] virtual std::optional<glm::mat4> attachmentMatrix (const std::string& name) const;
 
     /**
      * Walks the object's parent chain (if any) and folds each ancestor's local transform onto

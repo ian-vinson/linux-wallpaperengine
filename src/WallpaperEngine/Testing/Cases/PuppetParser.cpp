@@ -157,6 +157,24 @@ TEST_CASE ("Puppet bones move the vertices attached to them") {
     CHECK (near (model.pose ({ { turn, 1.0f }, { turn, 1.0f, 1.0f, true } })[2], { 10, 10 }));
 }
 
+TEST_CASE ("Attachments follow the bone they're on") {
+    // 5 further to the right than the child bone
+    File file;
+    file.text ("MDLV0023").add<uint32_t> (0x180000f).mesh (0x180000f).skeleton ();
+    file.text ("MDAT0001").add<uint32_t> (0).add<uint16_t> (1).add<uint16_t> (1).text ("Hand");
+    file.add (glm::translate (glm::mat4 (1.0f), glm::vec3 (5, 0, 0)));
+    file.text ("MDLA0006").add<uint32_t> (0).add<uint32_t> (1).animation (1, "loop", QuarterTurn, 11);
+    const auto model = PuppetModel::parse (file.data);
+
+    REQUIRE (model.animations.size () == 1);
+    CHECK_FALSE (model.attachment ("Foot", {}).has_value ());
+    CHECK (near (glm::vec2 ((*model.attachment ("Hand", {}))[3]), { 15, 0 }));
+
+    const auto turned = *model.attachment ("Hand", { { .animation = &model.animations[0], .framePosition = 10 } });
+    CHECK (near (glm::vec2 (turned[3]), { 10, 5 }));
+    CHECK (near (glm::vec2 (turned[0]), { 0, 1 }));
+}
+
 TEST_CASE ("Additive animations count from the pose the puppet was drawn in") {
     // the second one never moves, but it holds the whole puppet somewhere else
     File file;

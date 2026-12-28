@@ -454,6 +454,10 @@ glm::vec2 CImage::computePuppetCanvasSize (const glm::vec2& size) const {
 	     reach.y > size.y / 2.0f ? std::ceil (reach.y) * 2.0f : size.y };
 }
 
+std::optional<glm::mat4> CImage::attachmentMatrix (const std::string& name) const {
+    return this->m_hasPuppetMesh ? this->m_puppet.attachment (name, this->getPuppetPlayback ()) : std::nullopt;
+}
+
 void CImage::updatePuppetPositionBuffer () {
     // The mesh is centered with Y up, the canvas goes from 0 to its size with the top at 0. A layer without effects
     // draws straight into the scene, so there the canvas is placed onto the layer's rectangle instead: X from m_pos.x

@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -22,6 +23,13 @@ struct PuppetBone {
     /** always lower than the bone's own index, -1 for roots */
     int parent = -1;
     glm::mat4 inverseBindWorld = glm::mat4 (1.0f);
+};
+
+/** A named point on a bone that other layers can be fixed to */
+struct PuppetAttachment {
+    std::string name = {};
+    size_t bone = 0;
+    glm::mat4 matrix = glm::mat4 (1.0f);
 };
 
 enum class PuppetPlayMode { Loop, Mirror, Single };
@@ -59,6 +67,7 @@ struct PuppetModel {
     std::vector<uint16_t> indices = {};
     std::vector<PuppetBone> bones = {};
     std::vector<PuppetAnimation> animations = {};
+    std::vector<PuppetAttachment> attachments = {};
 
     /**
      * Parses a puppet, throws std::runtime_error if there is no usable mesh. A skeleton or animation that can't be
@@ -73,7 +82,15 @@ struct PuppetModel {
      */
     [[nodiscard]] std::vector<glm::vec2> pose (const std::vector<PuppetPlayback>& playing) const;
 
+    /**
+     * @return Where an attachment is with the given animations applied, nothing if there's no such attachment
+     */
+    [[nodiscard]] std::optional<glm::mat4>
+    attachment (const std::string& name, const std::vector<PuppetPlayback>& playing) const;
+
 private:
+    /** Where every bone is with the given animations applied, there have to be some */
+    [[nodiscard]] std::vector<glm::mat4> boneMatrices (const std::vector<PuppetPlayback>& playing) const;
     /** The pose the animations move the puppet away from, normally the one it was drawn in */
     [[nodiscard]] std::vector<PuppetKeyframe> restPose () const;
 };

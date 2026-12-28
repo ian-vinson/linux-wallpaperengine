@@ -33,6 +33,8 @@ struct ObjectData {
     UserSettingUniquePtr groupVisible;
     /** How far the object moves with the camera parallax. Only counts for objects without a parent, the rest follows */
     UserSettingUniquePtr parallaxDepth;
+    /** The point of the parent's puppet this is fixed to, empty if it isn't */
+    std::string attachment = {};
 };
 
 /**
