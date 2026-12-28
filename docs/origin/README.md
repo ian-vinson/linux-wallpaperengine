@@ -124,3 +124,4 @@ Compared with Wallpaper Engine and left out because no wallpaper visibly improve
 | Depth of texts in flat scenes | 3675966045 and 3151551777 have texts far in front of the picture, recorded in the running program |
 | Layers keep their place although others use their picture | Recording of 3151551777 in the running program |
 | Comments with the settings of shaders | 13 wallpapers write them without a space. 41 ways to write them in effects of our own, asked in the running program |
+| Effects of puppets come before their shape | One real puppet with 23 combinations of effects of our own, opacity, tint, blend modes and layers that use it, in the running program |

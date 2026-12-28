@@ -11,7 +11,7 @@ systems with a start time, a color, children, a rope and a trail. "scripted" has
 "glowing" a glow that a script switches on, with the brightness measured in a recording, "started" dots that are there
 before a script changes their size, "answering" a square for
 everything scripts have to find, "layered" the colors of layers with effects, "switched" effects that come and go and lenient shaders, "placed" what
-shaders are told about settings and places, "buffered" effects with framebuffers of their own, and "written" the colors of texts. "timed" has the events of
+shaders are told about settings and places, "buffered" effects with framebuffers of their own, "unfolded" effects of puppets, and "written" the colors of texts. "timed" has the events of
 animations and timelines that share their pace. "paged" is a web page
 with a square for everything pages are given. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
 never touches the real desktop.
@@ -491,8 +491,9 @@ PUPPETS = [
 ]
 
 
-def puppet(events=()):
+def puppet(events=(), mirrored=False):
     """A square on two bones. The second one is 10 pixels to the right and turns by a radian in a second"""
+    side = -1 if mirrored else 1
 
     def floats(*values):
         return struct.pack(f"<{len(values)}f", *values)
@@ -516,7 +517,7 @@ def puppet(events=()):
 
     corners = [(-50, -50, 0), (50, -50, 0), (50, 50, 1), (-50, 50, 1)]
     vertices = b"".join(floats(x, y, 0, 0, 0, 1, 1, 0, 0, 1) + ints(bone, 0, 0, 0)
-                        + floats(1, 0, 0, 0, (x + 50) / 100, (50 - y) / 100) for x, y, bone in corners)
+                        + floats(1, 0, 0, 0, (side * x + 50) / 100, (50 - y) / 100) for x, y, bone in corners)
     data = text("MDLV0023") + ints(0x1800009, 1, 1) + text("materials/bent.json") + bytes(28)
     data += ints(0x180000f, len(vertices)) + vertices + ints(12) + struct.pack("<6H", 0, 1, 2, 0, 2, 3)
     data += b"\0\1" + ints(16, 0, 0, 0, 6, 0)
@@ -682,9 +683,10 @@ export function init(value) {
     return expected
 
 
-def bent_files(events=()):
-    return [("models/bent.json", {"width": 100, "height": 100, "material": "materials/bent.json", "puppet": "models/bent_puppet.mdl"}),
-            ("models/bent_puppet.mdl", puppet(events)),
+def bent_files(events=(), mirrored=False):
+    return [("models/bent.json", {"width": 100, "height": 100, "material": "materials/bent.json", "puppet": "models/bent_puppet.mdl",
+                                  "cropoffset": "20 -10"}),
+            ("models/bent_puppet.mdl", puppet(events, mirrored)),
             ("materials/bent.json", {"passes": [{"shader": "genericimage4", "blending": "translucent", "cullmode": "nocull", "combos": {},
                                                  "depthtest": "disabled", "depthwrite": "disabled", "textures": ["util/white"]}]})]
 
@@ -935,6 +937,37 @@ def buffered(folder):
         ((255, *whole), (255, *whole), (0, *whole), (0, *whole), (255, 128, 64), (255, 64, 255), (0, *whole)), 1)}
 
 
+SPLIT = b"""
+varying vec2 v_TexCoord;
+uniform sampler2D g_Texture0; // {"hidden":true}
+void main() { gl_FragColor = vec4(step(v_TexCoord.x, 0.5), step(0.5, v_TexCoord.x), 0.0, texSample2D(g_Texture0, v_TexCoord).a); }
+"""
+SEEN = b"""
+varying vec2 v_TexCoord;
+uniform sampler2D g_Texture1;
+void main() { gl_FragColor = texSample2D(g_Texture1, v_TexCoord); }
+"""
+
+
+def unfolded(folder):
+    """The sides of this puppet are exchanged. Its effects and other layers get the picture from its file all the same"""
+    split = [{"id": 11, "name": "split", "file": "effects/split/effect.json", "passes": [{"id": 12}]}]
+    shape = {"image": "models/bent.json", "size": "100 100", "parallaxDepth": "0 0"}
+    save(folder, {
+        "version": 1, "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [
+            {**shape, "id": 1, "name": "Split", "origin": "200 360 0", "effects": split},
+            {**shape, "id": 2, "name": "Faded", "origin": "500 360 0", "alpha": 0.5, "effects": faded(1.0)},
+            {"id": 3, "name": "Seen", "image": "models/util/solidlayer.json", "size": "100 100", "origin": "800 360 0",
+             "parallaxDepth": "0 0", "dependencies": [1], "effects": [{
+                 "id": 31, "name": "seen", "file": "effects/seen/effect.json",
+                 "passes": [{"id": 32, "textures": [None, "_rt_imageLayerComposite_1_a"]}]}]},
+        ],
+    }, [*bent_files(mirrored=True), *effect("split", SPLIT), *effect("seen", SEEN), *effect("fade", FADE)])
+    return {(175, 360): (0, 255, 0), (225, 360): RED, (500, 360): (153, 153, 153), (775, 360): RED, (825, 360): (0, 255, 0)}
+
+
 def written(folder):
     """Letters are mixed with what's behind them before the effects, so their opacity counts three times"""
     letter = {"text": {"value": "I"}, "font": "systemfont_arial", "pointsize": 72.0, "horizontalalign": "center",
@@ -1114,7 +1147,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
         scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, started, answering,
-                  layered, switched, placed, buffered, written, paged, timed)
+                  layered, switched, placed, buffered, unfolded, written, paged, timed)
         expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
         subprocess.run([sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
                         f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "8", "--force", "--pointer", "320,360",

@@ -128,6 +128,7 @@ protected:
     void buildBasePasses ();
     void buildEffect (EffectPasses& built);
     void buildTintPass (const glm::vec3& tint);
+    void buildPuppetPass ();
     void buildColorBlendPass ();
 
     void updateScreenSpacePosition ();
@@ -137,9 +138,8 @@ protected:
     // see CObject.h.
 
 private:
-    bool loadPuppetMesh (const glm::vec2& size);
+    bool loadPuppetMesh (const glm::vec2& from, const glm::vec2& to);
     [[nodiscard]] std::vector<Data::Parsers::PuppetPlayback> getPuppetPlayback () const;
-    [[nodiscard]] glm::vec2 computePuppetCanvasSize (const glm::vec2& size) const;
     void updatePuppetPositionBuffer ();
     void setupPuppetGeometryCallback (Effects::CPass* pass) const;
     ResolvedTransform updateGeometryBuffers ();
@@ -176,14 +176,12 @@ private:
     GLuint m_texcoordCopy;
     GLuint m_texcoordPass;
     GLuint m_puppetSpacePosition = GL_NONE;
+    /** For its texture, and for the picture that comes out of its effects */
     GLuint m_puppetTexCoord = GL_NONE;
+    GLuint m_puppetTexCoordPass = GL_NONE;
     GLuint m_puppetIndices = GL_NONE;
     bool m_hasPuppetMesh = false;
-    bool m_puppetDrawsToScene = false;
     Data::Parsers::PuppetModel m_puppet = {};
-    /** size of the layer without the extra space its animations may need, which m_puppetSize includes */
-    glm::vec2 m_puppetLayerSize = {};
-    glm::vec2 m_puppetSize = {};
 
     glm::mat4 m_modelViewProjectionScreen = {};
     glm::mat4 m_modelViewProjectionPass = {};
@@ -226,6 +224,8 @@ private:
     std::vector<Effects::CPass*> m_ownedPasses = {};
     std::vector<Effects::CPass*> m_basePasses = {};
     Effects::CPass* m_tintPass = nullptr;
+    /** Draws the finished picture of a puppet with its shape */
+    Effects::CPass* m_puppetPass = nullptr;
     /** What is drawn at the moment, in this order */
     std::vector<Effects::CPass*> m_passes = {};
     std::vector<MaterialPassUniquePtr> m_virtualPassess = {};
@@ -289,7 +289,6 @@ private:
         const glm::mat4* layerProjection = nullptr;
         const glm::mat4* layerProjectionInverse = nullptr;
         BlendingMode blending = BlendingMode_Normal;
-        bool isPuppet = false;
     } m_finalPass;
 
     struct {

@@ -161,16 +161,9 @@ CImage::CImage (
 	// TODO: CHANGE ALIGNMENT TOO?
     }
 
-    // the puppet comes first as its canvas can be bigger than the layer, which affects everything below
-    this->m_hasPuppetMesh = this->loadPuppetMesh (size);
-    if (this->m_hasPuppetMesh) {
-	size = this->m_puppetSize;
-    }
     this->m_size = size;
 
     glm::vec2 scaledSize = size * glm::vec2 (scale);
-    // alignment goes by the layer itself, not by the space around it that a puppet may need
-    const glm::vec2 alignedSize = (this->m_hasPuppetMesh ? this->m_puppetLayerSize : size) * glm::vec2 (scale);
 
     // calculate the center and shift from there
     this->m_pos.x = origin.x - (scaledSize.x / 2);
@@ -179,19 +172,19 @@ CImage::CImage (
     this->m_pos.y = origin.y - (scaledSize.y / 2);
 
     if (this->getAlignment ().find ("top") != std::string::npos) {
-	this->m_pos.y -= alignedSize.y / 2;
-	this->m_pos.w -= alignedSize.y / 2;
+	this->m_pos.y -= scaledSize.y / 2;
+	this->m_pos.w -= scaledSize.y / 2;
     } else if (this->getAlignment ().find ("bottom") != std::string::npos) {
-	this->m_pos.y += alignedSize.y / 2;
-	this->m_pos.w += alignedSize.y / 2;
+	this->m_pos.y += scaledSize.y / 2;
+	this->m_pos.w += scaledSize.y / 2;
     }
 
     if (this->getAlignment ().find ("left") != std::string::npos) {
-	this->m_pos.x += alignedSize.x / 2;
-	this->m_pos.z += alignedSize.x / 2;
+	this->m_pos.x += scaledSize.x / 2;
+	this->m_pos.z += scaledSize.x / 2;
     } else if (this->getAlignment ().find ("right") != std::string::npos) {
-	this->m_pos.x -= alignedSize.x / 2;
-	this->m_pos.z -= alignedSize.x / 2;
+	this->m_pos.x -= scaledSize.x / 2;
+	this->m_pos.z -= scaledSize.x / 2;
     }
 
     // wallpaper engine
@@ -247,21 +240,6 @@ CImage::CImage (
     // TODO: RECALCULATE THESE POSITIONS FOR PASSTHROUGH SO THEY TAKE THE RIGHT PART OF THE TEXTURE
     float x = 0.0f;
     float y = 0.0f;
-
-    // cropoffset: shift UV origin into the texture to show the correct sprite region
-    if (this->getImage ().model->cropoffset.has_value ()) {
-	const glm::vec2& co = *this->getImage ().model->cropoffset;
-	const float tw = static_cast<float> (this->getTexture ()->getTextureWidth (0));
-	const float th = static_cast<float> (this->getTexture ()->getTextureHeight (0));
-	if (tw > 0.0f && th > 0.0f) {
-	    const float uOff = co.x / tw;
-	    const float vOff = co.y / th;
-	    x += uOff;
-	    y += vOff;
-	    width += uOff;
-	    height += vOff;
-	}
-    }
 
     if (this->getTexture ()->isAnimated ()) {
 	// animations should be copied completely
@@ -324,6 +302,8 @@ CImage::CImage (
     glBindBuffer (GL_ARRAY_BUFFER, this->m_texcoordCopy);
     glBufferData (GL_ARRAY_BUFFER, sizeof (texcoordCopy), texcoordCopy, GL_STATIC_DRAW);
 
+    this->m_hasPuppetMesh = this->loadPuppetMesh ({ x, y }, { width, height });
+
     glGenBuffers (1, &this->m_texcoordPass);
     glBindBuffer (GL_ARRAY_BUFFER, this->m_texcoordPass);
     glBufferData (GL_ARRAY_BUFFER, sizeof (texcoordPass), texcoordPass, GL_STATIC_DRAW);
@@ -371,12 +351,15 @@ CImage::~CImage () {
     if (this->m_puppetTexCoord != GL_NONE) {
 	glDeleteBuffers (1, &this->m_puppetTexCoord);
     }
+    if (this->m_puppetTexCoordPass != GL_NONE) {
+	glDeleteBuffers (1, &this->m_puppetTexCoordPass);
+    }
     if (this->m_puppetIndices != GL_NONE) {
 	glDeleteBuffers (1, &this->m_puppetIndices);
     }
 }
 
-bool CImage::loadPuppetMesh (const glm::vec2& size) {
+bool CImage::loadPuppetMesh (const glm::vec2& from, const glm::vec2& to) {
     if (!this->getImage ().model->puppet.has_value ()) {
 	return false;
     }
@@ -392,9 +375,6 @@ bool CImage::loadPuppetMesh (const glm::vec2& size) {
 	return false;
     }
 
-    this->m_puppetLayerSize = size;
-    this->m_puppetSize = this->computePuppetCanvasSize (size);
-
     glGenBuffers (1, &this->m_puppetSpacePosition);
 
     glGenBuffers (1, &this->m_puppetTexCoord);
@@ -403,6 +383,16 @@ bool CImage::loadPuppetMesh (const glm::vec2& size) {
 	GL_ARRAY_BUFFER, this->m_puppet.texcoords.size () * sizeof (glm::vec2), this->m_puppet.texcoords.data (),
 	GL_STATIC_DRAW
     );
+
+    // these are for the texture, but the picture that comes out of effects has only the part that's in use
+    std::vector<glm::vec2> texcoords = this->m_puppet.texcoords;
+    for (auto& texcoord : texcoords) {
+	texcoord = (texcoord - from) / (to - from);
+    }
+
+    glGenBuffers (1, &this->m_puppetTexCoordPass);
+    glBindBuffer (GL_ARRAY_BUFFER, this->m_puppetTexCoordPass);
+    glBufferData (GL_ARRAY_BUFFER, texcoords.size () * sizeof (glm::vec2), texcoords.data (), GL_STATIC_DRAW);
 
     glGenBuffers (1, &this->m_puppetIndices);
     glBindBuffer (GL_ELEMENT_ARRAY_BUFFER, this->m_puppetIndices);
@@ -414,8 +404,7 @@ bool CImage::loadPuppetMesh (const glm::vec2& size) {
     sLog.out (
 	"Loaded puppet mesh ", filename, " version=", this->m_puppet.version, " blocks=", this->m_puppet.meshBlocks,
 	" vertices=", this->m_puppet.positions.size (), " bones=", this->m_puppet.bones.size (),
-	" animations=", this->m_puppet.animations.size (), " canvas=", this->m_puppetSize.x, "x", this->m_puppetSize.y,
-	" layer=", size.x, "x", size.y
+	" animations=", this->m_puppet.animations.size ()
     );
 
     return true;
@@ -544,58 +533,16 @@ void CImage::setAnimationLayerFrame (const size_t layer, const float frame) {
     }
 }
 
-glm::vec2 CImage::computePuppetCanvasSize (const glm::vec2& size) const {
-    // Animated parts can leave the layer's own rectangle, which would cut them off in the layer's framebuffers. Grow
-    // the canvas around its center until every pose of the animations in use fits.
-    glm::vec2 reach = size / 2.0f;
-
-    const auto grow = [&reach] (const std::vector<glm::vec2>& positions) {
-	for (const auto& position : positions) {
-	    reach = glm::max (reach, glm::abs (position));
-	}
-    };
-
-    grow (this->m_puppet.positions);
-
-    for (const auto& layer : this->getImage ().animationLayers) {
-	const auto* animation = this->m_puppet.findAnimation (static_cast<uint32_t> (layer->animation->value->getInt ()));
-	for (size_t frame = 0; animation != nullptr && frame < animation->tracks.front ().size (); frame++) {
-	    grow (this->m_puppet.pose ({ { .animation = animation, .framePosition = static_cast<float> (frame) } }));
-	}
-    }
-
-    // Parts can also fly in from far away, up to 50000 pixels in real wallpapers. What's outside of the scene can't be
-    // seen, so stop at its farthest edge, with some margin for layers that move, and at twice its size for small scales.
-    const auto transform = this->resolveTransform (this->getImage ());
-    const glm::vec2 scene (this->getScene ().getWidth (), this->getScene ().getHeight ());
-    const glm::vec2 origin (transform.origin);
-    glm::vec2 edge = glm::max (glm::abs (origin), glm::abs (scene - origin)) + scene * 0.1f;
-    if (transform.angle != 0.0f) {
-	edge = glm::vec2 (glm::length (edge));
-    }
-    edge /= glm::max (glm::abs (glm::vec2 (transform.scale)), glm::vec2 (0.001f));
-    reach = glm::min (reach, glm::max (size / 2.0f, glm::min (edge, scene)));
-
-    // whole pixels on both sides; layers that already fit keep their exact size
-    return { reach.x > size.x / 2.0f ? std::ceil (reach.x) * 2.0f : size.x,
-	     reach.y > size.y / 2.0f ? std::ceil (reach.y) * 2.0f : size.y };
-}
-
 std::optional<glm::mat4> CImage::attachmentMatrix (const std::string& name) const {
     return this->m_hasPuppetMesh ? this->m_puppet.attachment (name, this->getPuppetPlayback ()) : std::nullopt;
 }
 
 void CImage::updatePuppetPositionBuffer () {
-    // The mesh is centered with Y up, the same as the corners of a layer in the scene. The canvas goes from 0 to its
-    // size with the top at 0
+    // the mesh is centered with y up, the same as the corners of a layer in the scene
     std::vector<glm::vec3> positions;
     positions.reserve (this->m_puppet.positions.size ());
     for (const auto& position : this->m_puppet.pose (this->getPuppetPlayback ())) {
-	positions.emplace_back (
-	    this->m_puppetDrawsToScene ? glm::vec2 (position.x, position.y)
-				       : this->m_size / 2.0f + glm::vec2 (position.x, -position.y),
-	    0.0f
-	);
+	positions.emplace_back (position, 0.0f);
     }
 
     glBindBuffer (GL_ARRAY_BUFFER, this->m_puppetSpacePosition);
@@ -603,8 +550,10 @@ void CImage::updatePuppetPositionBuffer () {
 }
 
 void CImage::setupPuppetGeometryCallback (Effects::CPass* pass) const {
+    const GLuint texcoords = pass == this->m_passes.front () ? this->m_puppetTexCoord : this->m_puppetTexCoordPass;
+
     pass->setGeometryCallback (
-	[this, pass] () {
+	[this, pass, texcoords] () {
 	    const GLint position = glGetAttribLocation (pass->getProgramID (), "a_Position");
 	    const GLint texCoord = glGetAttribLocation (pass->getProgramID (), "a_TexCoord");
 
@@ -616,27 +565,13 @@ void CImage::setupPuppetGeometryCallback (Effects::CPass* pass) const {
 
 	    if (texCoord >= 0) {
 		glEnableVertexAttribArray (texCoord);
-		glBindBuffer (GL_ARRAY_BUFFER, this->m_puppetTexCoord);
+		glBindBuffer (GL_ARRAY_BUFFER, texcoords);
 		glVertexAttribPointer (texCoord, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
 	    }
 	},
 	[this] () {
-	    GLint currentFramebuffer = 0;
-	    glGetIntegerv (GL_DRAW_FRAMEBUFFER_BINDING, &currentFramebuffer);
-	    if (currentFramebuffer != static_cast<GLint> (this->getScene ().getFBO ()->getFramebuffer ())) {
-		GLfloat previousClearColor[4] = {};
-		glGetFloatv (GL_COLOR_CLEAR_VALUE, previousClearColor);
-		glClearColor (0.0f, 0.0f, 0.0f, 0.0f);
-		glClear (GL_COLOR_BUFFER_BIT);
-		glClearColor (
-		    previousClearColor[0], previousClearColor[1], previousClearColor[2], previousClearColor[3]
-		);
-	    }
-	    // The puppet mesh is flat, and updatePuppetPositionBuffer flips Y to go from
-	    // MDL space (Y up) to copy space, which reverses the triangle winding. With the
-	    // material's "cullmode": "normal" every triangle then counts as back facing and
-	    // the whole layer vanishes (e.g. workshop 3521337568). Culling a 2D mesh never
-	    // removes anything that should be hidden, so disable it for this draw only.
+	    // The mesh is flat, so culling never removes anything that should be hidden. But a mirrored layer would
+	    // vanish as a whole
 	    const GLboolean cullWasEnabled = glIsEnabled (GL_CULL_FACE);
 	    glDisable (GL_CULL_FACE);
 	    glBindBuffer (GL_ELEMENT_ARRAY_BUFFER, this->m_puppetIndices);
@@ -768,10 +703,20 @@ void CImage::arrangePasses () {
 	this->m_passes.push_back (this->m_colorBlendPass);
     }
 
+    // measured: effects get the picture of a puppet as it is in its file, only what comes out of them is deformed
+    if (this->m_hasPuppetMesh && this->m_passes.size () > 1 && this->m_passes.back () != this->m_colorBlendPass) {
+	if (this->m_puppetPass == nullptr) {
+	    this->buildPuppetPass ();
+	}
+
+	this->m_passes.push_back (this->m_puppetPass);
+    }
+
     for (auto* pass : this->m_passes) {
 	pass->setBlendingMode (pass->getPass ().blending);
 	pass->setLayerColors (
-	    pass == this->m_colorBlendPass ? CPass::LayerColors::Never : CPass::LayerColors::UnlessSet
+	    pass == this->m_colorBlendPass || pass == this->m_puppetPass ? CPass::LayerColors::Never
+									 : CPass::LayerColors::UnlessSet
 	);
     }
 
@@ -968,6 +913,20 @@ void CImage::buildTintPass (const glm::vec3& tint) {
     this->m_ownedPasses.push_back (this->m_tintPass);
 }
 
+void CImage::buildPuppetPass () {
+    this->m_materials.compatibilityMaterials.emplace_back (
+	MaterialParser::load (this->getScene ().getScene ().project, "materials/util/effectpassthrough.json")
+    );
+    this->m_materials.compatibilityOverrides.emplace_back (std::make_unique<ImageEffectPassOverride> ());
+
+    this->m_puppetPass = new CPass (
+	*this, std::make_shared<FBOProvider> (this),
+	**this->m_materials.compatibilityMaterials.back ()->passes.begin (),
+	*this->m_materials.compatibilityOverrides.back (), std::nullopt, std::nullopt
+    );
+    this->m_ownedPasses.push_back (this->m_puppetPass);
+}
+
 void CImage::buildColorBlendPass () {
     this->m_materials.colorBlending.material
 	= MaterialParser::load (this->getScene ().getScene ().project, "materials/util/effectpassthrough.json");
@@ -1007,7 +966,6 @@ void CImage::setupPasses () {
     // do a pass on everything and setup proper inputs and values
     this->m_currentMainFBO = this->m_mainFBO;
     this->m_currentSubFBO = this->m_subFBO;
-    this->m_puppetDrawsToScene = false;
     std::shared_ptr<const CFBO> drawTo = this->m_currentMainFBO;
     std::shared_ptr<const TextureProvider> asInput = this->getTexture ();
     GLuint texcoord = this->getTexCoordCopy ();
@@ -1026,19 +984,15 @@ void CImage::setupPasses () {
 	std::shared_ptr<const CFBO> prevDrawTo = drawTo;
 	bool writesToTarget = false;
 	const bool isFirstPass = first;
-	GLuint spacePosition = (isFirstPass)
-	    ? (this->m_hasPuppetMesh ? this->m_puppetSpacePosition : this->getCopySpacePosition ())
-	    : this->getPassSpacePosition ();
+	GLuint spacePosition = isFirstPass ? this->getCopySpacePosition () : this->getPassSpacePosition ();
 	const glm::mat4* projection
 	    = (isFirstPass) ? &this->m_modelViewProjectionCopy : &this->m_modelViewProjectionPass;
 	const glm::mat4* inverseProjection
 	    = (isFirstPass) ? &this->m_modelViewProjectionCopyInverse : &this->m_modelViewProjectionPassInverse;
 	first = false;
 
-	if (isFirstPass && this->m_hasPuppetMesh) {
-	    pass->setBlendingMode (BlendingMode_Translucent);
-	    this->setupPuppetGeometryCallback (pass);
-	}
+	// the same pass can have been the last one before an effect was shown
+	pass->setGeometryCallback (nullptr, nullptr, nullptr);
 
 	const glm::mat4* model = isFirstPass ? &this->m_modelMatrix : &this->m_modelMatrixPass;
 	pass->setModelMatrix (model);
@@ -1057,8 +1011,8 @@ void CImage::setupPasses () {
 		.layerModel = model,
 		.layerProjection = projection,
 		.layerProjectionInverse = inverseProjection,
-		.blending = pass->getBlendingMode (),
-		.isPuppet = isFirstPass && this->m_hasPuppetMesh,
+		// the parts of a puppet cover each other
+		.blending = this->m_hasPuppetMesh ? BlendingMode_Translucent : pass->getBlendingMode (),
 	    };
 	}
 
@@ -1121,13 +1075,15 @@ void CImage::aimFinalPass (bool atScene) {
 	if (final.layerPosition == this->m_passSpacePosition) {
 	    this->setPassEffectMatrices (final.pass);
 	}
-	// the picture of the last frame is still in there. Puppets clear it, as their parts have to blend
-	final.pass->setBlendingMode (final.isPuppet ? final.blending : BlendingMode_Normal);
+	// the picture of the last frame is still in there
+	final.pass->setBlendingMode (BlendingMode_Normal);
     }
 
-    if (final.isPuppet && this->m_puppetDrawsToScene != atScene) {
-	this->m_puppetDrawsToScene = atScene;
-	this->updatePuppetPositionBuffer ();
+    // others get the picture of a puppet without its shape
+    if (this->m_hasPuppetMesh && atScene) {
+	this->setupPuppetGeometryCallback (final.pass);
+    } else if (this->m_hasPuppetMesh) {
+	final.pass->setGeometryCallback (nullptr, nullptr, nullptr);
     }
 }
 
@@ -1366,11 +1322,6 @@ glm::vec4 CImage::getColor4 () const {
 const glm::vec3& CImage::getCompositeColor () const { return this->m_image.color->value->getVec3 (); }
 
 glm::vec2 CImage::resolveGeometrySize (float sceneWidth, float sceneHeight, glm::vec3& origin) const {
-    // puppets settle on a canvas size when they're loaded, see computePuppetCanvasSize
-    if (this->m_hasPuppetMesh) {
-	return this->m_puppetSize;
-    }
-
     if (this->m_layer != nullptr) {
 	return { this->m_texture->getRealWidth (), this->m_texture->getRealHeight () };
     }
@@ -1400,26 +1351,25 @@ void CImage::updateScenePosition (
     const glm::vec3& origin, const glm::vec2& size, const glm::vec3& scale, float sceneWidth, float sceneHeight
 ) {
     const glm::vec2 scaledSize = size * glm::vec2 (scale);
-    const glm::vec2 alignedSize = (this->m_hasPuppetMesh ? this->m_puppetLayerSize : size) * glm::vec2 (scale);
     this->m_pos.x = origin.x - (scaledSize.x / 2.0f);
     this->m_pos.w = origin.y + (scaledSize.y / 2.0f);
     this->m_pos.z = origin.x + (scaledSize.x / 2.0f);
     this->m_pos.y = origin.y - (scaledSize.y / 2.0f);
 
     if (this->getAlignment ().find ("top") != std::string::npos) {
-	this->m_pos.y -= alignedSize.y / 2.0f;
-	this->m_pos.w -= alignedSize.y / 2.0f;
+	this->m_pos.y -= scaledSize.y / 2.0f;
+	this->m_pos.w -= scaledSize.y / 2.0f;
     } else if (this->getAlignment ().find ("bottom") != std::string::npos) {
-	this->m_pos.y += alignedSize.y / 2.0f;
-	this->m_pos.w += alignedSize.y / 2.0f;
+	this->m_pos.y += scaledSize.y / 2.0f;
+	this->m_pos.w += scaledSize.y / 2.0f;
     }
 
     if (this->getAlignment ().find ("left") != std::string::npos) {
-	this->m_pos.x += alignedSize.x / 2.0f;
-	this->m_pos.z += alignedSize.x / 2.0f;
+	this->m_pos.x += scaledSize.x / 2.0f;
+	this->m_pos.z += scaledSize.x / 2.0f;
     } else if (this->getAlignment ().find ("right") != std::string::npos) {
-	this->m_pos.x -= alignedSize.x / 2.0f;
-	this->m_pos.z -= alignedSize.x / 2.0f;
+	this->m_pos.x -= scaledSize.x / 2.0f;
+	this->m_pos.z -= scaledSize.x / 2.0f;
     }
 
     const glm::vec2 middle = this->m_middle * glm::vec2 (scale);
@@ -1582,7 +1532,7 @@ const Image& CImage::getImage () const { return this->m_image; }
 
 const std::string& CImage::getAlignment () const { return this->findProperty ("alignment")->getString (); }
 
-std::optional<glm::vec2> CImage::findSize () { return this->m_hasPuppetMesh ? this->m_puppetLayerSize : this->getSize (); }
+std::optional<glm::vec2> CImage::findSize () { return this->getSize (); }
 
 glm::vec2 CImage::getSize () const {
     // once resolved, m_size already accounts for authored, autosize and fullscreen sizes
