@@ -362,6 +362,10 @@ Render::CObject* CScene::dispatchObjectType (const Object& object) {
 	renderObject->setup ();
     } catch (const std::exception& e) {
 	sLog.error ("Failed to setup object ", object.id, ": ", e.what ());
+	if (renderObject->is<Scripting::ScriptableObject> ()) {
+	    this->getScriptEngine ().forgetObject (*renderObject->as<Scripting::ScriptableObject> ());
+	}
+	this->forgetObjectAnimations (*renderObject);
 	delete renderObject;
 	renderObject = nullptr;
     }
@@ -404,39 +408,66 @@ void CScene::addObjectToRenderOrder (const Object& object) {
     }
 }
 
-Render::CObject* CScene::createLayer (const std::string& model) {
+Render::CObject* CScene::createLayer (Data::JSON::JSON definition) {
     const int id = this->m_nextDynamicObjectId--;
 
-    const JSON definition = {
-	{ "id", id },
-	{ "name", "dynamic_layer_" + std::to_string (-id) },
-	{ "image", model },
-	{ "visible", true },
-    };
+    this->m_dynamicDefinitions.emplace (id, definition);
+    definition["id"] = id;
+    if (!definition.contains ("name") || !definition["name"].is_string ()) {
+	definition["name"] = "";
+    }
 
-    ObjectUniquePtr objectData;
+    ObjectUniquePtr data;
 
     try {
-	objectData = ObjectParser::parse (definition, this->getScene ().project);
+	data = ObjectParser::parse (definition, this->getScene ().project);
+
+	// the real program gives an empty layer for a missing model
+	if (data == nullptr) {
+	    definition.erase ("image");
+	    definition.erase ("particle");
+	    definition.erase ("text");
+	    data = ObjectParser::parse (definition, this->getScene ().project);
+	}
     } catch (const std::exception& e) {
-	sLog.error ("CScene::createLayer: failed to parse model '", model, "': ", e.what ());
+	sLog.error ("Cannot create the layer a script wants: ", e.what ());
 	return nullptr;
     }
 
-    if (objectData == nullptr) {
-	return nullptr;
+    // measured in the real program, a solid layer would fill the scene otherwise
+    if (auto* image = data->is<Image> () ? data->as<Image> () : nullptr;
+	image != nullptr && image->model->solidlayer && !image->isEmpty && image->size == glm::vec2 (0.0f)) {
+	image->size = glm::vec2 (1.0f);
     }
 
-    Render::CObject* object = this->createObject (*objectData);
+    Render::CObject* object = this->createObject (*data);
 
     if (object == nullptr) {
 	return nullptr;
     }
 
-    this->m_dynamicObjectsData.push_back (std::move (objectData));
+    this->m_dynamicObjectsData.push_back (std::move (data));
     this->m_objectsByRenderOrder.push_back (object);
 
     return object;
+}
+
+Data::JSON::JSON CScene::getDefinition (const int id) const {
+    if (const auto it = this->m_dynamicDefinitions.find (id); it != this->m_dynamicDefinitions.end ()) {
+	return it->second;
+    }
+
+    // hardly any script wants these, so they aren't kept
+    const auto& scene = this->getScene ();
+    const auto file = Data::JSON::parseLenient (scene.project.assetLocator->readString (scene.filename));
+
+    for (const auto& object : file.at ("objects")) {
+	if (const auto it = object.find ("id"); it != object.end () && it->is_number () && it->get<int> () == id) {
+	    return object;
+	}
+    }
+
+    return nullptr;
 }
 
 int CScene::getRenderOrderIndex (const CObject& object) const {
@@ -511,6 +542,7 @@ void CScene::processPendingDestructions () {
 	// render-order scan (getLayer/getLayerByID/enumerateLayers/getChildren/getParent/
 	// getObject all go through one of these two).
 	this->m_objects.erase (it);
+	this->m_dynamicDefinitions.erase (id);
 
 	if (const auto renderIt = std::ranges::find (this->m_objectsByRenderOrder, object);
 	    renderIt != this->m_objectsByRenderOrder.end ()) {
@@ -534,6 +566,7 @@ void CScene::processPendingDestructions () {
 	// AudioStreams via stop(), CImage's VBOs/passes/own FBO shared_ptr members, GL cleanup)
 	// — no changes needed there.
 	delete object;
+	std::erase_if (this->m_dynamicObjectsData, [id] (const auto& data) { return data->id == id; });
     }
 }
 

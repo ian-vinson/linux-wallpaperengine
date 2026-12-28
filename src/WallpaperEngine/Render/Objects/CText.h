@@ -44,8 +44,12 @@ public:
 
     void setup () override;
     void render () override;
+    [[nodiscard]] std::optional<glm::vec2> findSize () override;
 
 private:
+    /** Sets everything up again if the text or its size changed. @return Whether there is something to draw */
+    bool refresh ();
+
     // Rebuilds the glyph texture (and matching quad VBO) from the given string.
     // Reuses existing GL handles if already allocated, so this is safe to call
     // every time the rendered text changes.

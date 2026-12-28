@@ -47,6 +47,7 @@ public:
      * Initializes mpv if needed and starts playback
      */
     void incrementUsageCount () const override;
+    [[nodiscard]] GLPlayer* getPlayer () const override { return this->m_player.get (); }
     /**
      * Decrements the usage count of the texture
      *

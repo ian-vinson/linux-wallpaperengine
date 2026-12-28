@@ -28,7 +28,7 @@ public:
 	CRenderable& renderable, std::shared_ptr<const FBOProvider> fboProvider, const MaterialPass& pass,
 	std::optional<std::reference_wrapper<const ImageEffectPassOverride>> override,
 	std::optional<std::reference_wrapper<const TextureMap>> binds,
-	std::optional<std::reference_wrapper<std::string>> target
+	std::optional<std::reference_wrapper<std::string>> target, int effect = -1, int material = 0
     );
     ~CPass ();
 
@@ -143,7 +143,10 @@ private:
     // constantshadervalues scripts (e.g. day/night blend multipliers) are parsed into a
     // DynamicValue's script source but otherwise inert unless handed to ScriptEngine — this wires
     // one up the same way ScriptableObject::registerProperty() does for object properties.
-    void registerScriptedConstant (const std::string& name, const char* scope, DynamicValue& value) const;
+    void registerScriptedConstant (const std::string& name, DynamicValue& value) const;
+    /** Which effect of the layer and which of its materials this is, for scripts. -1 if it isn't part of an effect */
+    int m_effect;
+    int m_material;
     void setupUniforms ();
     void setupTextureUniforms ();
     // Video-backed textures only start decoding once something calls incrementUsageCount() on

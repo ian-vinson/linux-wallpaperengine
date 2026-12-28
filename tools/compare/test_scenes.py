@@ -367,16 +367,164 @@ VECTORS = [
 ]
 
 
+# where layers are, what they give and what they take
+LAYERS = [
+    "thisScene.getLayer(0).name === 'Text' && thisScene.getLayer('No') === null && thisScene.getLayer(9999) === null",
+    "thisScene.getLayerByID('1').name === 'Text' && thisScene.getLayerByID(1) === null",
+    "thisScene.getLayerIndex('Text') === 0 && thisScene.getLayerIndex(thisScene.getLayer('Text')) === 0",
+    "thisScene.getLayer('Plain') === thisScene.getLayer('Plain') && thisObject === thisLayer && 'origin' in thisLayer",
+    "thisScene.getLayer('Plain').own === 'kept' && thisLayer.id === undefined && thisLayer.text === undefined",
+    "thisScene.getLayer('Child').getParent() === thisScene.getLayer('Plain') && thisLayer.getParent() === null",
+    "thisScene.getLayer('Plain').getChildren()[0].name === 'Child' && thisLayer.getChildren().length === 0",
+    # degrees for scripts, radians in the file
+    "Math.abs(thisScene.getLayer('Turned').angles.z - 90) < 0.01",
+    "Math.abs(thisScene.getLayer('Turned').getTransformMatrix().m[1] - 2) < 0.01",
+    # the middle of a layer that is aligned to its left side
+    "Math.abs(thisScene.getLayer('Left').getTransformMatrix().m[12] - 150) < 0.01",
+    "(() => { const l = thisScene.getLayer('Plain'); l.alpha = '0.5'; l.visible = 1; l.origin = new Vec2(1, 2); "
+    "l.scale = null; return l.alpha === 1 && l.visible === false && '' + l.origin === '100 50 0' && l.scale.x === 1; })()",
+    "(() => { const l = thisScene.getLayer('Child'); l.alpha = 0.25; l.visible = false; l.origin = {x: 1, y: 2, z: 3}; "
+    "l.scale = 2; return l.alpha === 0.25 && '' + l.origin === '1 2 3' && '' + l.scale === '2 2 2'; })()",
+    "'' + thisLayer.size === '20 20' && thisLayer.alignment === 'center' && thisLayer.solid && !thisLayer.perspective",
+    "'' + thisScene.getLayer('Text').padding === '8 8' && thisScene.getLayer('Text').alignment === undefined",
+    "thisLayer.getEffect(0) === null && thisLayer.getAnimation() === null && thisLayer.getVideoTexture() === null",
+    "thisLayer.getTextureAnimation() === null && thisLayer.getAnimationLayer(0) === null && !thisLayer.play",
+    "thisScene.getInitialLayerConfig('Plain').origin === '100 50 0' && thisScene.getInitialLayerConfig('No') === null",
+    # what the script of the layer "Maker" notes
+    "shared.made === 'new 5 6 7|1 1||third 2 2 2|text|empty'",
+    "shared.gone === 'true null false'",
+    "shared.sorted === 'true 0'",
+]
+ENGINE = [
+    # all scripts run once, then all init (), and so on
+    "shared.order.startsWith('Child alpha:t Child origin:t Plain scale:t Child alpha:i Child origin:i Plain scale:i "
+    "Child alpha:p Child origin:p Plain scale:p Child alpha:u Child origin:u Plain scale:u')",
+    "shared.status === true && shared.playing === undefined",
+    "shared.timer === 'Maker/Maker'",
+    "typeof setTimeout === 'undefined' && typeof WEMath === 'undefined' && typeof engine.setTimeout(() => {}, 1) === 'function'",
+    "engine.isDesktopDevice() && !engine.isMobileDevice() && engine.isLandscape() && typeof engine.userProperties === 'object'",
+    "(() => { const old = console.log; console.log = () => 5; const good = console.log() === 5; console.log = old; return good; })()",
+]
+TIMELINES = [
+    # stays at its first frame until a script starts it, but shows that frame and not its value
+    "(() => { const l = thisScene.getLayer('Paused'), a = l.getAnimation('fade'); return !a.isPlaying() && a.getFrame() === 0 "
+    "&& Math.abs(l.alpha - 0.2) < 0.001 && a.name === 'fade' && a.frameCount === 60 && a.duration === 2 && a.fps === 30; })()",
+    # over, and what a script wrote is gone in the next frame
+    "(() => { const l = thisScene.getLayer('Over'), a = l.getAnimation('short'); const good = !a.isPlaying() "
+    "&& a.getFrame() === 15 && Math.abs(l.alpha - 0.5) < 0.001; l.alpha = 0.9; return good && l.alpha > 0.8; })()",
+    # from the last key back to the first one
+    "(() => { const l = thisScene.getLayer('Wrapped'), f = l.getAnimation('w').getFrame(); "
+    "return Math.abs(l.alpha - (f < 30 ? 0.2 + 0.02 * f : 0.8 - 0.02 * (f - 30))) < 0.001 && f <= 60; })()",
+    "(() => { const l = thisScene.getLayer('Mirrored'), f = l.getAnimation('m').getFrame(); "
+    "return Math.abs(l.alpha - Math.min(0.8, 0.2 + 0.02 * f)) < 0.001 && f <= 60; })()",
+    # its script finds it without a name, and gets the value of the timeline every time
+    "shared.half === 'half 0.1'",
+    "shared.stopped === 'false 0 true 45 45'",
+    "thisScene.getAnimation('fade') !== null && thisScene.getAnimation('No') === null",
+]
+CURSOR = [
+    # 320, 360 is where the mouse is. Hidden layers and those below others get it as well
+    "shared.under === '40 20'",
+    "shared.rotated === '25 5'",
+    "shared.beside === undefined && shared.hollow === undefined",
+    "shared.moved === 'left'",
+]
+PARTICLES = [
+    "(() => { const p = thisScene.getLayer('Dots'); return p.instance.rate === 1 && '' + p.instance.colorn === '1 1 1' "
+    "&& '' + p.instance.controlpoint0 === '0 0 0' && p.alpha === undefined && p.size === undefined; })()",
+    "shared.particles === 'true true false'",
+]
+
+
 def answering(folder):
     """One small square for every answer, green if it is right"""
     script = "export function update() {{ let good; try {{ good = {}; }} catch (e) {{ console.log(e); }} return good === true " \
              "? new Vec3(0, 1, 0) : new Vec3(1, 0, 0); }}"
     text = "export function init(value) { shared.text = typeof value + ' ' + value; }\n" \
            "export function update() { shared.others = thisScene.getLayer('Text').name; return 12.5; }"
-    objects = [{"id": 1, "name": "Text", "text": {"value": "Hello", "script": text}, "font": "systemfont_arial",
-                "pointsize": 20.0, "origin": "0 0 0", "size": "300 80", "color": "0 0 0", "visible": False}]
+    note = "const note = part => { shared.order = (shared.order ? shared.order + ' ' : '') + thisLayer.name + ' NAME:' + part; };\n" \
+           "let once; note('t'); export function init() { note('i'); } export function applyUserProperties() { note('p'); }\n" \
+           "export function update() { if (!once) note('u'); once = true; }"
+    maker = """
+const asset = engine.registerAsset('models/util/solidlayer.json');
+export function init() {
+    thisScene.getLayer('Plain').own = 'kept';
+    const made = thisScene.createLayer({image: asset, name: 'new', origin: new Vec3(5, 6, 7), size: '4 4', visible: false});
+    const plain = thisScene.createLayer(asset);
+    const third = thisScene.createLayer({image: asset, name: 'third', scale: new Vec3(2, 2, 2), visible: false});
+    const text = thisScene.createLayer({text: 'text', font: 'systemfont_arial', visible: false});
+    shared.made = [made.name + ' ' + made.origin, plain.size, plain.name, third.name + ' ' + third.scale, text.text,
+                   thisScene.createLayer({name: 'empty'}).name].join('|');
+    shared.gone = [thisScene.destroyLayer('new'), thisScene.getLayer('new'), thisScene.destroyLayer('No')].join(' ').replace('  ', ' null ');
+    shared.sorted = thisScene.sortLayer(third, 0) + ' ' + thisScene.getLayerIndex(third);
+    thisScene.destroyLayer(third);
+    thisScene.destroyLayer(plain);
+    engine.setTimeout(() => { shared.timer = thisLayer.name + '/' + thisObject.name; }, 100);
+}
+export function mediaStatusChanged(event) { shared.status = event.enabled; }
+export function mediaPlaybackChanged(event) { shared.playing = event.state; }"""
+    half = "let time = 0; export function update(value) { time += engine.frametime; if (time > 0.6 && !shared.half) shared.half = " \
+           "thisObject.getAnimation().name + ' ' + (value / 5).toFixed(1); return value / 5; }"
+    stopper = """
+export function init() {
+    const a = thisObject.getAnimation(), notes = [];
+    a.stop(); notes.push(a.isPlaying(), a.getFrame());
+    a.play(); notes.push(a.isPlaying());
+    a.pause(); a.setFrame(45); notes.push(a.getFrame());
+    engine.setTimeout(() => { shared.stopped = [...notes, a.getFrame()].join(' '); }, 300);
+}"""
+    mouse = "const note = event => { shared.NAME = Math.round(event.localPosition.x) + ' ' + Math.round(event.localPosition.y); };\n" \
+            "export function cursorEnter(event) { note(event); }\n" \
+            "export function cursorMove(event) { note(event); }\n" \
+            "export function cursorLeave() { shared.NAME = 'left'; }"
+    # two seconds are over when the picture is taken
+    dots = "let time = 0, step = 0; const notes = [];\n" \
+           "export function update() { time += engine.frametime; const all = [() => { thisLayer.pause(); }, " \
+           "() => { thisLayer.emitParticles(3); }, () => { notes.push(thisLayer.isPlaying()); thisLayer.play(); }, " \
+           "() => { notes.push(thisLayer.isPlaying()); thisLayer.stop(); }, () => { notes.push(thisLayer.isPlaying()); " \
+           "shared.particles = notes.join(' '); }]; if (time > 0.1 * step && step < 5) all[step++](); }"
+
+    def timeline(mode, name, length=60, **options):
+        key = {"back": {"enabled": False}, "front": {"enabled": False}}
+        return {"value": 1.0, "animation": {
+            "c0": [{"frame": 0, "value": 0.2, **key}, {"frame": 30, "value": 0.8, **key}],
+            "options": {"fps": 30, "length": length, "mode": mode, "name": name, **options}}}
+
+    def solid(identifier, name, origin="-500 0 0", size="20 20", **settings):
+        return {"id": identifier, "name": name, "image": "models/util/solidlayer.json", "size": size, "origin": origin,
+                "visible": False, **settings}
+
+    def listening(name, origin, **settings):
+        return {"origin": {"value": origin, "script": mouse.replace("NAME", name)}, **settings}
+
+    objects = [
+        {"id": 1, "name": "Text", "text": {"value": "Hello", "script": text}, "font": "systemfont_arial",
+         "pointsize": 20.0, "origin": "0 0 0", "size": "300 80", "color": "0 0 0", "visible": False},
+        # a child that comes before its parent keeps its place
+        solid(3, "Child", {"value": "0 0 0", "script": note.replace("NAME", "origin")}, parent=2,
+              alpha={"value": 1.0, "script": note.replace("NAME", "alpha")}),
+        solid(2, "Plain", "100 50 0", scale={"value": "1 1 1", "script": note.replace("NAME", "scale")}),
+        solid(4, "Turned", angles="0 0 1.5707963", scale="2 2 1"),
+        solid(5, "Left", "100 0 0", "100 20", alignment="left"),
+        solid(6, "Maker", {"value": "0 0 0", "script": maker}),
+        solid(10, "Paused", alpha=timeline("single", "fade", startpaused=True)),
+        solid(11, "Over", alpha=timeline("single", "short", 15)),
+        solid(12, "Wrapped", alpha=timeline("loop", "w", wraploop=True)),
+        solid(13, "Mirrored", alpha=timeline("mirror", "m")),
+        solid(14, "Half", alpha={**timeline("single", "half", startpaused=False, length=15), "script": half}),
+        solid(15, "Stopper", alpha={**timeline("single", "stopper"), "script": stopper}),
+        solid(20, "Under", size="100 60", **listening("under", "330 350 0")),
+        solid(21, "Rotated", size="40 20", angles="0 0 1.5707963", scale="2 2 1", **listening("rotated", "330 350 0")),
+        solid(22, "Beside", size="10 10", **listening("beside", "330 350 0")),
+        solid(23, "Hollow", size="100 60", solid=False, **listening("hollow", "330 350 0")),
+        # this one goes away from the mouse
+        solid(24, "Moved", origin={"value": "320 360 0", "script": mouse.replace("NAME", "moved") + "\nlet time = 0; "
+              "export function update(value) { time += engine.frametime; return time > 1 ? new Vec3(900, 0, 0) : value; }"}),
+        {"id": 30, "name": "Dots", "particle": "particles/dots.json",
+         "origin": {"value": "-500 0 0", "script": dots}},
+    ]
     expected = {}
-    for index, answer in enumerate(ANSWERS + VECTORS):
+    for index, answer in enumerate(ANSWERS + VECTORS + LAYERS + ENGINE + TIMELINES + CURSOR + PARTICLES):
         x, y = 30 + index % 40 * 30, 30 + index // 40 * 30
         objects.append({"id": 100 + index, "name": f"Answer {index}", "image": "models/util/solidlayer.json",
                         "size": "20 20", "origin": f"{x} {720 - y} 0",
@@ -387,7 +535,12 @@ def answering(folder):
         "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}, "clearcolor": "0 0 0"},
         "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
         "objects": objects,
-    })
+    }, [("particles/dots.json", {
+        "emitter": [{"id": 10, "name": "sphererandom", "rate": 20, "distancemax": 0, "distancemin": 0, "origin": "0 0 0"}],
+        "initializer": [{"id": 2, "name": "lifetimerandom", "min": 100, "max": 100}], "operator": [],
+        "renderer": [{"id": 6, "name": "sprite"}], "maxcount": 100, "material": "materials/dot.json"}),
+        ("materials/dot.json", {"passes": [{"shader": "genericparticle", "blending": "translucent", "cullmode": "nocull",
+                                            "depthtest": "disabled", "depthwrite": "disabled", "textures": ["util/white"]}]})])
     return expected
 
 

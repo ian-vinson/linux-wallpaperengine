@@ -109,7 +109,6 @@ CText::CText (Wallpapers::CScene& scene, const Text& text) :
     this->registerProperty ("origin", *text.origin->value);
     this->registerProperty ("scale", *text.scale->value);
     this->registerProperty ("visible", *text.visible->value);
-    this->registerProperty ("pointSize", *text.pointSize->value);
 
     // a text like "1, 2" was read as a vector, and an empty one can be nothing at all
     if (auto& value = *text.text->value; value.getScriptSource ().has_value ()
@@ -117,7 +116,20 @@ CText::CText (Wallpapers::CScene& scene, const Text& text) :
 	value.update (value.getSourceText ().value_or (value.getString ()), DynamicValue::UpdateSource::Initialization);
     }
     this->registerProperty ("text", *text.text->value);
-    this->registerProperty ("pointSize", *text.pointSize->value);
+    this->registerProperty ("pointsize", *text.pointSize->value);
+    this->registerProperty ("solid", *text.solid->value);
+    this->registerProperty ("perspective", *text.perspective->value);
+    this->registerProperty ("opaquebackground", *text.opaqueBackground->value);
+    this->registerProperty ("backgroundcolor", *text.backgroundColor->value);
+    this->registerProperty ("limitrows", *text.limitRows->value);
+    this->registerProperty ("maxrows", *text.maxRows->value);
+    this->registerProperty ("limitwidth", *text.limitWidth->value);
+    this->registerProperty ("maxwidth", *text.maxWidth->value);
+    this->addProperty ("font", text.font);
+    this->addProperty ("horizontalalign", text.alignment);
+    this->addProperty ("verticalalign", text.verticalalign);
+    this->addProperty ("anchor", std::string ("none"));
+    this->addProperty ("padding", glm::vec2 (static_cast<float> (text.padding)));
 }
 
 CText::~CText () {
@@ -393,21 +405,14 @@ void CText::uploadQuadVertices () {
     glBindVertexArray (0);
 }
 
-void CText::render () {
+bool CText::refresh () {
     if (!m_prepared && !m_text.text->value->getString ().empty ()) {
 	this->prepare ();
     }
     if (!m_valid) {
-	return;
-    }
-    if (!m_text.visible->value->getBool () || !this->ancestorsVisible (m_text)) {
-	return;
+	return false;
     }
 
-#if !NDEBUG
-    std::string str = "Text " + this->getObject ().name + " (" + std::to_string (this->getObject ().id) + ")";
-    glPushDebugGroup (GL_DEBUG_SOURCE_APPLICATION, 0, -1, str.c_str ());
-#endif /* DEBUG */
     std::string renderedText = m_lastRenderedText;
     if (m_text.text->value->getType () == DynamicValue::String) {
 	const std::string& current = m_text.text->value->getString ();
@@ -423,6 +428,26 @@ void CText::render () {
 	rebuildTextureFrom (renderedText);
     }
 
+    return true;
+}
+
+std::optional<glm::vec2> CText::findSize () {
+    // measured in the real program: it's never nothing
+    if (m_text.text->value->getString ().empty () || !this->refresh ()) {
+	return glm::vec2 (2.0f);
+    }
+    return m_quadSize;
+}
+
+void CText::render () {
+    if (!m_text.visible->value->getBool () || !this->ancestorsVisible (m_text) || !this->refresh ()) {
+	return;
+    }
+
+#if !NDEBUG
+    std::string str = "Text " + this->getObject ().name + " (" + std::to_string (this->getObject ().id) + ")";
+    glPushDebugGroup (GL_DEBUG_SOURCE_APPLICATION, 0, -1, str.c_str ());
+#endif /* DEBUG */
     const glm::vec4 color = m_text.color->value->getVec4 ();
     const float alpha = m_text.alpha->value->getFloat ();
 

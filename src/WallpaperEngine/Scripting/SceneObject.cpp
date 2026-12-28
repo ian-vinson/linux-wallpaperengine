@@ -1,5 +1,6 @@
 #include "SceneObject.h"
 
+#include "Adapters/PlaybackAdapter.h"
 #include "Adapters/ScriptableObjectAdapter.h"
 #include "ScriptEngine.h"
 #include "ScriptableObject.h"
@@ -10,6 +11,7 @@
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
 
 #include <cmath>
+#include <string_view>
 
 using namespace WallpaperEngine::Scripting;
 
@@ -20,7 +22,7 @@ SceneObject* get_opaque (JSValueConst this_val) {
 
 namespace {
 #define SCENE_SETTING(name, kind, exposed, field)                                                                      \
-    { name, SceneObject::Setting::kind, exposed, [] (const SceneData& scene) -> const UserSetting& { return *scene.field; } }
+    { name, ValueKind::kind, exposed, [] (const SceneData& scene) -> const UserSetting& { return *scene.field; } }
 
 // the zoom of a scene is only there for its own script, the documentation of thisScene doesn't have it
 constexpr SceneObject::Setting SETTINGS[] = {
@@ -51,199 +53,104 @@ constexpr SceneObject::Setting SETTINGS[] = {
 JSValue scene_get_setting (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv, int index) {
     const auto* container = get_opaque (this_val);
     const auto& setting = SETTINGS[index];
-    auto& value = *setting.get (container->getScene ().getScene ()).value;
-
-    switch (setting.kind) {
-	case SceneObject::Setting::Boolean:
-	    return JS_NewBool (ctx, value.getBool ());
-	case SceneObject::Setting::Number:
-	    return JS_NewFloat64 (ctx, value.getFloat ());
-	default:
-	    return container->getEngine ().getAdapters ().vec3->instantiate (value);
-    }
+    return container->getEngine ().dynamicToJs (*setting.get (container->getScene ().getScene ()).value, setting.kind);
 }
 
 JSValue scene_set_setting (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv, int index) {
-    if (argc < 1) {
-	return JS_UNDEFINED;
-    }
-
     const auto* container = get_opaque (this_val);
     const auto& setting = SETTINGS[index];
-    auto& value = *setting.get (container->getScene ().getScene ()).value;
 
-    if (setting.kind == SceneObject::Setting::Boolean) {
-	value.update (JS_ToBool (ctx, argv[0]) != 0, DynamicValue::UpdateSource::Script);
-	return JS_UNDEFINED;
-    }
-
-    if (setting.kind == SceneObject::Setting::Color) {
-	if (!JS_IsObject (argv[0])) {
-	    return JS_ThrowTypeError (ctx, "%s has to be a Vec3", setting.name);
-	}
-	try {
-	    container->getEngine ().jsToDynamic (argv[0], value);
-	} catch (const std::exception&) {
-	    // already in the log
-	}
-	return JS_UNDEFINED;
-    }
-
-    double number = 0.0;
-
-    if (JS_ToFloat64 (ctx, &number, argv[0]) != 0) {
-	return JS_EXCEPTION;
-    }
-    if (std::isfinite (number)) {
-	value.update (static_cast<float> (number), DynamicValue::UpdateSource::Script);
+    if (argc > 0) {
+	container->getEngine ().jsToDynamic (
+	    argv[0], *setting.get (container->getScene ().getScene ()).value, setting.kind
+	);
     }
 
     return JS_UNDEFINED;
+}
+
+JSValue layer_or_null (const SceneObject& container, const WallpaperEngine::Render::CObject* object) {
+    // TODO: REMOVE THIS CONST_CAST?
+    return object != nullptr && !container.getScene ().isDestroyed (object->getId ()) && object->is<ScriptableObject> ()
+	? container.getEngine ().getAdapters ().object->instantiate (
+	      const_cast<ScriptableObject&> (*object->as<ScriptableObject> ())
+	  )
+	: JS_NULL;
+}
+
+/** Layers can be given as themselves, by their name or by their place in the order they are drawn */
+ScriptableObject* resolve_layer (JSContext* ctx, const SceneObject& container, JSValueConst layer) {
+    const auto& objects = container.getScene ().getObjectsByRenderOrder ();
+
+    if (JS_IsNumber (layer)) {
+	int index = -1;
+	JS_ToInt32 (ctx, &index, layer);
+	return index >= 0 && static_cast<size_t> (index) < objects.size () && objects[index]->is<ScriptableObject> ()
+	    ? objects[index]->as<ScriptableObject> ()
+	    : nullptr;
+    }
+    if (!JS_IsString (layer)) {
+	return WallpaperEngine::Scripting::Adapters::ScriptableObjectAdapter::extract (layer);
+    }
+
+    const char* name = JS_ToCString (ctx, layer);
+    ScopeGuard guard ([=] { JS_FreeCString (ctx, name); });
+
+    for (auto* object : objects) {
+	if (name != nullptr && !container.getScene ().isDestroyed (object->getId ()) && object->is<ScriptableObject> ()
+	    && object->as<ScriptableObject> ()->getName () == name) {
+	    return object->as<ScriptableObject> ();
+	}
+    }
+
+    return nullptr;
 }
 }
 
 std::span<const SceneObject::Setting> SceneObject::getSettings () { return SETTINGS; }
 
 JSValue get_layer (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
-    if (argc != 1) {
-	return JS_ThrowTypeError (ctx, "getLayer() expects exactly one argument");
-    }
-
-    auto* container = get_opaque (this_val);
-
-    JSValue layer = argv[0];
-
-    if (JS_IsNumber (layer)) {
-	int id = 0;
-
-	JS_ToInt32 (ctx, &id, layer);
-
-	auto* object = container->getScene ().getObject (id);
-
-	if (object == nullptr) {
-	    return JS_UNDEFINED;
-	}
-
-	if (!object->is<ScriptableObject> ()) {
-	    return JS_UNDEFINED;
-	}
-
-	// TODO: REMOVE THIS CONST_CAST?
-	return container->getEngine ().getAdapters ().object->instantiate (
-	    const_cast<ScriptableObject&> (*object->as<ScriptableObject> ())
-	);
-    } else if (JS_IsString (layer)) {
-	// find by name, this is harder
-	const char* result = JS_ToCString (ctx, layer);
-
-	if (result == nullptr) {
-	    return JS_UNDEFINED;
-	}
-
-	ScopeGuard guard ([=] { JS_FreeCString (ctx, result); });
-
-	for (auto object : container->getScene ().getObjectsByRenderOrder ()) {
-	    if (object->getObject ().name != result) {
-		continue;
-	    }
-
-	    if (!object->is<ScriptableObject> ()) {
-		continue;
-	    }
-
-	    return container->getEngine ().getAdapters ().object->instantiate (*object->as<ScriptableObject> ());
-	}
-
-	// No layer with that name (yet, or ever) — match the numeric-id lookup above and WE's own
-	// documented behavior: scripts commonly guard with `if (layer == null) return;`, so this
-	// must resolve to undefined/null rather than throw a bare, unset JS_EXCEPTION (which
-	// propagates as an untraceable "[uninitialized]" error and aborts the whole caller).
-	return JS_UNDEFINED;
-    }
-
-    return JS_ThrowTypeError (ctx, "getLayer() argument must be a number or string");
+    const auto* container = get_opaque (this_val);
+    return argc > 0 ? layer_or_null (*container, resolve_layer (ctx, *container, argv[0])) : JS_NULL;
 }
 
-// thisScene.destroyLayer(layer: String|Number|ILayer): Boolean. Real Wallpaper Engine's own
-// removeLayer() is documented as deferred ("the layer will actually be removed in a deferred
-// manner so consider this when expecting scripts to stop or destroy on that layer") — this
-// matches that: resolves `layer` the same way getLayer() (number -> id, string -> name scan) and
-// getLayerIndex()/sortLayer() (ILayer object -> ScriptableObjectAdapter::extract()) already do,
-// combining both existing conventions rather than inventing a third, then marks the resolved id
-// for destruction via CScene::destroyObject(). The object remains fully alive/functional for the
-// rest of the current tick() — actual teardown happens once, right after tick() returns
-// (CScene::processPendingDestructions()). Returns false if `layer` couldn't be resolved to a live
-// object at all; true otherwise (including if it was already marked this same frame).
+// it stays until all scripts of this frame have run
 JSValue scene_destroy_layer (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
-    if (argc != 1) {
-	return JS_ThrowTypeError (ctx, "destroyLayer() expects exactly one argument");
-    }
-
-    auto* container = get_opaque (this_val);
-    JSValue layer = argv[0];
-    int id = 0;
-    bool resolved = false;
-
-    if (JS_IsNumber (layer)) {
-	resolved = JS_ToInt32 (ctx, &id, layer) == 0;
-    } else if (JS_IsString (layer)) {
-	const char* result = JS_ToCString (ctx, layer);
-
-	if (result != nullptr) {
-	    ScopeGuard guard ([=] { JS_FreeCString (ctx, result); });
-
-	    for (auto* object : container->getScene ().getObjectsByRenderOrder ()) {
-		if (object->getObject ().name != result) {
-		    continue;
-		}
-
-		id = object->getId ();
-		resolved = true;
-		break;
-	    }
-	}
-    } else {
-	auto* scriptable = WallpaperEngine::Scripting::Adapters::ScriptableObjectAdapter::extract (layer);
-
-	if (scriptable != nullptr) {
-	    id = scriptable->getId ();
-	    resolved = true;
-	}
-    }
-
-    if (!resolved) {
-	return JS_NewBool (ctx, false);
-    }
-
-    return JS_NewBool (ctx, container->getMutableScene ().destroyObject (id));
+    const auto* container = get_opaque (this_val);
+    const auto* layer = argc > 0 ? resolve_layer (ctx, *container, argv[0]) : nullptr;
+    return JS_NewBool (ctx, layer != nullptr && container->getMutableScene ().destroyObject (layer->getId ()));
 }
 
-// thisScene.getLayerByID(id): same lookup as get_layer()'s numeric-id branch, but coerces its
-// argument to a number regardless of how it arrives — generated "attachment" scripts call this
-// with a template-substituted numeric-looking *string* (e.g. getLayerByID('123')), which would
-// otherwise fall through to a by-name search for an object literally named "123".
+// measured in the real program: ids are text, there's nothing for numbers
 JSValue scene_get_layer_by_id (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
-    if (argc != 1) {
-	return JS_ThrowTypeError (ctx, "getLayerByID() expects exactly one argument");
-    }
-
-    auto* container = get_opaque (this_val);
-
     int id = 0;
 
-    if (JS_ToInt32 (ctx, &id, argv[0]) < 0) {
-	return JS_UNDEFINED;
+    if (argc < 1 || !JS_IsString (argv[0]) || JS_ToInt32 (ctx, &id, argv[0]) < 0) {
+	return JS_NULL;
     }
 
-    auto* object = container->getScene ().getObject (id);
+    const auto* container = get_opaque (this_val);
+    return layer_or_null (*container, container->getScene ().getObject (id));
+}
 
-    if (object == nullptr || !object->is<ScriptableObject> ()) {
-	return JS_UNDEFINED;
+JSValue to_js (JSContext* ctx, const WallpaperEngine::Data::JSON::JSON& value) {
+    const std::string text = value.dump ();
+    return JS_ParseJSON (ctx, text.c_str (), text.size (), "<layer>");
+}
+
+JSValue scene_get_initial_layer_config (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
+    const auto* container = get_opaque (this_val);
+    const auto* layer = argc > 0 ? resolve_layer (ctx, *container, argv[0]) : nullptr;
+
+    if (layer == nullptr) {
+	return JS_NULL;
     }
 
-    return container->getEngine ().getAdapters ().object->instantiate (
-	const_cast<ScriptableObject&> (*object->as<ScriptableObject> ())
-    );
+    try {
+	return to_js (ctx, container->getScene ().getDefinition (layer->getId ()));
+    } catch (const std::exception& e) {
+	return JS_ThrowInternalError (ctx, "Cannot read the scene: %s", e.what ());
+    }
 }
 
 // thisScene.enumerateLayers(): every layer in the scene, in render order, as the same ILayer
@@ -286,45 +193,51 @@ JSValue scene_get_layer_count (JSContext* ctx, JSValueConst this_val, int argc, 
     return JS_NewUint32 (ctx, count);
 }
 
-JSValue scene_create_layer (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
-    if (argc < 1 || !JS_IsString (argv[0])) {
-	return JS_ThrowTypeError (ctx, "createLayer() expects a string model path argument");
+/** The scene file has vectors as text, scripts can give them as objects */
+void flatten_vectors (WallpaperEngine::Data::JSON::JSON& definition) {
+    for (auto& [name, value] : definition.items ()) {
+	if (!value.is_object () || !value.contains ("x") || !value.contains ("y")) {
+	    continue;
+	}
+
+	std::string text;
+	for (const char* component : { "x", "y", "z", "w" }) {
+	    if (const auto it = value.find (component); it != value.end () && it->is_number ()) {
+		text += (text.empty () ? "" : " ") + std::to_string (it->get<double> ());
+	    }
+	}
+	value = text;
     }
-
-    auto* container = get_opaque (this_val);
-    const char* modelPath = JS_ToCString (ctx, argv[0]);
-
-    if (modelPath == nullptr) {
-	return JS_EXCEPTION;
-    }
-
-    ScopeGuard guard ([=] { JS_FreeCString (ctx, modelPath); });
-
-    WallpaperEngine::Render::CObject* object = container->getMutableScene ().createLayer (modelPath);
-
-    if (object == nullptr || !object->is<ScriptableObject> ()) {
-	return JS_UNDEFINED;
-    }
-
-    return container->getEngine ().getAdapters ().object->instantiate (*object->as<ScriptableObject> ());
 }
 
-// layers can be given as themselves or by their name
-ScriptableObject* resolve_layer (JSContext* ctx, const SceneObject& container, JSValueConst layer) {
-    if (!JS_IsString (layer)) {
-	return WallpaperEngine::Scripting::Adapters::ScriptableObjectAdapter::extract (layer);
+JSValue scene_create_layer (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
+    WallpaperEngine::Data::JSON::JSON definition = WallpaperEngine::Data::JSON::JSON::object ();
+
+    if (argc < 1 || (!JS_IsString (argv[0]) && !JS_IsObject (argv[0]))) {
+	return JS_ThrowTypeError (ctx, "createLayer() needs the path of a file or an object");
     }
 
-    const char* name = JS_ToCString (ctx, layer);
-    ScopeGuard guard ([=] { JS_FreeCString (ctx, name); });
-
-    for (auto* object : container.getScene ().getObjectsByRenderOrder ()) {
-	if (name != nullptr && object->getObject ().name == name && object->is<ScriptableObject> ()) {
-	    return object->as<ScriptableObject> ();
+    if (JS_IsString (argv[0])) {
+	const char* path = JS_ToCString (ctx, argv[0]);
+	definition[std::string_view (path).starts_with ("particles/") ? "particle" : "image"] = path;
+	JS_FreeCString (ctx, path);
+    } else {
+	const JSValue json = JS_JSONStringify (ctx, argv[0], JS_UNDEFINED, JS_UNDEFINED);
+	if (JS_IsException (json)) {
+	    return json;
 	}
+	const char* text = JS_ToCString (ctx, json);
+	definition = WallpaperEngine::Data::JSON::JSON::parse (text, nullptr, false);
+	JS_FreeCString (ctx, text);
+	JS_FreeValue (ctx, json);
+	if (!definition.is_object ()) {
+	    return JS_ThrowTypeError (ctx, "createLayer() needs an object with settings");
+	}
+	flatten_vectors (definition);
     }
 
-    return nullptr;
+    const auto* container = get_opaque (this_val);
+    return layer_or_null (*container, container->getMutableScene ().createLayer (std::move (definition)));
 }
 
 JSValue scene_get_camera_transforms (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
@@ -384,41 +297,40 @@ JSValue scene_set_camera_transforms (JSContext* ctx, JSValueConst this_val, int 
 }
 
 JSValue scene_get_layer_index (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
-    if (argc < 1) {
-	return JS_ThrowTypeError (ctx, "getLayerIndex() expects one argument");
-    }
-
-    auto* container = get_opaque (this_val);
-    const auto* scriptable = resolve_layer (ctx, *container, argv[0]);
-
-    if (scriptable == nullptr) {
-	return JS_NewInt32 (ctx, -1);
-    }
-
-    return JS_NewInt32 (ctx, container->getScene ().getRenderOrderIndex (*scriptable));
+    const auto* container = get_opaque (this_val);
+    const auto* layer = argc > 0 ? resolve_layer (ctx, *container, argv[0]) : nullptr;
+    return JS_NewInt32 (ctx, layer != nullptr ? container->getScene ().getRenderOrderIndex (*layer) : -1);
 }
 
 JSValue scene_sort_layer (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
-    if (argc < 2) {
-	return JS_ThrowTypeError (ctx, "sortLayer() expects two arguments");
-    }
-
-    auto* container = get_opaque (this_val);
-    auto* scriptable = resolve_layer (ctx, *container, argv[0]);
-
-    if (scriptable == nullptr) {
-	return JS_NewBool (ctx, false);
-    }
-
+    const auto* container = get_opaque (this_val);
+    auto* layer = argc > 1 ? resolve_layer (ctx, *container, argv[0]) : nullptr;
     int index = 0;
 
-    if (JS_ToInt32 (ctx, &index, argv[1]) < 0) {
-	return JS_EXCEPTION;
+    if (layer == nullptr || !JS_IsNumber (argv[1])) {
+	return JS_FALSE;
     }
 
-    container->getMutableScene ().setRenderOrderIndex (*scriptable, index);
+    JS_ToInt32 (ctx, &index, argv[1]);
+    container->getMutableScene ().setRenderOrderIndex (*layer, index);
+    return JS_TRUE;
+}
 
-    return JS_UNDEFINED;
+// a timeline of any layer
+JSValue scene_get_animation (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
+    const auto* container = get_opaque (this_val);
+
+    for (auto* object : container->getScene ().getObjectsByRenderOrder ()) {
+	const JSValue layer = layer_or_null (*container, object);
+	const JSValue result
+	    = JS_IsNull (layer) ? JS_NULL : WallpaperEngine::Scripting::Adapters::find_timeline (ctx, layer, argc, argv);
+	JS_FreeValue (ctx, layer);
+	if (!JS_IsNull (result)) {
+	    return result;
+	}
+    }
+
+    return JS_NULL;
 }
 
 SceneObject::SceneObject (ScriptEngine& engine, Render::Wallpapers::CScene& scene) :
@@ -450,6 +362,14 @@ SceneObject::SceneObject (ScriptEngine& engine, Render::Wallpapers::CScene& scen
     JS_DefinePropertyValueStr (
 	this->m_engine.getContext (), this->m_instance, "getLayer",
 	JS_NewCFunction (this->m_engine.getContext (), get_layer, "getLayer", 1), JS_PROP_ENUMERABLE
+    );
+    JS_DefinePropertyValueStr (
+	ctx, this->m_instance, "getInitialLayerConfig",
+	JS_NewCFunction (ctx, scene_get_initial_layer_config, "getInitialLayerConfig", 1), JS_PROP_ENUMERABLE
+    );
+    JS_DefinePropertyValueStr (
+	ctx, this->m_instance, "getAnimation", JS_NewCFunction (ctx, scene_get_animation, "getAnimation", 1),
+	JS_PROP_ENUMERABLE
     );
     JS_DefinePropertyValueStr (
 	this->m_engine.getContext (), this->m_instance, "getLayerByID",

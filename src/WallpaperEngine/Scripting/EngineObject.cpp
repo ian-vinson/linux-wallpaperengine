@@ -325,6 +325,23 @@ JSValue engine_register_audio_buffers (JSContext* ctx, JSValueConst this_val, in
     return it->second.registerAudioBuffers (resolution);
 }
 
+JSValue engine_get_user_properties (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
+    JSClassID classId = 0;
+    const auto* engine = static_cast<EngineObject*> (JS_GetAnyOpaque (this_val, &classId));
+    return engine != nullptr ? engine->getEngine ().buildUserPropertiesObject () : JS_UNDEFINED;
+}
+
+// what createLayer () takes. Everything is loaded when it's needed
+JSValue engine_register_asset (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
+    return argc > 0 ? JS_ToString (ctx, argv[0]) : JS_UNDEFINED;
+}
+
+JSValue engine_is_landscape (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
+    JSClassID classId = 0;
+    const auto* engine = static_cast<EngineObject*> (JS_GetAnyOpaque (this_val, &classId));
+    return JS_NewBool (ctx, engine != nullptr && engine->getScene ().getWidth () >= engine->getScene ().getHeight ());
+}
+
 EngineObject::EngineObject (ScriptEngine& engine, Render::Wallpapers::CScene& scene) :
     m_scene (scene), m_engine (engine), m_instanceId (++EngineInstanceId), m_classId (0) {
     engineInstances.emplace (this->m_instanceId, *this);
@@ -363,6 +380,19 @@ EngineObject::EngineObject (ScriptEngine& engine, Render::Wallpapers::CScene& sc
 	JS_NewCFunction (this->m_engine.getContext (), engine_get_canvas_size, "get", 0),
 	JS_NewCFunction (this->m_engine.getContext (), engine_set_value, "set", 1), JS_PROP_ENUMERABLE
     );
+    JS_DefinePropertyGetSet (
+	this->m_engine.getContext (), this->m_instance, JS_NewAtom (this->m_engine.getContext (), "userProperties"),
+	JS_NewCFunction (this->m_engine.getContext (), engine_get_user_properties, "get", 0),
+	JS_NewCFunction (this->m_engine.getContext (), engine_set_value, "set", 1), JS_PROP_ENUMERABLE
+    );
+    for (const auto& [name, function, length] :
+	 { std::tuple { "registerAsset", engine_register_asset, 2 }, { "isLandscape", engine_is_landscape, 0 },
+	   { "isDesktopDevice", engine_is_wallpaper, 0 }, { "isMobileDevice", engine_is_screensaver, 0 } }) {
+	JS_DefinePropertyValueStr (
+	    this->m_engine.getContext (), this->m_instance, name,
+	    JS_NewCFunction (this->m_engine.getContext (), function, name, length), JS_PROP_ENUMERABLE
+	);
+    }
     JS_DefinePropertyValueStr (
 	this->m_engine.getContext (), this->m_instance, "AUDIO_RESOLUTION_16",
 	JS_NewInt32 (this->m_engine.getContext (), 16), JS_PROP_ENUMERABLE
@@ -474,6 +504,7 @@ uint32_t EngineObject::reserveNextTimeoutId (JSValue function, uint64_t duration
     // leaves this map holding a dangling reference that later use (JS_Call/JS_FreeValue in
     // tick()/clearTimeout/~EngineObject) touches as a use-after-free.
     this->m_timeouts[id] = Timeout { .callback = JS_DupValue (this->m_engine.getContext (), function),
+		    .script = this->m_engine.getRunningKey (),
 				     .duration = std::chrono::milliseconds (duration),
 				     .next = std::chrono::steady_clock::now () + std::chrono::milliseconds (duration) };
 
@@ -486,6 +517,7 @@ uint32_t EngineObject::reserveNextIntervalId (JSValue function, uint64_t duratio
     // see the matching comment in reserveNextTimeoutId -- same borrowed-reference issue
     this->m_intervals[id]
 	= Timeout { .callback = JS_DupValue (this->m_engine.getContext (), function),
+		    .script = this->m_engine.getRunningKey (),
 		    .duration = std::chrono::milliseconds (duration),
 		    .next = std::chrono::steady_clock::now () + std::chrono::milliseconds (duration) };
 
@@ -536,6 +568,32 @@ JSValue EngineObject::registerAudioBuffers (int32_t resolution) {
     return result;
 }
 
+void EngineObject::run (const Timeout& timeout) {
+    JSContext* ctx = this->m_engine.getContext ();
+
+    // a layer that was destroyed doesn't need them anymore
+    if (timeout.script.has_value () && !this->m_engine.resumeScript (timeout.script)) {
+	return;
+    }
+
+    // it can clear itself, which would free it while it runs
+    const JSValue callback = JS_DupValue (ctx, timeout.callback);
+    const std::string name = timeout.script.has_value () ? timeout.script->name : "timer";
+    const JSValue result = JS_Call (ctx, callback, JS_UNDEFINED, 0, nullptr);
+
+    if (JS_IsException (result)) {
+	const JSValue exception = JS_GetException (ctx);
+	const char* text = JS_ToCString (ctx, exception);
+	sLog.error ("ScriptEngine [", name, "]: ", text != nullptr ? text : "<unknown error>");
+	JS_FreeCString (ctx, text);
+	JS_FreeValue (ctx, exception);
+    }
+
+    JS_FreeValue (ctx, result);
+    JS_FreeValue (ctx, callback);
+    this->m_engine.leaveScript ();
+}
+
 void EngineObject::tick () {
     const auto now = std::chrono::steady_clock::now ();
 
@@ -581,12 +639,7 @@ void EngineObject::tick () {
 
 	it->second.next = now + it->second.duration;
 
-	// keep the callback alive for the duration of the call: a reentrant
-	// clearInterval(id) from within the callback itself would otherwise free the
-	// JSValue we're still executing
-	const JSValue callback = JS_DupValue (ctx, it->second.callback);
-	JS_Call (ctx, callback, JS_NULL, 0, nullptr);
-	JS_FreeValue (ctx, callback);
+	this->run (it->second);
     }
 
     std::vector<uint32_t> dueTimeouts;
@@ -604,9 +657,7 @@ void EngineObject::tick () {
 	    continue; // cleared reentrantly by an earlier callback this tick
 	}
 
-	const JSValue callback = JS_DupValue (ctx, it->second.callback);
-	JS_Call (ctx, callback, JS_NULL, 0, nullptr);
-	JS_FreeValue (ctx, callback);
+	this->run (it->second);
 
 	// the callback may have already cleared this exact timeout (self-clearing
 	// pattern); re-lookup rather than reusing `it`, which erase() may have

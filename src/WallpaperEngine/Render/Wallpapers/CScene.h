@@ -1,7 +1,9 @@
 #pragma once
 
+#include <map>
 #include <unordered_set>
 
+#include "WallpaperEngine/Data/JSON.h"
 #include "WallpaperEngine/Render/Camera.h"
 
 #include "WallpaperEngine/Render/CWallpaper.h"
@@ -61,11 +63,14 @@ public:
     [[nodiscard]] const CObject* getObject (int id) const;
 
     /**
-     * Instantiates a new renderable layer at runtime from a model json path (e.g.
-     * "models/workshop/2079954552/bar.json"), appends it to the render order and returns it.
-     * Returns nullptr if the model/object could not be constructed.
+     * Adds a layer while the scene runs, on top of all others
+     *
+     * @param definition What scene.json would have for it, an id isn't needed
+     * @return nullptr if it can't be made
      */
-    Render::CObject* createLayer (const std::string& model);
+    Render::CObject* createLayer (Data::JSON::JSON definition);
+    /** @return What the scene file or the script that made the layer has for it, null if there's nothing */
+    [[nodiscard]] Data::JSON::JSON getDefinition (int id) const;
 
     /** @return the layer's current index in render order, or -1 if it isn't part of this scene. */
     [[nodiscard]] int getRenderOrderIndex (const CObject& object) const;
@@ -83,6 +88,8 @@ public:
      * @return true if `id` resolved to a live object (and was marked); false if not found.
      */
     bool destroyObject (int id);
+    /** @return Whether it's about to go, scripts don't find it anymore then */
+    [[nodiscard]] bool isDestroyed (int id) const { return this->m_pendingDestruction.contains (id); }
 
     /**
      * Lets the timeline of a value run from now on, does nothing if it has none
@@ -153,6 +160,8 @@ private:
     std::vector<DynamicValue*> m_scriptedValues = {};
     std::vector<Timeline> m_timelines = {};
     int m_lastTimeline = 0;
+    /** What scripts gave for the layers they made */
+    std::map<int, Data::JSON::JSON> m_dynamicDefinitions = {};
     glm::vec2 m_mousePosition = {};
     glm::vec2 m_mousePositionLast = {};
     glm::vec2 m_mousePositionNormalized = {};

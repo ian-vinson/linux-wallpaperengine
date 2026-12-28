@@ -1,6 +1,13 @@
 #pragma once
 #include "WallpaperEngine/Data/Model/Types.h"
+#include "ScriptEngine.h"
+#include "WallpaperEngine/Data/Model/DynamicValue.h"
 #include "WallpaperEngine/Render/CObject.h"
+
+#include <map>
+#include <memory>
+#include <optional>
+#include <vector>
 
 namespace WallpaperEngine::Render::Wallpapers {
 class CScene;
@@ -10,14 +17,28 @@ namespace WallpaperEngine::Scripting {
 class ScriptableObject : virtual public CObject {
 public:
     struct PropertyEntry {
-	std::string key;
 	DynamicValue& value;
     };
 
     ScriptableObject (Wallpapers::CScene& scene, const Object& object);
     virtual ~ScriptableObject () = default;
 
-    DynamicValue& getProperty (const std::string& name);
+    /** @return The value of a property, nullptr if this layer doesn't have it */
+    [[nodiscard]] DynamicValue* findProperty (const std::string& name);
+    [[nodiscard]] const DynamicValue* findProperty (const std::string& name) const;
+    [[nodiscard]] static ValueKind getPropertyKind (const std::string& name);
+
+    /** What scripts find it by, they can change it */
+    [[nodiscard]] const std::string& getName () const;
+    /** Size in pixels before the scale, only for layers that are a rectangle */
+    [[nodiscard]] virtual std::optional<glm::vec2> findSize () { return std::nullopt; }
+    /**
+     * @param position A place in the scene, y up
+     * @return The pixel of the layer there, from its top left corner. Nothing if that's outside, or if it isn't solid
+     */
+    [[nodiscard]] std::optional<glm::vec2> findLocalPosition (const glm::vec2& position);
+    /** Where the middle of the layer is in the scene */
+    [[nodiscard]] glm::mat4 getTransformMatrix () const;
 
     const std::map<std::string, PropertyEntry>& getProperties () const;
 
@@ -39,7 +60,19 @@ protected:
     // finalizeProperties() for why the actual script-queuing is deferred rather than done here.
     void registerProperty (const std::string& name, DynamicValue& value);
 
+    /** Same for a property that nothing else has a value for */
+    void addProperty (const std::string& name, DynamicValueUniquePtr value);
+    template <typename T> void addProperty (const std::string& name, const T& value) {
+	auto created = std::make_unique<DynamicValue> ();
+	created->update (value, DynamicValue::UpdateSource::Initialization);
+	this->addProperty (name, std::move (created));
+    }
+
 private:
+    /** From the origin to the middle, before scale and rotation, y up */
+    [[nodiscard]] glm::vec2 getAlignmentOffset () const;
+
+    std::vector<DynamicValueUniquePtr> m_ownValues;
     std::map<std::string, PropertyEntry> m_properties;
 };
 }

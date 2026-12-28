@@ -14,12 +14,14 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 #include "WallpaperEngine/Data/Model/DynamicValue.h"
 #include "WallpaperEngine/Data/Model/Types.h"
+#include "ScriptTypes.h"
 #include "WallpaperEngine/Media/MediaSource.h"
 
 namespace WallpaperEngine::Media {
@@ -35,6 +37,7 @@ class CScene;
 
 namespace WallpaperEngine::Scripting {
 class ScriptableObject;
+
 class ScriptPropertiesObject;
 namespace Adapters {
     class ScriptableObjectAdapter;
@@ -45,11 +48,17 @@ using namespace WallpaperEngine::Data::Model;
 
 class ScriptEngine {
 public:
+    using Owner = ScriptOwner;
+
     struct LoadedModule {
 	DynamicValue& value;
 	JSValue module;
-	/** The layer it belongs to, nothing for a setting of the scene */
-	ScriptableObject* object;
+	Owner owner;
+	ValueKind kind;
+	/** Whether it has functions for the events of the mouse */
+	bool wantsCursor = false;
+	/** Whether the pointer is over the layer */
+	bool hovered = false;
     };
     struct JSObjectAdapters {
 	std::unique_ptr<Adapters::VectorAdapter<4>> vec4;
@@ -69,35 +78,22 @@ public:
     JSContext* getContext () const { return m_context; }
     JSValue getGlobalThis () const { return m_globalThis; }
     LoadedModule* getRunningModule () const { return m_runningModule; }
-    JSValue dynamicToJs (DynamicValue& value) const;
-    void jsToDynamic (JSValue val, DynamicValue& dst) const;
+    JSValue dynamicToJs (const DynamicValue& value, ValueKind kind = ValueKind::Any) const;
+    /** Changes nothing if it isn't what this kind of value takes, that's what the real program does */
+    void jsToDynamic (JSValueConst val, DynamicValue& dst, ValueKind kind = ValueKind::Any) const;
 
     /**
-     * Evaluate a WallpaperEngine script's update() function.
-     *
-     * @param key The full JS script text (ES6 module with export function update(value))
-     * @param currentValue The current value to pass to update()
-     * @return The modified value from update(), or a copy of currentValue on error
+     * Remembers the script of a value, if it has one. It doesn't run before the next runPendingInits (), so that all
+     * layers exist by then: scripts look for others by name.
      */
-    void queueScript (const std::string& key, DynamicValue& currentValue, ScriptableObject& object);
+    void queueScript (const std::string& name, DynamicValue& value, const Owner& owner, ValueKind kind);
 
-    /** Same for the scripts on the settings of the scene. They have to be queued before those of the layers. */
+    /** Same for the scripts on the settings of the scene, which go before those of all layers */
     void queueSceneScripts ();
 
     /**
-     * Runs the deferred init()/update() priming call for every property script registered via
-     * queueScript() since the last call to this method, in the order they were registered.
-     *
-     * queueScript() only compiles and registers a script — it does not run init()/update() —
-     * specifically so that callers can construct every object in a scene first, then call this
-     * once all of them exist. Scripts routinely resolve other layers by name via
-     * thisScene.getLayer("someName") inside init(), and that only works if the referenced object
-     * has already been constructed; running init() immediately per-object (interleaved with
-     * construction) would make that fail for any name declared later in scene.json.
-     *
-     * Safe to call again if a script's own init()/update() ends up registering further scripts
-     * (e.g. a dynamically created layer) — any newly-queued keys queued during a call are picked
-     * up by that same call rather than left stranded.
+     * Starts everything queued so far, in rounds: first all scripts run once, then all init (), then all
+     * applyUserProperties () and mediaStatusChanged ()
      */
     void runPendingInits ();
 
@@ -124,6 +120,18 @@ public:
      */
     void tick ();
 
+    /** The script that is running, for things that go on later. Give it to resumeScript () then */
+    std::optional<ScriptKey> getRunningKey () const { return m_runningKey; }
+    /** @return Whether the script still exists, thisLayer and thisObject are its own again if so */
+    bool resumeScript (const std::optional<ScriptKey>& key);
+    void leaveScript () { this->leaveModule (); }
+
+    /** All options of the wallpaper with what they are set to now */
+    JSValue buildUserPropertiesObject () const;
+
+    /** The effect or material scripts get, always the same one for the same place */
+    JSValue getPart (const Owner& owner);
+
     const JSObjectAdapters& getAdapters () const { return m_adapters; }
     const Render::Wallpapers::CScene& getScene () const { return m_scene; }
     const std::map<std::string, std::unique_ptr<Modules::ScriptModule>>& getModules () const { return m_modules; }
@@ -131,31 +139,33 @@ public:
 private:
     JSValue call (JSValue module, int argc, JSValueConst argv[], const char* name);
 
-    void loadScript (const std::string& key, DynamicValue& currentValue, ScriptableObject* object);
+    struct PendingScript {
+	DynamicValue& value;
+	Owner owner;
+	ValueKind kind;
+    };
+
+    void loadScript (const ScriptKey& key, const PendingScript& script);
+    int getOrder (const ScriptableObject& object);
 
     /** Makes it the running script and sets what thisLayer and thisObject are for it */
-    void enterModule (LoadedModule& module);
+    void enterModule (const ScriptKey& key, LoadedModule& module);
+    void leaveModule ();
+
+    /** Calls a function of the script with one argument, which it frees. @return What it gave, undefined for errors */
+    JSValue run (const ScriptKey& key, LoadedModule& module, const char* name, JSValue argument);
+    /** Same for functions that give the value of the script a new one */
+    void runForValue (const ScriptKey& key, LoadedModule& module, const char* name);
 
     void installBuiltins ();
 
     void notifyMediaUpdate (const Media::MediaSource::MediaInfo& media);
 
-    // Cursor event dispatch (cursorDown/cursorUp/cursorMove/cursorClick), called once per tick().
+    // Cursor event dispatch, called once per tick().
     void dispatchCursorEvents ();
-    JSValue buildCursorEvent (const glm::vec3& worldPosition, const glm::vec2& screenPosition, bool leftDown);
 
-    // Builds the changedUserProperties object passed to applyUserProperties().
-    // Currently always contains every project-level user property — lwe has
-    // no live property-reload path yet, only this load-time call (which real
-    // WE also makes once on startup in addition to live edits).
-    JSValue buildUserPropertiesObject () const;
-    // Same as above, but built from an explicit changed-properties map instead of the full
-    // project property set — used by notifyUserPropertiesChanged() for live reloads.
+    /** The same for some of them */
     JSValue buildUserPropertiesObject (const std::map<std::string, PropertySharedPtr>& changed) const;
-    void dispatchCursorEvent (
-	LoadedModule& module, const char* name, const glm::vec3& worldPosition, const glm::vec2& screenPosition,
-	bool leftDown
-    );
 
     JSRuntime* m_runtime = nullptr;
     JSContext* m_context = nullptr;
@@ -169,13 +179,14 @@ private:
     std::unique_ptr<LocalStorageObject> m_localStorageObject;
 
     std::map<std::string, std::unique_ptr<Modules::ScriptModule>> m_modules = {};
-    std::map<std::string, LoadedModule> m_scriptModules = {};
+    std::map<ScriptKey, LoadedModule> m_scriptModules = {};
+    std::map<ScriptKey, PendingScript> m_pendingScripts = {};
+    /** Where layers come that aren't in the scene file */
+    std::map<int, int> m_dynamicOrder = {};
+    int m_lastDynamicOrder = 0;
+    std::map<std::tuple<int, int, int>, JSValue> m_parts = {};
 
-    // Keys registered by queueScript() awaiting their deferred init()/update() priming call, in
-    // registration order (m_scriptModules is a std::map, keyed and thus ordered by name, not
-    // insertion order — this is what lets runPendingInits() preserve scene.json object order).
-    std::vector<std::string> m_pendingInitKeys;
-
+    std::optional<ScriptKey> m_runningKey = std::nullopt;
     LoadedModule* m_runningModule = nullptr;
 
     bool m_builtinsInstalled = false;
@@ -185,7 +196,6 @@ private:
 
     bool m_cursorLeftDownLast = false;
     glm::vec3 m_cursorWorldPositionLast = {};
-    glm::vec2 m_cursorScreenPositionLast = {};
 
     JSObjectAdapters m_adapters;
 };

@@ -30,7 +30,24 @@ CParticle::CParticle (
     this->registerProperty ("scale", *particle.scale->value);
     this->registerProperty ("angles", *particle.angles->value);
     this->registerProperty ("visible", *particle.visible->value);
-    this->registerProperty ("parallaxDepth", *particle.parallaxDepth->value);
+
+    if (parent == nullptr) {
+	this->registerProperty ("instance alpha", *m_override.alpha->value);
+	this->registerProperty ("instance size", *m_override.size->value);
+	this->registerProperty ("instance count", *m_override.count->value);
+	this->registerProperty ("instance speed", *m_override.speed->value);
+	this->registerProperty ("instance lifetime", *m_override.lifetime->value);
+	this->registerProperty ("instance rate", *m_override.rate->value);
+	this->registerProperty ("instance colorn", *m_override.colorn->value);
+    }
+
+    for (const auto& point : particle.controlPoints) {
+	if (point.id >= 0 && point.id < static_cast<int> (m_controlPoints.size ())) {
+	    m_controlPoints[point.id].offset = point.offset;
+	    m_controlPoints[point.id].linkMouse = (point.flags & 1) != 0;
+	    m_controlPoints[point.id].worldSpace = (point.flags & 2) != 0;
+	}
+    }
 
     this->detectTexture ();
     // Initialize random number generator with time-based seed
@@ -122,26 +139,10 @@ void CParticle::setup () {
     setupOperators ();
     setupPass ();
 
-    // Setup control points (max 8)
-    m_controlPoints.resize (8);
-    for (const auto& cp : m_particle.controlPoints) {
-	if (cp.id >= 0 && cp.id < 8) {
-	    m_controlPoints[cp.id].offset = cp.offset;
-	    // Link to mouse if either flags bit 0 is set
-	    m_controlPoints[cp.id].linkMouse = (cp.flags & 1) != 0;
-	    m_controlPoints[cp.id].worldSpace = (cp.flags & 2) != 0;
-
-	    // Initialize position to offset for non-mouse-linked control points
-	    // Mouse-linked CPs will have their position updated in update()
-	    if (!m_controlPoints[cp.id].linkMouse) {
-		if (m_controlPoints[cp.id].worldSpace) {
-		    // World space: offset is in screen-centered coords, convert to particle local space
-		    m_controlPoints[cp.id].position = cp.offset - m_transformedOrigin;
-		} else {
-		    // Local space: offset is already relative to particle system center
-		    m_controlPoints[cp.id].position = cp.offset;
-		}
-	    }
+    // those that follow the mouse get their place when time passes
+    for (auto& point : m_controlPoints) {
+	if (!point.linkMouse) {
+	    point.position = point.worldSpace ? point.offset - m_transformedOrigin : point.offset;
 	}
     }
 
@@ -278,10 +279,14 @@ void CParticle::simulateStart () {
     m_died.clear ();
 }
 
-bool CParticle::hasLayerColor () const { return m_override.hasColorn || m_override.hasColor; }
+bool CParticle::hasLayerColor () const {
+    // scripts and timelines can give it one later
+    return m_override.hasColorn || m_override.hasColor || m_override.colorn->value->getVec3 () != glm::vec3 (1.0f);
+}
 
 glm::vec3 CParticle::layerColor () const {
-    return m_override.hasColorn ? m_override.colorn->value->getVec3 () : m_override.color->value->getVec3 () / 255.0f;
+    return m_override.hasColor && !m_override.hasColorn ? m_override.color->value->getVec3 () / 255.0f
+							  : m_override.colorn->value->getVec3 ();
 }
 
 glm::vec3 CParticle::spawnColor () const {
@@ -431,6 +436,52 @@ void CParticle::updateChild (const float dt) {
     });
 }
 
+bool CParticle::isPaused () const { return m_parent != nullptr ? m_parent->isPaused () : m_paused; }
+
+void CParticle::removeParticles () {
+    m_particleCount = 0;
+    for (auto& copy : m_copies) {
+	copy.count = 0;
+	// they start over like the system they belong to
+	copy.emitters = m_emitters;
+    }
+    for (const auto& child : m_children) {
+	child->removeParticles ();
+    }
+}
+
+void CParticle::play () {
+    if (m_stopped) {
+	m_emitters.clear ();
+	this->setupEmitters ();
+	m_clock = 0.0;
+    }
+    m_paused = m_stopped = false;
+}
+
+void CParticle::pause () { m_paused = true; }
+
+void CParticle::stop () {
+    m_paused = m_stopped = true;
+    m_requested = 0;
+    this->removeParticles ();
+}
+
+bool CParticle::isPlaying () const { return m_particleCount > 0 || (!m_paused && m_clock <= m_lastEmission); }
+
+void CParticle::emitParticles (const uint32_t count) { m_requested += count; }
+
+const ParticleInstanceOverride& CParticle::getInstance () const { return m_override; }
+
+const glm::vec3& CParticle::getPointOffset (const int point) const { return m_controlPoints[point].offset; }
+
+void CParticle::setPointOffset (const int point, const glm::vec3& offset) {
+    m_controlPoints[point].offset = offset;
+    if (!m_controlPoints[point].linkMouse && !m_controlPoints[point].worldSpace) {
+	m_controlPoints[point].position = offset;
+    }
+}
+
 void CParticle::updateControlPoints () {
     const auto screenWidth = static_cast<float> (getScene ().getWidth ());
     const auto screenHeight = static_cast<float> (getScene ().getHeight ());
@@ -465,10 +516,14 @@ void CParticle::simulate (const float dt) {
     const uint32_t before = m_particleCount;
 
     // Emit particles
-    if (m_emitting) {
+    if (m_emitting && !this->isPaused ()) {
 	for (auto& emitter : m_emitters) {
 	    emitter (m_particles, m_particleCount, dt);
 	}
+    }
+    if (m_requested > 0 && !m_emitters.empty ()) {
+	m_emitters.front () (m_particles, m_particleCount, 0.0f);
+	m_requested = 0;
     }
 
     if (!m_children.empty ()) {
@@ -689,7 +744,8 @@ EmitterFunc CParticle::createBoxEmitter (const ParticleEmitter& emitter) {
 		return;
 	    }
 
-	    const uint32_t toEmit = timer.advance (m_rng, dt, countOverride->getFloat ());
+	    const uint32_t toEmit
+		= m_requested > 0 && dt == 0.0f ? m_requested : timer.advance (m_rng, dt, countOverride->getFloat ());
 
 	    // Emit particles
 	    for (uint32_t i = 0; i < toEmit && count < m_maxParticles; i++) {
@@ -785,7 +841,8 @@ EmitterFunc CParticle::createSphereEmitter (const ParticleEmitter& emitter) {
 	    return;
 	}
 
-	const uint32_t toEmit = timer.advance (m_rng, dt, countOverride->getFloat ());
+	const uint32_t toEmit
+		= m_requested > 0 && dt == 0.0f ? m_requested : timer.advance (m_rng, dt, countOverride->getFloat ());
 
 	for (uint32_t i = 0; i < toEmit && count < m_maxParticles; i++) {
 	    if (count == particles.size ()) {

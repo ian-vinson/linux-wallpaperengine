@@ -38,6 +38,15 @@ public:
 
     [[nodiscard]] const Image& getImage () const;
     [[nodiscard]] glm::vec2 getSize () const;
+    [[nodiscard]] std::optional<glm::vec2> findSize () override;
+
+    /** For scripts, by the index of the animation layer. The animation is nullptr if the puppet doesn't have it */
+    [[nodiscard]] const Data::Parsers::PuppetAnimation* findAnimation (size_t layer) const;
+    void playAnimationLayer (size_t layer);
+    void pauseAnimationLayer (size_t layer);
+    [[nodiscard]] bool isAnimationLayerPlaying (size_t layer) const;
+    [[nodiscard]] float getAnimationLayerFrame (size_t layer) const;
+    void setAnimationLayerFrame (size_t layer, float frame);
     void setUsedByOthers () { this->m_usedByOthers = true; }
 
     [[nodiscard]] GLuint getSceneSpacePosition () const;
@@ -91,7 +100,17 @@ private:
 	const std::shared_ptr<const TextureProvider>& asInput, std::shared_ptr<const TextureProvider>& effectInput,
 	bool& inTargetEffectSequence
     );
-    void registerEffectVisibleScript (const ImageEffect& effect);
+    [[nodiscard]] const std::string& getAlignment () const;
+
+    /** Where an animation layer is: it was there at some time, and plays since then or is paused */
+    struct LayerPlayback {
+	float start = 0.0f;
+	/** In seconds of the animation, at its normal speed */
+	float position = 0.0f;
+	bool playing = true;
+    };
+    [[nodiscard]] float getAnimationLayerPosition (size_t layer) const;
+    std::vector<LayerPlayback> m_layerPlayback = {};
 
     GLuint m_sceneSpacePosition;
     GLuint m_copySpacePosition;

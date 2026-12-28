@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "PlaybackAdapter.h"
 #include "ScriptableObjectAdapter.h"
 #include "WallpaperEngine/Data/Model/Object.h"
 #include "WallpaperEngine/Data/Model/UserSetting.h"
@@ -63,11 +64,7 @@ const ScriptEngine& engineOf (JSValueConst* bound) {
 JSValue assign (JSContext* ctx, JSValueConst* bound, DynamicValue* target, JSValueConst value) {
     // there is no target if the layer is gone
     if (target != nullptr) {
-	try {
-	    engineOf (bound).jsToDynamic (value, *target);
-	} catch (const std::exception& e) {
-	    return JS_ThrowTypeError (ctx, "%s", e.what ());
-	}
+	engineOf (bound).jsToDynamic (value, *target);
     }
     return JS_UNDEFINED;
 }
@@ -105,6 +102,10 @@ void accessor (
     JS_FreeAtom (ctx, atom);
 }
 
+JSValue bound_get_animation (JSContext* ctx, JSValueConst, int argc, JSValueConst* argv, int, JSValueConst* bound) {
+    return WallpaperEngine::Scripting::Adapters::find_timeline (ctx, bound[BoundLayer], argc, argv);
+}
+
 JSValue effect_get_material (JSContext* ctx, JSValueConst, int argc, JSValueConst* argv, int, JSValueConst* bound) {
     const auto* effect = boundEffect (bound);
     int index = 0;
@@ -118,18 +119,12 @@ JSValue effect_get_material (JSContext* ctx, JSValueConst, int argc, JSValueCons
 	return JS_NULL;
     }
 
-    const JSValue material = JS_NewObject (ctx);
-    if (static_cast<size_t> (index) < effect->passOverrides.size ()) {
-	for (const auto& [name, setting] : effect->passOverrides[index]->constants) {
-	    const JSValue text = JS_NewString (ctx, name.c_str ());
-	    accessor (
-		ctx, material, name.c_str (), constant_get, constant_set,
-		{ bound[BoundLayer], bound[BoundEffect], JS_NewInt32 (ctx, index), text }
-	    );
-	    JS_FreeValue (ctx, text);
-	}
-    }
-    return material;
+    auto* object = ScriptableObjectAdapter::extract (bound[BoundLayer]);
+    return JS_DupValue (
+	ctx, object->getScene ().getScriptEngine ().getPart (
+		 { .object = object, .effect = JS_VALUE_GET_INT (bound[BoundEffect]), .material = index }
+	     )
+    );
 }
 
 JSValue effect_get_material_count (JSContext* ctx, JSValueConst, int, JSValueConst*, int, JSValueConst* bound) {
@@ -181,16 +176,44 @@ JSValue WallpaperEngine::Scripting::Adapters::layer_get_effect (JSContext* ctx, 
 	return JS_NULL;
     }
 
+    auto* object = ScriptableObjectAdapter::extract (this_val);
+    return JS_DupValue (ctx, object->getScene ().getScriptEngine ().getPart ({ .object = object, .effect = index }));
+}
+
+JSValue WallpaperEngine::Scripting::Adapters::create_effect (JSContext* ctx, JSValueConst layer, const int index) {
     const JSValue effect = JS_NewObject (ctx);
-    JSValueConst bound[] = { this_val, JS_NewInt32 (ctx, index) };
+    JSValueConst bound[] = { layer, JS_NewInt32 (ctx, index) };
+    const auto* data = boundEffect (bound);
     const auto method = [&] (const char* name, JSCFunctionData* function, const int length) {
 	JS_SetPropertyStr (ctx, effect, name, JS_NewCFunctionData (ctx, function, length, 0, 2, bound));
     };
 
-    JS_SetPropertyStr (ctx, effect, "name", JS_NewString (ctx, effects->at (index)->name.c_str ()));
+    JS_SetPropertyStr (ctx, effect, "name", JS_NewString (ctx, data != nullptr ? data->name.c_str () : ""));
     accessor (ctx, effect, "visible", effect_get_visible, effect_set_visible, { bound[0], bound[1] });
     method ("getMaterial", effect_get_material, 1);
     method ("getMaterialCount", effect_get_material_count, 0);
     method ("setMaterialProperty", effect_set_material_property, 2);
+    method ("getAnimation", bound_get_animation, 1);
     return effect;
+}
+
+JSValue WallpaperEngine::Scripting::Adapters::create_material (
+    JSContext* ctx, JSValueConst layer, const int effectIndex, const int index
+) {
+    const JSValue material = JS_NewObject (ctx);
+    JSValueConst bound[] = { layer, JS_NewInt32 (ctx, effectIndex), JS_NewInt32 (ctx, index) };
+    const auto* effect = boundEffect (bound);
+
+    if (effect != nullptr && static_cast<size_t> (index) < effect->passOverrides.size ()) {
+	for (const auto& [name, setting] : effect->passOverrides[index]->constants) {
+	    const JSValue text = JS_NewString (ctx, name.c_str ());
+	    accessor (
+		ctx, material, name.c_str (), constant_get, constant_set, { bound[0], bound[1], bound[2], text }
+	    );
+	    JS_FreeValue (ctx, text);
+	}
+    }
+
+    JS_SetPropertyStr (ctx, material, "getAnimation", JS_NewCFunctionData (ctx, bound_get_animation, 1, 0, 3, bound));
+    return material;
 }

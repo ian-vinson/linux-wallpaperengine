@@ -28,12 +28,10 @@ public:
     void setAnimationRate (float rate);
     [[nodiscard]] bool isAnimationPaused () const;
     void setAnimationPaused (bool paused);
-    // Resets to frame 0 and pauses ("resets internal playback timer", matching ISoundLayer's
-    // stop() language) — a subsequent play() resumes advancing from there.
-    void stopAnimation ();
     // Jumps to the given frame's cumulative start time without touching the paused state, so
     // setFrame() while playing continues animating from the new position.
     void setAnimationFrame (uint32_t frameNumber);
+    [[nodiscard]] uint32_t getAnimationFrame () const;
 
     void setup () override;
 

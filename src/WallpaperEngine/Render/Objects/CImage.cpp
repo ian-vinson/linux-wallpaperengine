@@ -80,7 +80,19 @@ CImage::CImage (Wallpapers::CScene& scene, const Image& image) :
     this->registerProperty ("visible", *image.visible->value);
     this->registerProperty ("alpha", *image.alpha->value);
     this->registerProperty ("color", *image.color->value);
-    this->registerProperty ("parallaxDepth", *image.parallaxDepth->value);
+    this->registerProperty ("brightness", *image.brightness->value);
+    this->registerProperty ("solid", *image.solid->value);
+    this->registerProperty ("perspective", *image.perspective->value);
+    this->addProperty ("alignment", image.alignment);
+
+    this->m_layerPlayback.resize (image.animationLayers.size ());
+    for (size_t i = 0; i < image.animationLayers.size (); i++) {
+	const auto& layer = *image.animationLayers[i];
+	const std::string name = "animationlayers " + std::to_string (i) + " ";
+	this->registerProperty (name + "rate", *layer.rate->value);
+	this->registerProperty (name + "blend", *layer.blend->value);
+	this->registerProperty (name + "visible", *layer.visible->value);
+    }
 
     // get scene width and height to calculate positions
     auto scene_width = static_cast<float> (scene.getWidth ());
@@ -151,18 +163,18 @@ CImage::CImage (Wallpapers::CScene& scene, const Image& image) :
     this->m_pos.z = origin.x + (scaledSize.x / 2);
     this->m_pos.y = origin.y - (scaledSize.y / 2);
 
-    if (this->getImage ().alignment.find ("top") != std::string::npos) {
+    if (this->getAlignment ().find ("top") != std::string::npos) {
 	this->m_pos.y -= alignedSize.y / 2;
 	this->m_pos.w -= alignedSize.y / 2;
-    } else if (this->getImage ().alignment.find ("bottom") != std::string::npos) {
+    } else if (this->getAlignment ().find ("bottom") != std::string::npos) {
 	this->m_pos.y += alignedSize.y / 2;
 	this->m_pos.w += alignedSize.y / 2;
     }
 
-    if (this->getImage ().alignment.find ("left") != std::string::npos) {
+    if (this->getAlignment ().find ("left") != std::string::npos) {
 	this->m_pos.x += alignedSize.x / 2;
 	this->m_pos.z += alignedSize.x / 2;
-    } else if (this->getImage ().alignment.find ("right") != std::string::npos) {
+    } else if (this->getAlignment ().find ("right") != std::string::npos) {
 	this->m_pos.x -= alignedSize.x / 2;
 	this->m_pos.z -= alignedSize.x / 2;
     }
@@ -396,25 +408,82 @@ std::vector<PuppetPlayback> CImage::getPuppetPlayback () const {
     std::vector<PuppetPlayback> playing;
 
     // every visible animation layer plays at once, e.g. blinking on top of breathing
-    for (const auto& layer : this->getImage ().animationLayers) {
+    for (size_t i = 0; i < this->getImage ().animationLayers.size (); i++) {
+	const auto& layer = this->getImage ().animationLayers[i];
 	if (!layer->visible->value->getBool ()) {
 	    continue;
 	}
 
-	const auto* animation = this->m_puppet.findAnimation (static_cast<uint32_t> (layer->animation->value->getInt ()));
+	const auto* animation = this->findAnimation (i);
 	if (animation == nullptr) {
 	    continue;
 	}
 
 	playing.push_back ({
 	    .animation = animation,
-	    .framePosition = animation->framePosition (this->getScene ().getTime (), layer->rate->value->getFloat ()),
+	    .framePosition = this->getAnimationLayerFrame (i),
 	    .weight = glm::clamp (layer->blend->value->getFloat (), 0.0f, 1.0f),
 	    .additive = layer->additive,
 	});
     }
 
     return playing;
+}
+
+const PuppetAnimation* CImage::findAnimation (const size_t layer) const {
+    const auto& settings = *this->getImage ().animationLayers[layer];
+    return this->m_puppet.findAnimation (static_cast<uint32_t> (settings.animation->value->getInt ()));
+}
+
+float CImage::getAnimationLayerPosition (const size_t layer) const {
+    const auto& state = this->m_layerPlayback[layer];
+    const float rate = this->getImage ().animationLayers[layer]->rate->value->getFloat ();
+    return state.position + (state.playing ? (this->getScene ().getTime () - state.start) * rate : 0.0f);
+}
+
+bool CImage::isAnimationLayerPlaying (const size_t layer) const {
+    const auto* animation = this->findAnimation (layer);
+    if (animation == nullptr || !this->m_layerPlayback[layer].playing) {
+	return false;
+    }
+
+    // the others go on forever
+    const auto last = static_cast<float> (animation->tracks.front ().size () - 1);
+    return animation->mode == PuppetPlayMode::Loop || animation->mode == PuppetPlayMode::Mirror
+	|| this->getAnimationLayerPosition (layer) * animation->fps < last;
+}
+
+void CImage::playAnimationLayer (const size_t layer) {
+    if (this->isAnimationLayerPlaying (layer)) {
+	return;
+    }
+
+    auto& state = this->m_layerPlayback[layer];
+    if (state.playing) {
+	// it came to its end
+	state.position = 0.0f;
+    }
+    state.playing = true;
+    state.start = this->getScene ().getTime ();
+}
+
+void CImage::pauseAnimationLayer (const size_t layer) {
+    auto& state = this->m_layerPlayback[layer];
+    state.position = this->getAnimationLayerPosition (layer);
+    state.start = this->getScene ().getTime ();
+    state.playing = false;
+}
+
+float CImage::getAnimationLayerFrame (const size_t layer) const {
+    const auto* animation = this->findAnimation (layer);
+    return animation != nullptr ? animation->framePosition (this->getAnimationLayerPosition (layer), 1.0f) : 0.0f;
+}
+
+void CImage::setAnimationLayerFrame (const size_t layer, const float frame) {
+    if (const auto* animation = this->findAnimation (layer); animation != nullptr && animation->fps > 0.0f) {
+	this->m_layerPlayback[layer].position = frame / animation->fps;
+	this->m_layerPlayback[layer].start = this->getScene ().getTime ();
+    }
 }
 
 glm::vec2 CImage::computePuppetCanvasSize (const glm::vec2& size) const {
@@ -612,7 +681,8 @@ void CImage::setup () {
     // prepare the passes list
     if (!debug.baseOnly && !this->getImage ().effects.empty ()) {
 	// generate the effects used by this material
-	for (const auto& cur : this->m_image.effects) {
+	for (int effectIndex = -1; const auto& cur : this->m_image.effects) {
+	    effectIndex++;
 	    if (std::find (debug.skipEffects.begin (), debug.skipEffects.end (), static_cast<int> (cur->id))
 		!= debug.skipEffects.end ()) {
 		continue;
@@ -702,7 +772,10 @@ void CImage::setup () {
 				: std::optional<std::reference_wrapper<std::string>> (std::nullopt);
 
 			    this->m_passes.push_back (
-				new CPass (*this, fboProvider, *pass, override, (*curEffect)->binds, target)
+				new CPass (
+				    *this, fboProvider, *pass, override, (*curEffect)->binds, target, effectIndex,
+				    static_cast<int> (std::distance (cur->effect->passes.begin (), curEffect))
+				)
 			    );
 			}
 
@@ -719,7 +792,10 @@ void CImage::setup () {
 	    }
 
 	    if (hasScriptedVisibility) {
-		this->registerEffectVisibleScript (*cur);
+		this->getScene ().getScriptEngine ().queueScript (
+		    "visible", *cur->visible->value, { .object = this, .effect = effectIndex },
+		    Scripting::ValueKind::Boolean
+		);
 
 		for (size_t i = passesBeforeThisEffect; i < this->m_passes.size (); i++) {
 		    this->m_scriptedEffectPasses.push_back ({ this->m_passes[i], cur->visible->value.get () });
@@ -891,22 +967,6 @@ void CImage::setupPasses () {
 	    effectInput = nullptr;
 	}
     }
-}
-
-void CImage::registerEffectVisibleScript (const ImageEffect& effect) {
-    // Mirrors CPass::registerScriptedConstant()'s reasoning exactly: an effect's own "visible"
-    // field can't go through ScriptableObject::registerProperty() (keyed by bare name per
-    // object -- multiple effects on the same object would collide on "visible"), and effect ids
-    // can be missing/duplicated in scene.json, so key on the DynamicValue's own heap address
-    // instead, which is guaranteed unique and stable for this effect's lifetime.
-    if (!effect.visible->value->getScriptSource ().has_value ()) {
-        return;
-    }
-
-    const std::string key
-        = "effectvisible_" + std::to_string (reinterpret_cast<uintptr_t> (effect.visible->value.get ()));
-
-    this->getScene ().getScriptEngine ().queueScript (key, *effect.visible->value, *this);
 }
 
 bool CImage::isShown () const {
@@ -1190,18 +1250,18 @@ void CImage::updateScenePosition (
     this->m_pos.z = origin.x + (scaledSize.x / 2.0f);
     this->m_pos.y = origin.y - (scaledSize.y / 2.0f);
 
-    if (this->getImage ().alignment.find ("top") != std::string::npos) {
+    if (this->getAlignment ().find ("top") != std::string::npos) {
 	this->m_pos.y -= alignedSize.y / 2.0f;
 	this->m_pos.w -= alignedSize.y / 2.0f;
-    } else if (this->getImage ().alignment.find ("bottom") != std::string::npos) {
+    } else if (this->getAlignment ().find ("bottom") != std::string::npos) {
 	this->m_pos.y += alignedSize.y / 2.0f;
 	this->m_pos.w += alignedSize.y / 2.0f;
     }
 
-    if (this->getImage ().alignment.find ("left") != std::string::npos) {
+    if (this->getAlignment ().find ("left") != std::string::npos) {
 	this->m_pos.x += alignedSize.x / 2.0f;
 	this->m_pos.z += alignedSize.x / 2.0f;
-    } else if (this->getImage ().alignment.find ("right") != std::string::npos) {
+    } else if (this->getAlignment ().find ("right") != std::string::npos) {
 	this->m_pos.x -= alignedSize.x / 2.0f;
 	this->m_pos.z -= alignedSize.x / 2.0f;
     }
@@ -1330,6 +1390,10 @@ void CImage::updateScreenSpacePosition () {
 }
 
 const Image& CImage::getImage () const { return this->m_image; }
+
+const std::string& CImage::getAlignment () const { return this->findProperty ("alignment")->getString (); }
+
+std::optional<glm::vec2> CImage::findSize () { return this->m_hasPuppetMesh ? this->m_puppetLayerSize : this->getSize (); }
 
 glm::vec2 CImage::getSize () const {
     // once resolved, m_size already accounts for authored, autosize and fullscreen sizes

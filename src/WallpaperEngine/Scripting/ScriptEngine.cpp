@@ -1,5 +1,6 @@
 #include "ScriptEngine.h"
 
+#include "Adapters/EffectAdapter.h"
 #include "Adapters/Mat3Adapter.h"
 #include "Adapters/Mat4Adapter.h"
 #include "Adapters/ScriptableObjectAdapter.h"
@@ -89,7 +90,27 @@ JSModuleDef* scriptengine_module_loader (JSContext* ctx, const char* module, voi
     return it->second->getDefinition ();
 }
 
-JSValue ScriptEngine::dynamicToJs (DynamicValue& value) const {
+JSValue ScriptEngine::dynamicToJs (const DynamicValue& value, const ValueKind kind) const {
+    switch (kind) {
+	case ValueKind::Boolean:
+	    return JS_NewBool (this->m_context, value.getBool ());
+	case ValueKind::Number:
+	    return JS_NewFloat64 (this->m_context, value.getFloat ());
+	case ValueKind::Text:
+	    return JS_NewString (
+		this->m_context, (value.getType () == DynamicValue::String ? value.getString () : value.toString ()).c_str ()
+	    );
+	case ValueKind::Vector2:
+	    return this->m_adapters.vec2->instantiate (value);
+	case ValueKind::Vector3:
+	case ValueKind::Color:
+	    return this->m_adapters.vec3->instantiate (value);
+	case ValueKind::Angles:
+	    return this->m_adapters.vec3->instantiate (DynamicValue (glm::degrees (value.getVec3 ())));
+	case ValueKind::Any:
+	    break;
+    }
+
     switch (value.getType ()) {
 	case DynamicValue::Null:
 	    return JS_NULL;
@@ -112,101 +133,106 @@ JSValue ScriptEngine::dynamicToJs (DynamicValue& value) const {
     }
 }
 
-static void jsToDynamicValue (JSContext* ctx, JSValue val, DynamicValue& source) {
-    if (JS_IsException (val)) {
-	return;
-    }
+/** @return How many of x, y, z and w are numbers, up to the first that isn't */
+static int readComponents (JSContext* ctx, JSValueConst source, glm::vec4& result) {
+    static constexpr const char* names[] = { "x", "y", "z", "w" };
 
-    // scalar types returned directly
-    int tag = JS_VALUE_GET_TAG (val);
+    for (int i = 0; i < 4; i++) {
+	const JSValue component = JS_GetPropertyStr (ctx, source, names[i]);
+	double number = 0.0;
+	const bool good = JS_IsNumber (component) && JS_ToFloat64 (ctx, &number, component) == 0;
 
-    // a script that returns nothing leaves its property as it is
-    if (tag == JS_TAG_UNDEFINED || tag == JS_TAG_UNINITIALIZED || tag == JS_TAG_NULL) {
-	return;
-    }
-
-    // what is a text stays one, whatever the script gives
-    const bool isText = source.getType () == DynamicValue::String;
-
-    if (JS_IsString (val) || (isText && !JS_IsObject (val))) {
-	const char* str = JS_ToCString (ctx, val);
-
-	if (str == nullptr) {
-	    JS_FreeValue (ctx, JS_GetException (ctx));
-	    return;
+	JS_FreeValue (ctx, component);
+	if (!good) {
+	    return i;
 	}
-
-	ScopeGuard guard ([=] { JS_FreeCString (ctx, str); });
-
-	if (isText) {
-	    source.update (std::string (str), DynamicValue::UpdateSource::Script);
-	    return;
-	}
-
-	// a number can be written as a text too
-	char* end = nullptr;
-	const float number = std::strtof (str, &end);
-
-	if (end != str && *end == '\0') {
-	    source.update (number, DynamicValue::UpdateSource::Script);
-	}
-	return;
+	result[i] = static_cast<float> (number);
     }
 
-    if (tag == JS_TAG_INT) {
-	source.update (JS_VALUE_GET_INT (val), DynamicValue::UpdateSource::Script);
-	return;
-    }
-
-    if (tag == JS_TAG_BOOL) {
-	source.update (static_cast<bool> (JS_VALUE_GET_BOOL (val)), DynamicValue::UpdateSource::Script);
-    }
-
-    if (JS_TAG_IS_FLOAT64 (tag)) {
-	source.update (static_cast<float> (JS_VALUE_GET_FLOAT64 (val)), DynamicValue::UpdateSource::Script);
-	return;
-    }
-
-    // look into the object and extract x/y/z/w properties
-    if (tag == JS_TAG_OBJECT) {
-	JSValue x = JS_GetPropertyStr (ctx, val, "x");
-	JSValue y = JS_GetPropertyStr (ctx, val, "y");
-	JSValue z = JS_GetPropertyStr (ctx, val, "z");
-	JSValue w = JS_GetPropertyStr (ctx, val, "w");
-	ScopeGuard guard ([=] {
-	    JS_FreeValue (ctx, x);
-	    JS_FreeValue (ctx, y);
-	    JS_FreeValue (ctx, z);
-	    JS_FreeValue (ctx, w);
-	});
-
-	if (!JS_IsNumber (x) || !JS_IsNumber (y)) {
-	    sLog.exception ("Vector's x and y components must be numbers");
-	}
-
-	double xVal = 0.0, yVal = 0.0, zVal = 0.0, wVal = 0.0;
-
-	JS_ToFloat64 (ctx, &xVal, x);
-	JS_ToFloat64 (ctx, &yVal, y);
-
-	if (!JS_IsNumber (z)) {
-	    source.update (glm::vec2 (xVal, yVal), DynamicValue::UpdateSource::Script);
-	    return;
-	}
-
-	JS_ToFloat64 (ctx, &zVal, z);
-	if (!JS_IsNumber (w)) {
-	    source.update (glm::vec3 (xVal, yVal, zVal), DynamicValue::UpdateSource::Script);
-	    return;
-	}
-
-	JS_ToFloat64 (ctx, &wVal, w);
-	source.update (glm::vec4 (xVal, yVal, zVal, wVal), DynamicValue::UpdateSource::Script);
-    }
+    return 4;
 }
 
-void ScriptEngine::jsToDynamic (JSValue val, DynamicValue& dst) const {
-    jsToDynamicValue (this->m_context, val, dst);
+void ScriptEngine::jsToDynamic (JSValueConst val, DynamicValue& dst, const ValueKind kind) const {
+    constexpr auto source = DynamicValue::UpdateSource::Script;
+    JSContext* ctx = this->m_context;
+
+    if (kind == ValueKind::Text || (kind == ValueKind::Any && dst.getType () == DynamicValue::String)) {
+	// a script that returns nothing leaves its property as it is
+	if (JS_IsUndefined (val) || JS_IsNull (val)) {
+	    return;
+	}
+	if (const char* text = JS_ToCString (ctx, val); text != nullptr) {
+	    dst.update (std::string (text), source);
+	    JS_FreeCString (ctx, text);
+	} else {
+	    JS_FreeValue (ctx, JS_GetException (ctx));
+	}
+	return;
+    }
+
+    if (JS_IsBool (val)) {
+	if (kind == ValueKind::Any || kind == ValueKind::Boolean) {
+	    dst.update (JS_VALUE_GET_BOOL (val) != 0, source);
+	}
+	return;
+    }
+
+    if (JS_IsNumber (val)) {
+	double number = 0.0;
+	JS_ToFloat64 (ctx, &number, val);
+	const auto value = static_cast<float> (number);
+
+	switch (kind) {
+	    case ValueKind::Any:
+	    case ValueKind::Number:
+		dst.update (value, source);
+		break;
+	    case ValueKind::Vector2:
+		dst.update (glm::vec2 (value), source);
+		break;
+	    case ValueKind::Vector3:
+		dst.update (glm::vec3 (value), source);
+		break;
+	    case ValueKind::Color:
+		dst.update (glm::vec4 (glm::vec3 (value), dst.getVec4 ().a), source);
+		break;
+	    case ValueKind::Angles:
+		dst.update (glm::vec3 (glm::radians (value)), source);
+		break;
+	    default:
+		break;
+	}
+	return;
+    }
+
+    if (!JS_IsObject (val) || kind == ValueKind::Boolean || kind == ValueKind::Number) {
+	return;
+    }
+
+    glm::vec4 vector (0.0f);
+    const int count = readComponents (ctx, val, vector);
+
+    if (kind == ValueKind::Vector2 ? count >= 2 : kind == ValueKind::Any && count == 2) {
+	dst.update (glm::vec2 (vector), source);
+    } else if (count >= 3) {
+	switch (kind) {
+	    case ValueKind::Angles:
+		dst.update (glm::radians (glm::vec3 (vector)), source);
+		break;
+	    case ValueKind::Color:
+		dst.update (glm::vec4 (glm::vec3 (vector), dst.getVec4 ().a), source);
+		break;
+	    case ValueKind::Any:
+		if (count == 4) {
+		    dst.update (vector, source);
+		    break;
+		}
+		[[fallthrough]];
+	    default:
+		dst.update (glm::vec3 (vector), source);
+		break;
+	}
+    }
 }
 
 ScriptEngine::ScriptEngine (Wallpapers::CScene& scene, Media::MediaSource& mediaSource) :
@@ -245,7 +271,7 @@ ScriptEngine::ScriptEngine (Wallpapers::CScene& scene, Media::MediaSource& media
 	.vec3 = std::unique_ptr<Adapters::VectorAdapter<3>> (new Adapters::VectorAdapter<3> (*this)),
 	.vec2 = std::unique_ptr<Adapters::VectorAdapter<2>> (new Adapters::VectorAdapter<2> (*this)),
 	.object
-	= std::unique_ptr<Adapters::ScriptableObjectAdapter> (new Adapters::ScriptableObjectAdapter (*this, "ILayer")),
+	= std::unique_ptr<Adapters::ScriptableObjectAdapter> (new Adapters::ScriptableObjectAdapter (*this)),
 	// Mat4 must exist before Mat3 — Mat3::fromMat4() reads back through m_adapters.mat4.
 	.mat4 = std::unique_ptr<Adapters::Mat4Adapter> (new Adapters::Mat4Adapter (*this)),
 	.mat3 = std::unique_ptr<Adapters::Mat3Adapter> (new Adapters::Mat3Adapter (*this)),
@@ -283,10 +309,10 @@ ScriptEngine::ScriptEngine (Wallpapers::CScene& scene, Media::MediaSource& media
 	this->m_context, this->m_globalThis, "thisScene", this->m_sceneObject->getInstance (), JS_PROP_ENUMERABLE
     );
     JS_DefinePropertyValueStr (
-	this->m_context, this->m_globalThis, "console", this->m_consoleObject->getInstance (), JS_PROP_ENUMERABLE
+	this->m_context, this->m_globalThis, "console", this->m_consoleObject->getInstance (), JS_PROP_C_W_E
     );
     JS_DefinePropertyValueStr (
-	this->m_context, this->m_globalThis, "shared", JS_NewObject (this->m_context), JS_PROP_ENUMERABLE
+	this->m_context, this->m_globalThis, "shared", JS_NewObject (this->m_context), JS_PROP_C_W_E
     );
     JS_DefinePropertyValueStr (
 	this->m_context, this->m_globalThis, "localStorage", this->m_localStorageObject->getInstance (),
@@ -301,6 +327,11 @@ ScriptEngine::~ScriptEngine () {
     for (const auto& module : this->m_scriptModules | std::views::values) {
 	JS_FreeValue (this->m_context, module.module);
     }
+
+    for (const auto& part : this->m_parts | std::views::values) {
+	JS_FreeValue (this->m_context, part);
+    }
+    this->m_adapters.object->releaseBeforeRuntimeShutdown ();
 
     JS_FreeValue (this->m_context, this->m_globalThis);
 
@@ -383,21 +414,6 @@ void ScriptEngine::installBuiltins () {
     }
     JS_FreeValue (this->m_context, result);
 
-    // Expose each registered native module as a global namespace object so
-    // that layer scripts (evaluated as plain IIFE, not modules) can reference
-    // e.g. WEMath.smoothStep after their 'import * as WEMath from …' lines
-    // are stripped.  The module loader is already installed at this point.
-    for (const auto& [name, _] : this->m_modules) {
-	const std::string src = "import * as m from '" + name
-				+ "';\nglobalThis['" + name + "'] = m;\n";
-	JSValue modResult
-	    = JS_Eval (this->m_context, src.c_str (), src.size (), "<module-global>", JS_EVAL_TYPE_MODULE);
-	if (JS_IsException (modResult)) {
-	    logJSException (this->m_context, "installBuiltins/module-global");
-	}
-	JS_FreeValue (this->m_context, modResult);
-    }
-
     this->m_builtinsInstalled = true;
 }
 
@@ -413,124 +429,170 @@ JSValue ScriptEngine::call (JSValue module, int argc, JSValue argv[], const char
     return JS_Call (this->m_context, function, module, argc, argv);
 }
 
-void ScriptEngine::queueScript (const std::string& key, DynamicValue& currentValue, ScriptableObject& object) {
-    this->loadScript (key, currentValue, &object);
+int ScriptEngine::getOrder (const ScriptableObject& object) {
+    const auto& objects = this->m_scene.getScene ().objects;
+    const auto it = std::ranges::find_if (objects, [&object] (const auto& other) { return other->id == object.getId (); });
+
+    if (it != objects.end ()) {
+	return static_cast<int> (it - objects.begin ());
+    }
+
+    // layers made by scripts come last
+    const auto [entry, added] = this->m_dynamicOrder.try_emplace (object.getId ());
+    if (added) {
+	entry->second = static_cast<int> (objects.size ()) + this->m_lastDynamicOrder++;
+    }
+    return entry->second;
+}
+
+void ScriptEngine::queueScript (
+    const std::string& name, DynamicValue& value, const Owner& owner, const ValueKind kind
+) {
+    if (!value.getScriptSource ().has_value ()) {
+	return;
+    }
+
+    ScriptKey key { .order = this->getOrder (*owner.object), .effect = owner.effect, .material = owner.material, .name = name };
+
+    if (!this->m_scriptModules.contains (key)) {
+	this->m_pendingScripts.try_emplace (std::move (key), PendingScript { .value = value, .owner = owner, .kind = kind });
+    }
 }
 
 void ScriptEngine::queueSceneScripts () {
     for (const auto& setting : SceneObject::getSettings ()) {
-	// scripts run in the order of their keys, and measured in the real program, these go before all layers
-	this->loadScript (std::string ("!scene_") + setting.name, *setting.get (this->m_scene.getScene ()).value, nullptr);
+	auto& value = *setting.get (this->m_scene.getScene ()).value;
+
+	// measured in the real program: these go before all layers
+	if (value.getScriptSource ().has_value ()) {
+	    this->m_pendingScripts.try_emplace (
+		ScriptKey { .order = -1, .effect = -1, .material = -1, .name = setting.name },
+		PendingScript { .value = value, .owner = {}, .kind = setting.kind }
+	    );
+	}
     }
 }
 
-void ScriptEngine::enterModule (LoadedModule& module) {
+void ScriptEngine::enterModule (const ScriptKey& key, LoadedModule& module) {
     this->m_runningModule = &module;
+    this->m_runningKey = key;
 
     // the settings of a scene have no layer. The real program gives their scripts an object with the settings
     // under both names, and the scene has all of those too
-    const auto owner = [this, &module] {
-	return module.object != nullptr ? this->m_adapters.object->instantiate (*module.object)
-					: JS_DupValue (this->m_context, this->m_sceneObject->getInstance ());
+    const auto layer = [this, &module] {
+	return module.owner.object != nullptr ? this->m_adapters.object->instantiate (*module.owner.object)
+					      : JS_DupValue (this->m_context, this->m_sceneObject->getInstance ());
     };
-    JS_SetPropertyStr (this->m_context, this->m_globalThis, "thisLayer", owner ());
+    JS_SetPropertyStr (this->m_context, this->m_globalThis, "thisLayer", layer ());
     JS_SetPropertyStr (
-	this->m_context, this->m_globalThis, "thisObject", module.object != nullptr ? JS_UNDEFINED : owner ()
+	this->m_context, this->m_globalThis, "thisObject",
+	module.owner.effect >= 0 ? JS_DupValue (this->m_context, this->getPart (module.owner)) : layer ()
     );
 }
 
-void ScriptEngine::loadScript (const std::string& key, DynamicValue& currentValue, ScriptableObject* object) {
-    const auto source = currentValue.getScriptSource ();
+void ScriptEngine::leaveModule () {
+    this->m_runningModule = nullptr;
+    this->m_runningKey.reset ();
+}
 
-    if (!source.has_value ()) {
-	return;
+bool ScriptEngine::resumeScript (const std::optional<ScriptKey>& key) {
+    const auto it = key.has_value () ? this->m_scriptModules.find (*key) : this->m_scriptModules.end ();
+
+    if (it == this->m_scriptModules.end ()) {
+	return false;
     }
 
-    auto it = this->m_scriptModules.find (key);
+    this->enterModule (it->first, it->second);
+    return true;
+}
 
-    if (it != this->m_scriptModules.end ()) {
-	return;
+JSValue ScriptEngine::getPart (const Owner& owner) {
+    const auto [it, added]
+	= this->m_parts.try_emplace ({ owner.object->getId (), owner.effect, owner.material }, JS_UNDEFINED);
+
+    if (added) {
+	const JSValue layer = this->m_adapters.object->instantiate (*owner.object);
+	it->second = owner.material >= 0 ? Adapters::create_material (this->m_context, layer, owner.effect, owner.material)
+					 : Adapters::create_effect (this->m_context, layer, owner.effect);
+	JS_FreeValue (this->m_context, layer);
     }
 
-    // Compile the module without running it (JS_EVAL_FLAG_COMPILE_ONLY) so we keep a handle to
-    // its JSModuleDef. JS_Eval's own return value for JS_EVAL_TYPE_MODULE is just a promise that
-    // tracks evaluation completion, not the module's exports — init()/update() must be looked up
-    // on the namespace object obtained separately via JS_GetModuleNamespace() below.
-    JSValue moduleFunc = JS_Eval (
-	this->m_context, source->c_str (), source->size (), key.c_str (),
+    return it->second;
+}
+
+void ScriptEngine::loadScript (const ScriptKey& key, const PendingScript& script) {
+    const auto& source = *script.value.getScriptSource ();
+
+    // Compile the module without running it (JS_EVAL_FLAG_COMPILE_ONLY) so we keep a handle to its JSModuleDef: JS_Eval
+    // itself only gives a promise for modules, not what they export
+    const JSValue function = JS_Eval (
+	this->m_context, source.c_str (), source.size (), key.name.c_str (),
 	JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY
     );
 
-    if (JS_IsException (moduleFunc)) {
-	logJSException (this->m_context, key.c_str ());
-	JS_FreeValue (this->m_context, moduleFunc);
+    if (JS_IsException (function)) {
+	logJSException (this->m_context, key.name.c_str ());
+	JS_FreeValue (this->m_context, function);
 	return;
     }
 
-    JSModuleDef* moduleDef = static_cast<JSModuleDef*> (JS_VALUE_GET_PTR (moduleFunc));
+    auto* definition = static_cast<JSModuleDef*> (JS_VALUE_GET_PTR (function));
 
-    // Scripts commonly call APIs like createScriptProperties()...finish() directly at module top
-    // level (e.g. `export var scriptProperties = createScriptProperties()...finish();`), which
-    // need getRunningModule() to already resolve to this script's DynamicValue/object while the
-    // module body is still running. But JS_GetModuleNamespace() cannot be called yet: the export
-    // bindings it reads are only wired up by js_create_module_function()/js_link_module(), which
-    // JS_EvalFunction() itself runs as its first steps (calling it any earlier segfaults). So
-    // point getRunningModule() at a temporary, stack-local entry (namespace left JS_UNDEFINED —
-    // finish() only needs .value/.object) for the duration of the eval below, then re-point it at
-    // the real, heap-stable map entry once the namespace actually exists.
-    LoadedModule pendingModule { .value = currentValue, .module = JS_UNDEFINED, .object = object };
-    this->m_runningModule = &pendingModule;
+    // scripts use thisLayer and createScriptProperties () while the module runs, but what it exports is only there after
+    // that. JS_EvalFunction frees the function
+    LoadedModule module { .value = script.value, .module = JS_UNDEFINED, .owner = script.owner, .kind = script.kind };
+    this->enterModule (key, module);
+    const JSValue result = JS_EvalFunction (this->m_context, function);
+    this->leaveModule ();
 
-    // JS_EvalFunction consumes moduleFunc and runs the module body (synchronously, since none of
-    // these scripts use top-level await); its return value is just the completion promise. A
-    // top-level throw in the module body rejects this promise rather than making JS_IsException()
-    // true here, so that has to be checked too or evaluation failures pass by silently.
-    JSValue evalResult = JS_EvalFunction (this->m_context, moduleFunc);
-
-    if (JS_PromiseState (this->m_context, evalResult) == JS_PROMISE_REJECTED) {
-	JSValue reason = JS_PromiseResult (this->m_context, evalResult);
-	const char* str = JS_ToCString (this->m_context, reason);
-	sLog.error ("ScriptEngine [", key, "]: ", str ? str : "<unknown error>");
-	JS_FreeCString (this->m_context, str);
+    // errors while the module runs reject the promise
+    if (JS_PromiseState (this->m_context, result) == JS_PROMISE_REJECTED) {
+	const JSValue reason = JS_PromiseResult (this->m_context, result);
+	const char* text = JS_ToCString (this->m_context, reason);
+	sLog.error ("ScriptEngine [", key.name, "]: ", text ? text : "<unknown error>");
+	JS_FreeCString (this->m_context, text);
 	JS_FreeValue (this->m_context, reason);
-	JS_FreeValue (this->m_context, evalResult);
-	this->m_runningModule = nullptr;
+	JS_FreeValue (this->m_context, result);
 	return;
     }
 
-    if (JS_IsException (evalResult)) {
-	logJSException (this->m_context, key.c_str ());
-	JS_FreeValue (this->m_context, evalResult);
-	this->m_runningModule = nullptr;
+    if (JS_IsException (result)) {
+	logJSException (this->m_context, key.name.c_str ());
 	return;
     }
 
-    JS_FreeValue (this->m_context, evalResult);
+    JS_FreeValue (this->m_context, result);
+    module.module = JS_GetModuleNamespace (this->m_context, definition);
+    for (const char* name : { "cursorEnter", "cursorLeave", "cursorMove", "cursorDown", "cursorUp", "cursorClick" }) {
+	const JSValue handler = JS_GetPropertyStr (this->m_context, module.module, name);
+	module.wantsCursor |= JS_IsFunction (this->m_context, handler);
+	JS_FreeValue (this->m_context, handler);
+    }
+    this->m_scriptModules.emplace (key, module);
+}
 
-    JSValue module = JS_GetModuleNamespace (this->m_context, moduleDef);
+JSValue ScriptEngine::run (const ScriptKey& key, LoadedModule& module, const char* name, JSValue argument) {
+    this->enterModule (key, module);
 
-    auto inserted = this->m_scriptModules.emplace (
-	key,
-	LoadedModule {
-	    .value = currentValue,
-	    .module = module,
-	    .object = object,
-	}
-    );
+    JSValue arguments[] = { argument };
+    const JSValue result = this->call (module.module, 1, arguments, name);
 
-    if (!inserted.second) {
-	JS_FreeValue (this->m_context, module);
-	this->m_runningModule = nullptr;
-	return;
+    JS_FreeValue (this->m_context, argument);
+    this->leaveModule ();
+
+    if (JS_IsException (result)) {
+	logJSException (this->m_context, key.name.c_str ());
+	return JS_UNDEFINED;
     }
 
-    // script properties do not need update as they're connected directly to the source data
-    this->m_runningModule = &inserted.first->second;
+    return result;
+}
 
-    // Deferred to runPendingInits() — see its doc comment. Don't call init()/update() here: a
-    // script's init() commonly does thisScene.getLayer("someOtherObject"), which must not run
-    // before every object in the scene has been constructed.
-    this->m_pendingInitKeys.push_back (key);
+void ScriptEngine::runForValue (const ScriptKey& key, LoadedModule& module, const char* name) {
+    const JSValue result = this->run (key, module, name, this->dynamicToJs (module.value, module.kind));
+
+    this->jsToDynamic (result, module.value, module.kind);
+    JS_FreeValue (this->m_context, result);
 }
 
 JSValue ScriptEngine::buildUserPropertiesObject () const {
@@ -558,225 +620,130 @@ void ScriptEngine::notifyUserPropertiesChanged (const std::map<std::string, Prop
 	return;
     }
 
-    for (auto& [key, loaded] : this->m_scriptModules) {
-	this->enterModule (loaded);
-
-	JSValue propsArgs[] = { this->buildUserPropertiesObject (changed) };
-	JSValue propsResult = this->call (loaded.module, 1, propsArgs, "applyUserProperties");
-
-	ScopeGuard propsGuard ([this, propsArgs, propsResult] () {
-	    JS_FreeValue (this->m_context, propsResult);
-	    JS_FreeValue (this->m_context, propsArgs[0]);
-	});
-
-	if (JS_IsException (propsResult)) {
-	    logJSException (this->m_context, key.c_str ());
-	}
+    for (auto& [key, module] : this->m_scriptModules) {
+	JS_FreeValue (
+	    this->m_context, this->run (key, module, "applyUserProperties", this->buildUserPropertiesObject (changed))
+	);
     }
-
-    this->m_runningModule = nullptr;
 }
 
 void ScriptEngine::forgetObject (const ScriptableObject& object) {
-    for (auto it = this->m_scriptModules.begin (); it != this->m_scriptModules.end ();) {
-	if (it->second.object != &object) {
-	    ++it;
-	    continue;
+    std::erase_if (this->m_pendingScripts, [&object] (const auto& entry) {
+	return entry.second.owner.object == &object;
+    });
+    std::erase_if (this->m_scriptModules, [this, &object] (const auto& entry) {
+	if (entry.second.owner.object != &object) {
+	    return false;
 	}
-
-	// A leftover key in m_pendingInitKeys pointing at this now-erased entry is safe to leave:
-	// runPendingInits() already gracefully skips any key it can't find in m_scriptModules.
-	JS_FreeValue (this->m_context, it->second.module);
-	it = this->m_scriptModules.erase (it);
-    }
+	JS_FreeValue (this->m_context, entry.second.module);
+	return true;
+    });
+    std::erase_if (this->m_parts, [this, &object] (const auto& entry) {
+	if (std::get<0> (entry.first) != object.getId ()) {
+	    return false;
+	}
+	JS_FreeValue (this->m_context, entry.second);
+	return true;
+    });
+    this->m_dynamicOrder.erase (object.getId ());
+    this->m_adapters.object->forget (object.getId ());
 }
 
 void ScriptEngine::runPendingInits () {
-    // Snapshot-and-clear rather than iterate m_pendingInitKeys directly: an init()/update() call
-    // below can itself queue new scripts (e.g. a dynamically created layer), which would append
-    // to m_pendingInitKeys while this loop is running. The outer while re-drains anything queued
-    // during the pass just completed, so those still get primed instead of left stranded.
-    while (!this->m_pendingInitKeys.empty ()) {
-	const auto keys = std::move (this->m_pendingInitKeys);
-	this->m_pendingInitKeys.clear ();
+    // scripts can make layers with scripts of their own while they start
+    while (!this->m_pendingScripts.empty ()) {
+	const auto pending = std::exchange (this->m_pendingScripts, {});
+	std::vector<ScriptKey> keys;
+
+	for (const auto& [key, script] : pending) {
+	    this->loadScript (key, script);
+	    if (this->m_scriptModules.contains (key)) {
+		keys.push_back (key);
+	    }
+	}
 
 	for (const auto& key : keys) {
-	    const auto it = this->m_scriptModules.find (key);
-
-	    if (it == this->m_scriptModules.end ()) {
-		continue;
-	    }
-
-	    LoadedModule& loaded = it->second;
-	    DynamicValue& currentValue = loaded.value;
-	    JSValue module = loaded.module;
-
-	    this->enterModule (loaded);
-
-	    // Call init() if the script exports it — it sets up initial state (e.g. transition
-	    // timer, shared palette values) and returns the correct starting value. Fall back to
-	    // update() for scripts that don't export init. This runs before applyUserProperties()
-	    // below so that state init() sets up (e.g. capturing the object's starting value into a
-	    // module-level variable) is already available the first time a script's
-	    // applyUserProperties() runs — scripts commonly rely on that ordering (#44).
-	    JSValue initArgs[] = { this->dynamicToJs (currentValue) };
-	    JSValue initResult = this->call (module, 1, initArgs, "init");
-
-	    ScopeGuard initGuard ([this, initArgs, initResult] () {
-		JS_FreeValue (this->m_context, initResult);
-		JS_FreeValue (this->m_context, initArgs[0]);
-	    });
-
-	    if (JS_IsException (initResult)) {
-		logJSException (this->m_context, key.c_str ());
-	    } else if (!JS_IsUndefined (initResult)) {
-		// See the matching comment in tick() -- jsToDynamicValue() throws (already logged
-		// via sLog.exception) on a malformed return value, and left uncaught here it would
-		// unwind straight out of runPendingInits(), skipping every other pending script's
-		// init this pass and every object's first tick(), all the way to main()'s
-		// top-level catch.
-		try {
-		    jsToDynamicValue (this->m_context, initResult, currentValue);
-		} catch (const std::exception&) {
-		}
-	    } else {
-		// No init() exported — fall back to a first update() call to prime the value.
-		JSValue args[] = { this->dynamicToJs (currentValue) };
-		JSValue result = this->call (module, 1, args, "update");
-
-		ScopeGuard guard2 ([this, args, result] () {
-		    JS_FreeValue (this->m_context, result);
-		    JS_FreeValue (this->m_context, args[0]);
-		});
-
-		if (JS_IsException (result)) {
-		    logJSException (this->m_context, key.c_str ());
-		} else {
-		    try {
-			jsToDynamicValue (this->m_context, result, currentValue);
-		    } catch (const std::exception&) {
-		    }
-		}
-	    }
-
-	    JSValue propsArgs[] = { this->buildUserPropertiesObject () };
-	    JSValue propsResult = this->call (module, 1, propsArgs, "applyUserProperties");
-
-	    ScopeGuard propsGuard ([this, propsArgs, propsResult] () {
-		JS_FreeValue (this->m_context, propsResult);
-		JS_FreeValue (this->m_context, propsArgs[0]);
-	    });
-
-	    if (JS_IsException (propsResult)) {
-		logJSException (this->m_context, key.c_str ());
-	    }
+	    this->runForValue (key, this->m_scriptModules.at (key), "init");
+	}
+	for (const auto& key : keys) {
+	    JS_FreeValue (
+		this->m_context,
+		this->run (
+		    key, this->m_scriptModules.at (key), "applyUserProperties", this->buildUserPropertiesObject ()
+		)
+	    );
+	}
+	for (const auto& key : keys) {
+	    const JSValue event = JS_NewObject (this->m_context);
+	    JS_SetPropertyStr (this->m_context, event, "enabled", JS_TRUE);
+	    JS_FreeValue (
+		this->m_context, this->run (key, this->m_scriptModules.at (key), "mediaStatusChanged", event)
+	    );
 	}
     }
 }
 
 void ScriptEngine::tick () {
-    // run intervals
+    // layers that scripts made in the last frame
+    this->runPendingInits ();
+
     this->m_engineObject->tick ();
 
-    // run any pending notifications
-
-    // run all update methods
     for (auto& [key, module] : this->m_scriptModules) {
-	this->enterModule (module);
-
-	JSValue args[] = { this->dynamicToJs (module.value) };
-	JSValue result = this->call (module.module, 1, args, "update");
-	ScopeGuard guard ([result, args, this] () {
-	    JS_FreeValue (this->m_context, result);
-	    JS_FreeValue (this->m_context, args[0]);
-	});
-
-	// A script's update() throwing here previously propagated no differently than success --
-	// the exception was silently discarded and this object's value just never got updated
-	// this frame. Log it the same way runPendingInits() logs init()/applyUserProperties()
-	// exceptions, so a bad update() is visible instead of behaving like a silent no-op.
-	if (JS_IsException (result)) {
-	    logJSException (this->m_context, key.c_str ());
-	} else if (!JS_IsUndefined (result)) {
-	    // jsToDynamicValue() throws (via sLog.exception) if update() returns an object
-	    // missing numeric x/y, e.g. a malformed vector-like return value. That throw already
-	    // logs the error, but left uncaught here it unwinds straight out of tick() and past
-	    // every other object's update() this frame, all the way to main()'s top-level catch --
-	    // catch it so one bad script only skips its own value update, not the whole process.
-	    try {
-		jsToDynamicValue (this->m_context, result, module.value);
-	    } catch (const std::exception&) {
-	    }
-	}
+	this->runForValue (key, module, "update");
     }
 
     this->dispatchCursorEvents ();
 }
 
-JSValue ScriptEngine::buildCursorEvent (const glm::vec3& worldPosition, const glm::vec2& screenPosition, bool leftDown) {
-    DynamicValue worldValue (worldPosition);
-    DynamicValue screenValue (screenPosition);
-
-    JSValue event = JS_NewObject (this->m_context);
-    JS_SetPropertyStr (
-	this->m_context, event, "worldPosition", this->m_adapters.vec3->instantiate (worldValue)
-    );
-    JS_SetPropertyStr (
-	this->m_context, event, "screenPosition", this->m_adapters.vec2->instantiate (screenValue)
-    );
-    JS_SetPropertyStr (this->m_context, event, "leftDown", JS_NewBool (this->m_context, leftDown));
-
-    return event;
-}
-
-void ScriptEngine::dispatchCursorEvent (
-    LoadedModule& module, const char* name, const glm::vec3& worldPosition, const glm::vec2& screenPosition,
-    bool leftDown
-) {
-    this->enterModule (module);
-
-    JSValue event = this->buildCursorEvent (worldPosition, screenPosition, leftDown);
-    JSValue args[] = { event };
-    JSValue result = this->call (module.module, 1, args, name);
-
-    if (JS_IsException (result)) {
-	logJSException (this->m_context, name);
-    }
-
-    JS_FreeValue (this->m_context, result);
-    JS_FreeValue (this->m_context, event);
-}
-
 void ScriptEngine::dispatchCursorEvents () {
     const bool leftDown = this->m_scene.isCursorLeftDown ();
-    const glm::vec3 worldPosition = this->m_scene.getCursorWorldPosition ();
-    const glm::vec2 screenPosition = this->m_scene.getCursorScreenPosition ();
-
-    const bool pressedEdge = leftDown && !this->m_cursorLeftDownLast;
-    const bool releasedEdge = !leftDown && this->m_cursorLeftDownLast;
-    const bool moved
-	= worldPosition != this->m_cursorWorldPositionLast || screenPosition != this->m_cursorScreenPositionLast;
+    const glm::vec3 position = this->m_scene.getCursorWorldPosition ();
+    const bool moved = position != this->m_cursorWorldPositionLast;
+    const bool pressed = leftDown && !this->m_cursorLeftDownLast;
+    const bool released = !leftDown && this->m_cursorLeftDownLast;
 
     this->m_cursorLeftDownLast = leftDown;
-    this->m_cursorWorldPositionLast = worldPosition;
-    this->m_cursorScreenPositionLast = screenPosition;
+    this->m_cursorWorldPositionLast = position;
 
-    if (!pressedEdge && !releasedEdge && !moved) {
-	return;
-    }
+    // measured in the real program: every layer under the pointer gets these, even if it's covered or hidden. Layers
+    // can also move away from a pointer that stands still
+    for (auto& [key, module] : this->m_scriptModules) {
+	if (!module.wantsCursor) {
+	    continue;
+	}
 
-    for (auto& module : this->m_scriptModules | std::views::values) {
-	this->m_runningModule = &module;
+	const auto local = module.owner.object != nullptr ? module.owner.object->findLocalPosition (glm::vec2 (position))
+							  : std::nullopt;
+	const auto send = [&, this] (const char* name) {
+	    const JSValue event = JS_NewObject (this->m_context);
+	    JS_SetPropertyStr (
+		this->m_context, event, "worldPosition", this->m_adapters.vec3->instantiate (DynamicValue (position))
+	    );
+	    JS_SetPropertyStr (
+		this->m_context, event, "localPosition",
+		this->m_adapters.vec3->instantiate (DynamicValue (glm::vec3 (local.value_or (glm::vec2 (0.0f)), 0.0f)))
+	    );
+	    JS_SetPropertyStr (this->m_context, event, "button", JS_NewInt32 (this->m_context, 0));
+	    JS_FreeValue (this->m_context, this->run (key, module, name, event));
+	};
 
-	if (pressedEdge) {
-	    this->dispatchCursorEvent (module, "cursorDown", worldPosition, screenPosition, leftDown);
+	if (local.has_value () != module.hovered) {
+	    module.hovered = local.has_value ();
+	    send (module.hovered ? "cursorEnter" : "cursorLeave");
+	}
+	if (!local.has_value ()) {
+	    continue;
 	}
 	if (moved) {
-	    this->dispatchCursorEvent (module, "cursorMove", worldPosition, screenPosition, leftDown);
+	    send ("cursorMove");
 	}
-	if (releasedEdge) {
-	    this->dispatchCursorEvent (module, "cursorUp", worldPosition, screenPosition, leftDown);
-	    this->dispatchCursorEvent (module, "cursorClick", worldPosition, screenPosition, leftDown);
+	if (pressed) {
+	    send ("cursorDown");
+	}
+	if (released) {
+	    send ("cursorUp");
+	    send ("cursorClick");
 	}
     }
 }
@@ -819,52 +786,14 @@ void ScriptEngine::notifyMediaUpdate (const Media::MediaSource::MediaInfo& media
     JS_SetPropertyStr (ctx, mediaThumbnailEvent, "tertiaryColor", tertiaryColor);
     JS_SetPropertyStr (ctx, mediaThumbnailEvent, "highContrastColor", highContrastColor);
 
-    JSValue propertiesArgs[] = { propertiesEvent };
-    JSValue playbackArgs[] = { playbackEvent };
-    JSValue mediaTimelineArgs[] = { mediaTimelineEvent };
-    JSValue mediaThumbnailArgs[] = { mediaThumbnailEvent };
-
     for (auto& [key, module] : this->m_scriptModules) {
-	this->enterModule (module);
-
-	// "effectvisible_" scripts (see CImage's registerEffectVisibleScript(), used by
-	// NEW-32-style hooks like mediaThumbnailChanged) follow WE's documented convention of
-	// mutating their own state via `thisObject.visible = ...` rather than returning a new
-	// value the way update(value) scripts do -- bind a minimal thisObject exposing just
-	// `visible` (the only field this pattern is known to need) before calling the hooks, then
-	// read it back afterward and write it through to the actual DynamicValue this module was
-	// registered with. Scoped to this key prefix specifically so an unrelated script (e.g. a
-	// pass constant's own scalar/vector update(value) script) never has its DynamicValue
-	// coerced to a boolean by a stray thisObject.visible read-back.
-	const bool isEffectVisibility = key.starts_with ("effectvisible_");
-
-	if (isEffectVisibility) {
-	    JSValue thisObjectValue = JS_NewObject (ctx);
-	    JS_SetPropertyStr (ctx, thisObjectValue, "visible", JS_NewBool (ctx, module.value.getBool ()));
-	    JS_SetPropertyStr (ctx, this->m_globalThis, "thisObject", thisObjectValue);
-	}
-
-	// call all methods
-	JSValue result1 = this->call (module.module, 1, propertiesArgs, "mediaPropertiesChanged");
-	JSValue result2 = this->call (module.module, 1, playbackArgs, "mediaPlaybackChanged");
-	JSValue result3 = this->call (module.module, 1, mediaTimelineArgs, "mediaTimelineChanged");
-	JSValue result4 = this->call (module.module, 1, mediaThumbnailArgs, "mediaThumbnailChanged");
-
-	JS_FreeValue (ctx, result1);
-	JS_FreeValue (ctx, result2);
-	JS_FreeValue (ctx, result3);
-	JS_FreeValue (ctx, result4);
-
-	if (isEffectVisibility) {
-	    JSValue thisObjectAfter = JS_GetPropertyStr (ctx, this->m_globalThis, "thisObject");
-	    JSValue visibleAfter = JS_GetPropertyStr (ctx, thisObjectAfter, "visible");
-	    module.value.update (JS_ToBool (ctx, visibleAfter) != 0, DynamicValue::UpdateSource::Script);
-	    JS_FreeValue (ctx, visibleAfter);
-	    JS_FreeValue (ctx, thisObjectAfter);
+	for (const auto& [name, event] :
+	     { std::pair { "mediaPropertiesChanged", propertiesEvent }, std::pair { "mediaPlaybackChanged", playbackEvent },
+	       std::pair { "mediaTimelineChanged", mediaTimelineEvent },
+	       std::pair { "mediaThumbnailChanged", mediaThumbnailEvent } }) {
+	    JS_FreeValue (ctx, this->run (key, module, name, JS_DupValue (ctx, event)));
 	}
     }
-
-    this->m_runningModule = nullptr;
 
     // free all created objects as we don't keep a ref to them anymore
     JS_FreeValue (ctx, propertiesEvent);

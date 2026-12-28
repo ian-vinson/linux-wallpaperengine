@@ -93,6 +93,7 @@ struct ImageEffect {
  */
 struct ImageAnimationLayer {
     int id;
+    std::string name = {};
     UserSettingUniquePtr rate;
     UserSettingUniquePtr visible;
     UserSettingUniquePtr blend;
@@ -129,6 +130,9 @@ struct ImageData {
     std::vector<ImageEffectUniquePtr> effects;
     /** The animation layers used in the puppet warp */
     std::vector<ImageAnimationLayerUniquePtr> animationLayers;
+    /** Whether it gets the events of the mouse */
+    UserSettingUniquePtr solid;
+    UserSettingUniquePtr perspective;
 };
 
 class Image : public Object, public ImageData {
@@ -627,7 +631,15 @@ struct TextData {
     std::string verticalalign;
     /** Padding inside the bounding box */
     int padding;
-    // TODO: PARSE LIMITS TOO!
+    // TODO: these only matter for scripts so far
+    UserSettingUniquePtr solid;
+    UserSettingUniquePtr perspective;
+    UserSettingUniquePtr opaqueBackground;
+    UserSettingUniquePtr backgroundColor;
+    UserSettingUniquePtr limitRows;
+    UserSettingUniquePtr maxRows;
+    UserSettingUniquePtr limitWidth;
+    UserSettingUniquePtr maxWidth;
 };
 
 class Text : public Object, public TextData {

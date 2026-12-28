@@ -172,6 +172,20 @@ public:
 
     [[nodiscard]] const Particle& getParticle () const;
 
+    // for scripts, see IParticleSystem in the documentation
+    /** Makes new particles again, from the start if it was stopped */
+    void play ();
+    /** Makes no more particles, those that are there go on */
+    void pause ();
+    /** Same, but removes them as well */
+    void stop ();
+    [[nodiscard]] bool isPlaying () const;
+    /** Makes this many at once, even if it doesn't play */
+    void emitParticles (uint32_t count);
+    [[nodiscard]] const ParticleInstanceOverride& getInstance () const;
+    [[nodiscard]] const glm::vec3& getPointOffset (int point) const;
+    void setPointOffset (int point, const glm::vec3& offset);
+
     [[nodiscard]] const float& getBrightness () const override;
     [[nodiscard]] const float& getUserAlpha () const override;
     [[nodiscard]] const float& getAlpha () const override;
@@ -229,6 +243,8 @@ protected:
 
     /** Moves the particles of the current copy */
     void simulate (float dt);
+    [[nodiscard]] bool isPaused () const;
+    void removeParticles ();
     void updateControlPoints ();
     /** Lets time pass for all copies of a child, after its parent */
     void updateChild (float dt);
@@ -289,6 +305,11 @@ private:
     glm::vec3 m_offset { 0.0f };
     uint64_t m_copy { 0 };
     bool m_emitting { true };
+    /** Only for the layer itself, its children go by it */
+    bool m_paused { false };
+    bool m_stopped { false };
+    /** How many the next step makes at once because a script wants them */
+    uint32_t m_requested { 0 };
     /** What the layer's color is compared with if particles don't have one of their own */
     glm::vec3 m_firstColor { 1.0f };
     uint64_t m_lastId { 0 };
@@ -313,7 +334,7 @@ private:
     std::vector<InitializerFunc> m_initializers;
     std::vector<OperatorFunc> m_operators;
 
-    std::vector<ControlPointData> m_controlPoints;
+    std::vector<ControlPointData> m_controlPoints = std::vector<ControlPointData> (8);
 
     std::vector<float> m_vertices;
     std::vector<uint32_t> m_indices;

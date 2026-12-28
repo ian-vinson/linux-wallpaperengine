@@ -1,8 +1,10 @@
 #pragma once
+#include "ScriptTypes.h"
 #include "quickjs.h"
 
 #include <chrono>
 #include <map>
+#include <optional>
 #include <vector>
 
 namespace WallpaperEngine::Render::Wallpapers {
@@ -38,6 +40,8 @@ public:
 protected:
     struct Timeout {
 	JSValue callback;
+	/** The script that wants it */
+	std::optional<ScriptKey> script;
 	std::chrono::milliseconds duration;
 	std::chrono::steady_clock::time_point next;
     };
@@ -48,6 +52,9 @@ protected:
 	/** The JS array exposed as `average`, refreshed in place every tick() */
 	JSValue average;
     };
+
+    /** Calls it for the script that wanted it, unless that's gone */
+    void run (const Timeout& timeout);
 
     uint32_t m_nextTimeoutId = 0;
     uint32_t m_nextIntervalId = 0;

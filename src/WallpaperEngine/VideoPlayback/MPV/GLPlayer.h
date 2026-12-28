@@ -48,6 +48,13 @@ public:
     void setSpeed (double speed);
     /** Without it the last picture stays at the end */
     void setRepeat (bool repeat);
+    [[nodiscard]] bool isRepeating () const;
+    [[nodiscard]] bool isPaused () const;
+    [[nodiscard]] double getSpeed () const;
+    /** In seconds, zero as long as nothing is loaded */
+    [[nodiscard]] double getTime () const;
+    [[nodiscard]] double getDuration () const;
+    void setTime (double seconds);
 
     void render () const;
 
@@ -55,6 +62,7 @@ public:
     int getHeight () const;
 
 private:
+    [[nodiscard]] double getNumber (const char* name) const;
     void prepareGL ();
     void init ();
     void play ();

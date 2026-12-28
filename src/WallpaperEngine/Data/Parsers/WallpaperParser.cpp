@@ -34,7 +34,7 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
 
     return std::make_unique <Scene> (
         WallpaperData {
-            .filename = "",
+            .filename = file.get<std::string> (),
             .project = project
         }, SceneData {
             .colors = {

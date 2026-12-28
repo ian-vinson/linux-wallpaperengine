@@ -558,6 +558,8 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Scripting/Adapters/VectorAdapter.cpp
     src/WallpaperEngine/Scripting/Adapters/EffectAdapter.h
     src/WallpaperEngine/Scripting/Adapters/EffectAdapter.cpp
+    src/WallpaperEngine/Scripting/Adapters/PlaybackAdapter.h
+    src/WallpaperEngine/Scripting/Adapters/PlaybackAdapter.cpp
     src/WallpaperEngine/Scripting/Adapters/ScriptableObjectAdapter.h
     src/WallpaperEngine/Scripting/Adapters/ScriptableObjectAdapter.cpp
     src/WallpaperEngine/Scripting/Adapters/Mat4Adapter.h
@@ -585,6 +587,7 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Scripting/SceneObject.h
     src/WallpaperEngine/Scripting/SceneObject.cpp
     src/WallpaperEngine/Scripting/ScriptEngine.h
+    src/WallpaperEngine/Scripting/ScriptTypes.h
     src/WallpaperEngine/Scripting/ScriptPropertiesObject.h
     src/WallpaperEngine/Scripting/ScriptPropertiesObject.cpp
     src/WallpaperEngine/Scripting/ScriptEngine.cpp

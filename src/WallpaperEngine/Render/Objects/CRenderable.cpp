@@ -1,5 +1,7 @@
 #include "CRenderable.h"
 
+#include <cmath>
+
 #include "WallpaperEngine/Data/Model/Material.h"
 #include "WallpaperEngine/Data/Model/Object.h"
 #include "WallpaperEngine/Data/Parsers/MaterialParser.h"
@@ -70,9 +72,24 @@ bool CRenderable::isAnimationPaused () const { return this->m_animationPaused; }
 
 void CRenderable::setAnimationPaused (const bool paused) { this->m_animationPaused = paused; }
 
-void CRenderable::stopAnimation () {
-    this->m_animationElapsedTime = 0.0;
-    this->m_animationPaused = true;
+uint32_t CRenderable::getAnimationFrame () const {
+    if (this->m_animationTime <= 0.0) {
+	return 0;
+    }
+
+    double left = std::fmod (this->m_animationElapsedTime, this->m_animationTime);
+    uint32_t index = 0;
+
+    for (const auto& frame : this->getTexture ()->getFrames ()) {
+	left -= frame->frametime;
+	// a jump to a frame ends up exactly at its start
+	if (left < -1e-6) {
+	    return index;
+	}
+	index++;
+    }
+
+    return index - 1;
 }
 
 void CRenderable::setAnimationFrame (const uint32_t frameNumber) {

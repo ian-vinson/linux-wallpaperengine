@@ -141,6 +141,34 @@ void GLPlayer::setRepeat (const bool repeat) {
     }
 }
 
+bool GLPlayer::isRepeating () const { return this->m_repeat; }
+
+bool GLPlayer::isPaused () const { return this->m_paused; }
+
+double GLPlayer::getSpeed () const { return this->m_speed; }
+
+double GLPlayer::getNumber (const char* name) const {
+    double result = 0.0;
+
+    if (this->m_handle == nullptr || mpv_get_property (this->m_handle, name, MPV_FORMAT_DOUBLE, &result) < 0) {
+	return 0.0;
+    }
+
+    return result;
+}
+
+double GLPlayer::getTime () const { return this->getNumber ("time-pos"); }
+
+double GLPlayer::getDuration () const { return this->getNumber ("duration"); }
+
+void GLPlayer::setTime (const double seconds) {
+    if (this->m_handle != nullptr) {
+	const std::string target = std::to_string (seconds);
+	const char* command[] = { "seek", target.c_str (), "absolute+exact", nullptr };
+	mpv_command_async (this->m_handle, 0, command);
+    }
+}
+
 void GLPlayer::clearPaused () {
     this->m_paused = false;
 

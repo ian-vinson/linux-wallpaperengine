@@ -1,4 +1,5 @@
 #pragma once
+#include "ScriptTypes.h"
 #include "quickjs.h"
 
 #include <span>
@@ -17,10 +18,8 @@ class SceneObject {
 public:
     /** A setting of the scene, by its name in scene.json */
     struct Setting {
-	enum Kind { Boolean, Number, Color };
-
 	const char* name;
-	Kind kind;
+	ValueKind kind;
 	/** Whether scripts can use it through thisScene */
 	bool exposed;
 	const Data::Model::UserSetting& (*get) (const Data::Model::SceneData& scene);

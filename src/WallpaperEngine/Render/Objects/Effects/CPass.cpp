@@ -49,9 +49,9 @@ CPass::CPass (
     CRenderable& renderable, std::shared_ptr<const FBOProvider> fboProvider, const MaterialPass& pass,
     std::optional<std::reference_wrapper<const ImageEffectPassOverride>> override,
     std::optional<std::reference_wrapper<const TextureMap>> binds,
-    std::optional<std::reference_wrapper<std::string>> target
+    std::optional<std::reference_wrapper<std::string>> target, const int effect, const int material
 ) :
-    Helpers::ContextAware (renderable), m_renderable (renderable), m_fboProvider (std::move (fboProvider)),
+    Helpers::ContextAware (renderable), m_effect (effect), m_material (material), m_renderable (renderable), m_fboProvider (std::move (fboProvider)),
     m_pass (pass), m_binds (binds.has_value () ? binds.value ().get () : DEFAULT_BINDS),
     m_override (override.has_value () ? override.value ().get () : DEFAULT_OVERRIDE), m_target (target),
     m_blendingmode (pass.blending), m_vao (GL_NONE) {
@@ -1064,7 +1064,9 @@ void CPass::setupShaderVariables () {
 
 	ShaderVariable* var = vertex == nullptr ? fragment : vertex;
 	this->addUniform (var, value->value.get ());
-	this->registerScriptedConstant (name, "pass", *value->value);
+	if (!this->m_override.constants.contains (name)) {
+	    this->registerScriptedConstant (name, *value->value);
+	}
     }
 
     // apply override constants (highest priority, overrides both defaults and pass constants)
@@ -1077,40 +1079,20 @@ void CPass::setupShaderVariables () {
 
 	ShaderVariable* var = vertex == nullptr ? fragment : vertex;
 	this->addUniform (var, value->value.get ());
-	this->registerScriptedConstant (name, "override", *value->value);
+	this->registerScriptedConstant (name, *value->value);
     }
 }
 
-void CPass::registerScriptedConstant (const std::string& name, const char* scope, DynamicValue& value) const {
-    // Timeline Animations (WE_DOCS_REFERENCE.md section 13) on a constantshadervalues entry --
-    // e.g. an effect pass fading its own "multiply"/"alpha" constant in and out -- use the exact
-    // same "animation" JSON shape as object-level properties (confirmed during #54's scoping
-    // scan) and tick independently of any script, so check for this regardless of getScriptSource.
-    // Only CObject identity is needed here (not ScriptableObject specifically), since ticking is
-    // pure elapsed-time math with no JS involved.
-    this->m_renderable.getScene ().queueAnimation (value, this->m_renderable);
+void CPass::registerScriptedConstant (const std::string& name, DynamicValue& value) const {
+    auto& scene = this->m_renderable.getScene ();
+    scene.queueAnimation (value, this->m_renderable);
 
-    if (!value.getScriptSource ().has_value ()) {
-	return;
+    if (auto* object = dynamic_cast<Scripting::ScriptableObject*> (&this->m_renderable); object != nullptr) {
+	scene.getScriptEngine ().queueScript (
+	    name, value, { .object = object, .effect = this->m_effect, .material = this->m_material },
+	    Scripting::ValueKind::Any
+	);
     }
-
-    // constantshadervalues are effect/pass-scoped, not object-scoped, so they can't go through
-    // ScriptableObject::registerProperty() — its m_properties map is keyed by bare name per
-    // object, and multiple effects on the same object commonly reuse generic constant names
-    // (e.g. "multiply", "alpha"), which would silently clobber each other (registerProperty()
-    // no-ops if the name is already registered) or collide with the object's own same-named
-    // property. Keying on this CPass instance's own address instead guarantees uniqueness
-    // without needing author-provided ids, which can be missing or duplicated in scene.json.
-    auto* scriptable = dynamic_cast<Scripting::ScriptableObject*> (&this->m_renderable);
-
-    if (scriptable == nullptr) {
-	return;
-    }
-
-    const std::string key
-	= "shaderconstant_" + std::to_string (reinterpret_cast<uintptr_t> (this)) + "_" + scope + "_" + name;
-
-    this->m_renderable.getScene ().getScriptEngine ().queueScript (key, value, *scriptable);
 }
 
 // define some basic methods for the template

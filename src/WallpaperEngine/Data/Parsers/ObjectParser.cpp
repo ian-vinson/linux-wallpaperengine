@@ -203,7 +203,7 @@ TextUniquePtr ObjectParser::parseText (const JSON& it, const Project& project, O
 	// The typed optional<int>(key, default) overload is noexcept but can still throw inside, causing
 	// std::terminate() instead of a catchable exception.
 	const auto paddingRaw = it.optional ("padding");
-	const int padding = paddingRaw.has_value () ? safeGetInt (*paddingRaw, 0) : 0;
+	const int padding = paddingRaw.has_value () ? safeGetInt (*paddingRaw, 0) : 8;
 
 	return std::make_unique<Text> (
 	    std::move (base),
@@ -219,6 +219,14 @@ TextUniquePtr ObjectParser::parseText (const JSON& it, const Project& project, O
 		.alignment = it.optional ("horizontalalign", it.optional ("alignment", std::string ("center"))),
 		.verticalalign = it.optional ("verticalalign", std::string ("center")),
 		.padding = padding,
+		.solid = it.user ("solid", project.properties, true),
+		.perspective = it.user ("perspective", project.properties, false),
+		.opaqueBackground = it.user ("opaquebackground", project.properties, false),
+		.backgroundColor = it.user ("backgroundcolor", project.properties, glm::vec3 (0.0f)),
+		.limitRows = it.user ("limitrows", project.properties, false),
+		.maxRows = it.user ("maxrows", project.properties, 1),
+		.limitWidth = it.user ("limitwidth", project.properties, false),
+		.maxWidth = it.user ("maxwidth", project.properties, 500.0f),
 	    }
 	);
     } catch (const nlohmann::json::exception& e) {
@@ -261,6 +269,8 @@ ObjectParser::parseImage (const JSON& it, const Project& project, ObjectData bas
 	    .effects = effects.has_value () ? parseEffects (*effects, project) : std::vector<ImageEffectUniquePtr> {},
 	    .animationLayers = animationLayers.has_value () ? parseAnimationLayers (*animationLayers, project)
 							    : std::vector<ImageAnimationLayerUniquePtr> {},
+	    .solid = it.user ("solid", properties, true),
+	    .perspective = it.user ("perspective", properties, false),
 	}
     );
 
@@ -377,6 +387,7 @@ ImageAnimationLayerUniquePtr ObjectParser::parseAnimationLayer (const JSON& it, 
 
     return std::make_unique<ImageAnimationLayer> (ImageAnimationLayer {
 	.id = it.require<int> ("id", "Animation layer must have an id"),
+	.name = it.optional ("name", std::string ()),
 	.rate = it.user ("rate", properties, 1.0f),
 	.visible = it.user ("visible", properties, false),
 	.blend = it.user ("blend", properties, 1.0f),
