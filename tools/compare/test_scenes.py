@@ -641,8 +641,8 @@ export function init(value) {
         solid(22, "Beside", size="10 10", **listening("beside", "330 350 0")),
         solid(23, "Hollow", size="100 60", solid=False, **listening("hollow", "330 350 0")),
         # this one goes away from the mouse
-        solid(24, "Moved", origin={"value": "320 360 0", "script": mouse.replace("NAME", "moved") + "\nlet time = 0; "
-              "export function update(value) { time += engine.frametime; return time > 1 ? new Vec3(900, 0, 0) : value; }"}),
+        solid(24, "Moved", origin={"value": "320 360 0", "script": mouse.replace("NAME", "moved") + "\n"
+              "export function update(value) { return shared.moved ? new Vec3(900, 0, 0) : value; }"}),
         {"id": 30, "name": "Dots", "particle": "particles/dots.json",
          "origin": {"value": "-500 0 0", "script": dots}},
         solid(40, "Options", {"value": "0 0 0", "script": options}),
