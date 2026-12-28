@@ -8,6 +8,7 @@
 #include "WallpaperEngine/Data/Model/Project.h"
 #include "WallpaperEngine/Data/Model/Property.h"
 #include "WallpaperEngine/Data/Model/Wallpaper.h"
+#include "WallpaperEngine/WebBrowser/WebPage.h"
 
 #include <algorithm>
 #include <cctype>
@@ -51,7 +52,7 @@ CWeb::CWeb (
     // documentaion says that 60 fps is maximum value
     browserSettings.windowless_frame_rate = std::max (60, context.getApp ().getContext ().settings.render.maximumFPS);
 
-    this->m_client = new WebBrowser::CEF::BrowserClient (m_renderHandler);
+    this->m_client = new WebBrowser::CEF::BrowserClient (this->getWeb ().project, m_renderHandler);
     // use the custom scheme for the wallpaper's files
     const std::string htmlURL = WPSchemeHandlerFactory::generateSchemeName (this->getWeb ().project.workshopId)
 	+ "://root/" + this->getWeb ().filename;
@@ -114,6 +115,7 @@ static nlohmann::json filesIn (const std::string& folder, const std::string& typ
     }
 
     std::ranges::sort (files);
+    std::ranges::transform (files, files.begin (), WebPage::encodePath);
     return files;
 }
 
@@ -136,6 +138,7 @@ void CWeb::sendProperties (const std::map<std::string, PropertySharedPtr>& prope
 
 	if (const auto* file = dynamic_cast<const PropertyFile*> (property.get ()); file) {
 	    this->m_client->allowFile (key, file->toString ());
+	    values[key]["value"] = WebPage::encodePath (file->toString ());
 
 	    if (file->isDirectory) {
 		folders[key] = filesIn (file->toString (), file->fileType);

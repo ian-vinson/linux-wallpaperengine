@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <string>
 
 #include "WallpaperEngine/Assets/AssetLocator.h"
@@ -22,6 +23,8 @@ using namespace WallpaperEngine::Data::Model;
 class WPSchemeHandler : public CefResourceHandler {
 public:
     explicit WPSchemeHandler (const Project& project);
+    /** @param file Sent whatever the address says */
+    WPSchemeHandler (const Project& project, std::filesystem::path file);
 
     bool Open (CefRefPtr<CefRequest> request, bool& handle_request, CefRefPtr<CefCallback> callback) override;
 
@@ -35,12 +38,20 @@ public:
     bool
     Read (void* data_out, int bytes_to_read, int& bytes_read, CefRefPtr<CefResourceReadCallback> callback) override;
 
+    /** Without %20 and the like. The result can have any "..", whoever uses this has to check it */
+    static std::string decodePath (const std::string& path);
+
 private:
+    /** Pages were made on Windows, so the case of names may be wrong */
+    ReadStreamSharedPtr read (const std::string& file) const;
+
     void parseRange (const std::string& range);
 
     const Project& m_project;
 
     const AssetLocator& m_assetLoader;
+    /** Instead of what the address says, if it was chosen in an option */
+    const std::filesystem::path m_file;
     ReadStreamSharedPtr m_contents = nullptr;
     std::string m_mimeType;
     // Total size of m_contents, or -1 when the stream cannot be measured.

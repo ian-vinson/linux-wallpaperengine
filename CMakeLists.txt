@@ -496,6 +496,8 @@ set(COMMON_SOURCES
     src/WallpaperEngine/WebBrowser/CEF/WPSchemeHandler.h
     src/WallpaperEngine/WebBrowser/WebBrowserContext.cpp
     src/WallpaperEngine/WebBrowser/WebBrowserContext.h
+    src/WallpaperEngine/WebBrowser/WebPage.cpp
+    src/WallpaperEngine/WebBrowser/WebPage.h
 
     src/WallpaperEngine/Data/Assets/Types.h
     src/WallpaperEngine/Data/Assets/Texture.h
@@ -633,7 +635,8 @@ if(BUILD_TESTING)
         src/WallpaperEngine/Testing/Cases/TextureParser.cpp
         src/WallpaperEngine/Testing/Cases/TextLayout.cpp
         src/WallpaperEngine/Testing/Cases/Timelines.cpp
-        src/WallpaperEngine/Testing/Cases/WaylandOutputSelection.cpp)
+        src/WallpaperEngine/Testing/Cases/WaylandOutputSelection.cpp
+        src/WallpaperEngine/Testing/Cases/WebPage.cpp)
 endif()
 
 add_library(

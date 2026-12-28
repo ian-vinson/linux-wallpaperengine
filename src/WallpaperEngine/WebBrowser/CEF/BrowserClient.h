@@ -14,6 +14,10 @@
 #include "include/cef_request_handler.h"
 #include "include/cef_resource_request_handler.h"
 
+namespace WallpaperEngine::Data::Model {
+struct Project;
+}
+
 namespace WallpaperEngine::WebBrowser::CEF {
 // *************************************************************************
 //! \brief Provide access to browser-instance-specific callbacks. A single
@@ -27,7 +31,7 @@ class BrowserClient : public CefClient,
 		      public CefPermissionHandler,
 		      public CefResourceRequestHandler {
 public:
-    explicit BrowserClient (CefRefPtr<CefRenderHandler> ptr);
+    BrowserClient (const Data::Model::Project& project, CefRefPtr<CefRenderHandler> ptr);
 
     [[nodiscard]] CefRefPtr<CefRenderHandler> GetRenderHandler () override;
     [[nodiscard]] CefRefPtr<CefLoadHandler> GetLoadHandler () override;
@@ -98,6 +102,7 @@ private:
     /** @return The local file behind the address, nothing if the page must not have it */
     [[nodiscard]] std::optional<std::filesystem::path> allowedFile (const std::string& url);
 
+    const Data::Model::Project& m_project;
     bool m_pageLoaded = false;
     /** The address of the page */
     std::string m_page;

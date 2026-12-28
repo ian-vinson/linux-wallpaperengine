@@ -1,7 +1,8 @@
 #include "BrowserClient.h"
 
 #include "include/cef_parser.h"
-#include "include/wrapper/cef_stream_resource_handler.h"
+
+#include "WPSchemeHandler.h"
 
 #include <algorithm>
 #include <ranges>
@@ -11,7 +12,8 @@ using namespace WallpaperEngine::WebBrowser::CEF;
 
 static bool isLocal (const std::string& url) { return strncasecmp (url.c_str (), "file:", 5) == 0; }
 
-BrowserClient::BrowserClient (CefRefPtr<CefRenderHandler> ptr) : m_renderHandler (std::move (ptr)) { }
+BrowserClient::BrowserClient (const Data::Model::Project& project, CefRefPtr<CefRenderHandler> ptr) :
+    m_renderHandler (std::move (ptr)), m_project (project) { }
 
 CefRefPtr<CefRenderHandler> BrowserClient::GetRenderHandler () { return m_renderHandler; }
 
@@ -69,19 +71,16 @@ std::optional<std::filesystem::path> BrowserClient::allowedFile (const std::stri
 	return std::nullopt;
     }
 
-    const auto rules = static_cast<cef_uri_unescape_rule_t> (
-	UU_SPACES | UU_PATH_SEPARATORS | UU_URL_SPECIAL_CHARS_EXCEPT_PATH_SEPARATORS
-    );
     std::error_code error;
     // links and ".." must not lead anywhere else
     const auto file = std::filesystem::canonical (
-	CefURIDecode (CefString (&parts.path), true, rules).ToString (), error
+	WPSchemeHandler::decodePath (CefString (&parts.path).ToString ()), error
     );
     const std::lock_guard lock (this->m_allowedMutex);
 
     const bool allowed = !error && std::ranges::any_of (this->m_allowed | std::views::values, [&file] (const auto& path) {
-	// the file itself, or one directly in the folder
-	return file == path || file.parent_path () == path;
+	// the file itself, or one somewhere in the folder
+	return std::ranges::mismatch (path, file).in1 == path.end ();
     });
 
     return allowed ? std::optional (file) : std::nullopt;
@@ -111,12 +110,6 @@ CefRefPtr<CefResourceHandler> BrowserClient::GetResourceHandler (
 	return nullptr;
     }
 
-    const auto extension = file->extension ().string ();
-    const auto stream = CefStreamReader::CreateForFile (file->string ());
-
-    if (!stream) {
-	return nullptr;
-    }
-
-    return new CefStreamResourceHandler (CefGetMimeType (extension.empty () ? "" : extension.substr (1)), stream);
+    // videos need parts of the file
+    return new WPSchemeHandler (this->m_project, *file);
 }

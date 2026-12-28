@@ -2,17 +2,45 @@
 #include "WallpaperEngine/Assets/AssetLoadException.h"
 #include <algorithm>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 
 #include "MimeTypes.h"
 #include "include/cef_parser.h"
 
 #include "WallpaperEngine/Data/Model/Project.h"
+#include "WallpaperEngine/WebBrowser/WebPage.h"
 
 using namespace WallpaperEngine::WebBrowser::CEF;
 
 WPSchemeHandler::WPSchemeHandler (const Project& project) :
     m_project (project), m_assetLoader (*this->m_project.assetLocator) { }
+
+WPSchemeHandler::WPSchemeHandler (const Project& project, std::filesystem::path file) :
+    m_project (project), m_assetLoader (*this->m_project.assetLocator), m_file (std::move (file)) { }
+
+std::string WPSchemeHandler::decodePath (const std::string& path) {
+    const auto rules = static_cast<cef_uri_unescape_rule_t> (
+	UU_SPACES | UU_PATH_SEPARATORS | UU_URL_SPECIAL_CHARS_EXCEPT_PATH_SEPARATORS
+    );
+
+    return CefURIDecode (path, true, rules).ToString ();
+}
+
+ReadStreamSharedPtr WPSchemeHandler::read (const std::string& file) const {
+    try {
+	return this->m_assetLoader.read (file);
+    } catch (AssetLoadException&) {
+	const auto folder = this->m_assetLoader.physicalPath ("project.json").parent_path ();
+	const auto found = WebPage::findIgnoringCase (folder, file);
+
+	if (!found.has_value ()) {
+	    throw;
+	}
+
+	return this->m_assetLoader.read (*found);
+    }
+}
 
 bool WPSchemeHandler::Open (CefRefPtr<CefRequest> request, bool& handle_request, CefRefPtr<CefCallback> callback) {
     DCHECK (!CefCurrentlyOn (TID_UI) && !CefCurrentlyOn (TID_IO));
@@ -32,7 +60,8 @@ bool WPSchemeHandler::Open (CefRefPtr<CefRequest> request, bool& handle_request,
     const std::string host = CefString (&parts.host);
     const std::string path = CefString (&parts.path);
 
-    const std::string file = path.substr (1);
+    // names with spaces, "#" or letters of other languages are encoded
+    const std::string file = this->m_file.empty () ? decodePath (path).substr (1) : this->m_file.string ();
 
     try {
 	// try to read the file on the current container, if the file doesn't exists
@@ -43,7 +72,7 @@ bool WPSchemeHandler::Open (CefRefPtr<CefRequest> request, bool& handle_request,
 	    this->m_mimeType = mime;
 	}
 
-	this->m_contents = this->m_assetLoader.read (file);
+	this->m_contents = this->m_file.empty () ? this->read (file) : std::make_shared<std::ifstream> (this->m_file);
 
 	if (this->m_contents) {
 	    // Range responses need the total length; media elements cannot seek without them.
