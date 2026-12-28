@@ -124,6 +124,9 @@ CScene::CScene (
     );
     this->alias ("_alias_lightCookie", "_rt_shadowAtlas");
 
+    // measured: the scripts on the settings of a scene go before those of its layers
+    this->m_scriptEngine->queueSceneScripts ();
+
     // create all objects based off their dependencies
     for (const auto& object : scene->objects) {
 	this->createObject (*object);
@@ -155,6 +158,17 @@ CScene::CScene (
 	"_rt_Bloom", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0, { sceneWidth / 8, sceneHeight / 8 },
 	{ sceneWidth / 8, sceneHeight / 8 }
     );
+
+    // a script or an option can also switch it on later
+    if (scene->camera.bloom.enabled->value->getBool ()) {
+	this->createBloom ();
+    }
+}
+
+void CScene::createBloom () {
+    const auto* scene = &this->getScene ();
+    const uint32_t sceneWidth = this->m_camera->getWidth ();
+    const uint32_t sceneHeight = this->m_camera->getHeight ();
 
     //
     // Had to get a little creative with the effects to achieve the same bloom effect without any custom code
@@ -200,12 +214,18 @@ CScene::CScene (
 	      ) } };
 
     // create image for bloom passes
-    if (scene->camera.bloom.enabled->value->getBool ()) {
-	this->m_bloomObjectData = ObjectParser::parse (bloom, scene->project);
-	this->m_bloomObject = this->createObject (*this->m_bloomObjectData);
+    this->m_bloomObjectData = ObjectParser::parse (bloom, scene->project);
 
-	this->m_objectsByRenderOrder.push_back (this->m_bloomObject);
+    // these follow the settings of the scene from now on
+    for (const auto& effect : this->m_bloomObjectData->as<Image> ()->effects) {
+	for (const auto& pass : effect->passOverrides) {
+	    pass->constants.at ("bloomstrength")->value->connect (scene->camera.bloom.strength->value.get ());
+	    pass->constants.at ("bloomthreshold")->value->connect (scene->camera.bloom.threshold->value.get ());
+	}
     }
+
+    // not in the render order: it always comes last, and scripts must not find it
+    this->m_bloomObject = this->createObject (*this->m_bloomObjectData);
 }
 
 CScene::~CScene () {
@@ -643,6 +663,11 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 
     this->updateCamera ();
 
+    const bool bloom = this->getScene ().camera.bloom.enabled->value->getBool ();
+    if (bloom && this->m_bloomObjectData == nullptr) {
+	this->createBloom ();
+    }
+
     // update main textures for images
     for (const auto& cur : this->m_objectsByRenderOrder) {
 	if (!cur->is<Objects::CImage> ()) {
@@ -686,16 +711,23 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
     glDepthMask (true);
     glClear (GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    for (const auto& cur : this->m_objectsByRenderOrder) {
-	const auto& debug = this->getContext ().getApp ().getContext ().settings.render.debug;
-	if (debug.objectFilter.has_value () && cur->getId () != debug.objectFilter.value ()) {
-	    continue;
+    const auto& debug = this->getContext ().getApp ().getContext ().settings.render.debug;
+    const auto render = [&debug] (CObject* object) {
+	if (debug.objectFilter.has_value () && object->getId () != debug.objectFilter.value ()) {
+	    return;
 	}
-	if (std::ranges::find (debug.skipObjects, cur->getId ()) != debug.skipObjects.end ()) {
-	    continue;
+	if (std::ranges::find (debug.skipObjects, object->getId ()) != debug.skipObjects.end ()) {
+	    return;
 	}
 
-	cur->render ();
+	object->render ();
+    };
+
+    for (const auto& cur : this->m_objectsByRenderOrder) {
+	render (cur);
+    }
+    if (bloom && this->m_bloomObject != nullptr) {
+	render (this->m_bloomObject);
     }
 }
 

@@ -945,8 +945,8 @@ void CPass::setupUniforms () {
     const auto& recorder = this->m_renderable.getScene ().getAudioContext ().getRecorder ();
 
     // lighting variables
-    this->addUniform ("g_LightAmbientColor", sceneData.colors.ambient->value->getVec3 ());
-    this->addUniform ("g_LightSkylightColor", sceneData.colors.skylight->value->getVec3 ());
+    this->addUniform ("g_LightAmbientColor", &sceneData.colors.ambient->value->getVec3 ());
+    this->addUniform ("g_LightSkylightColor", &sceneData.colors.skylight->value->getVec3 ());
     // g_Brightness/g_UserAlpha/g_Alpha/g_Color/g_Color4 are intentionally NOT bound here via
     // addUniform(name, value) -- that overload heap-copies a one-time snapshot and never
     // refreshes it, silently freezing anything meant to change at runtime (a script, or a

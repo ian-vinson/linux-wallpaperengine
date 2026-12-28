@@ -7,7 +7,8 @@
 layers that start hidden, are used by another layer or have no size. "moved" has the mouse a quarter from the left,
 with the places measured in recordings of the real Wallpaper Engine, and "sized" takes its size from its layer, "zoomed"
 has a zoom of its own and one of a camera, and "shaken" stands still where the camera shake starts. "particles" has
-systems with a start time, a color, children, a rope and a trail. Like capture.py this needs KWin and the files of an
+systems with a start time, a color, children, a rope and a trail. "scripted" has scripts on the settings of the scene
+and "glowing" a glow that a script switches on, with the brightness measured in a recording. Like capture.py this needs KWin and the files of an
 installed Wallpaper Engine, and never touches the real desktop.
 """
 import argparse
@@ -295,6 +296,51 @@ def particles(folder):
             (923, 211): GREEN, (909, 197): GREY, (1100, 196): GREEN, (1117, 203): GREY}
 
 
+def scripted(folder):
+    """The background says whether the scripts on the settings go first, and whether they can read and change settings"""
+    clear = """
+        shared.top = (shared.top || '') + 'S';
+        let first;
+        export function init(value) { shared.init = (shared.init || '') + 'S'; first = value.x; }
+        export function update(value) {
+            if (engine.runtime > 1) return;
+            thisScene.bloomstrength = 0.75;
+            const good = [shared.top === 'SL', shared.init === 'SL', first === 0.5, thisLayer === thisObject,
+                          thisLayer.bloomstrength === 0.75, thisScene.bloomthreshold === 0.25,
+                          thisScene.skylightcolor.x === 0.125, !thisScene.bloom];
+            shared.failed = good.indexOf(false);
+            return shared.failed < 0 ? new Vec3(0, 1, 0) : new Vec3(1, shared.failed / 10, 0);
+        }"""
+    layer = """
+        shared.top = (shared.top || '') + 'L';
+        export function init() { shared.init = (shared.init || '') + 'L'; }
+        export function update(value) { return value; }"""
+    save(folder, {
+        "version": 1,
+        "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}, "skylightcolor": "0.125 0 0",
+                    "clearcolor": {"value": "0.5 0 0", "script": clear}, "bloomstrength": 0.4, "bloomthreshold": 0.25,
+                    "zoom": {"value": 1.0, "script": "export function update() { return 2; }"}},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [{"id": 1, "name": "Square", "image": "models/util/solidlayer.json", "size": "40 40", "color": "0 0 1",
+                     "origin": {"value": "740 360 0", "script": layer}}],
+    })
+    return {(200, 200): GREEN, (840, 360): BLUE, (875, 360): BLUE, (890, 360): GREEN}
+
+
+def glowing(folder):
+    save(folder, {
+        "version": 1,
+        "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}, "clearcolor": "0 0 0",
+                    "bloom": {"value": False, "script": "export function update() { return engine.runtime > 0.5; }"},
+                    "bloomstrength": {"value": 0.0, "script": "export function update() { return 2; }"},
+                    "bloomthreshold": 0.5},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [{"id": 1, "name": "Square", "image": "models/util/solidlayer.json", "size": "120 120",
+                     "color": "1 1 1", "origin": "400 360 0"}],
+    })
+    return {(400, 360): (255, 255, 255), (465, 360): (98, 98, 98), (480, 360): (36, 36, 36), (640, 360): (0, 0, 0)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("engine", type=Path)
@@ -303,7 +349,7 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
-        scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles)
+        scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing)
         expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
         subprocess.run([sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
                         f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "8", "--force", "--pointer", "320,360",

@@ -42,6 +42,8 @@ struct SceneData {
 	UserSettingUniquePtr ambient;
 	UserSettingUniquePtr skylight;
 	UserSettingUniquePtr clear;
+	/** Only kept for scripts that read it: the picture is always cleared */
+	UserSettingUniquePtr clearEnabled;
     } colors;
     /**
      * Camera configuration

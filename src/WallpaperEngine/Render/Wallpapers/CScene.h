@@ -124,6 +124,9 @@ private:
      * processPendingDestructions() cleanup step). */
     void forgetObjectAnimations (const CObject& object);
 
+    /** Sets up the glow, which draws over the finished scene */
+    void createBloom ();
+
     struct AnimatedPropertyEntry {
         Data::Model::DynamicValue* value = nullptr;
         CObject* object = nullptr;

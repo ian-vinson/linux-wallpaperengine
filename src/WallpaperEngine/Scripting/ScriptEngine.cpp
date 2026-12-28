@@ -654,6 +654,32 @@ JSValue ScriptEngine::call (JSValue module, int argc, JSValue argv[], const char
 }
 
 void ScriptEngine::queueScript (const std::string& key, DynamicValue& currentValue, ScriptableObject& object) {
+    this->loadScript (key, currentValue, &object);
+}
+
+void ScriptEngine::queueSceneScripts () {
+    for (const auto& setting : SceneObject::getSettings ()) {
+	// scripts run in the order of their keys, and measured in the real program, these go before all layers
+	this->loadScript (std::string ("!scene_") + setting.name, *setting.get (this->m_scene.getScene ()).value, nullptr);
+    }
+}
+
+void ScriptEngine::enterModule (LoadedModule& module) {
+    this->m_runningModule = &module;
+
+    // the settings of a scene have no layer. The real program gives their scripts an object with the settings
+    // under both names, and the scene has all of those too
+    const auto owner = [this, &module] {
+	return module.object != nullptr ? this->m_adapters.object->instantiate (*module.object)
+					: JS_DupValue (this->m_context, this->m_sceneObject->getInstance ());
+    };
+    JS_SetPropertyStr (this->m_context, this->m_globalThis, "thisLayer", owner ());
+    JS_SetPropertyStr (
+	this->m_context, this->m_globalThis, "thisObject", module.object != nullptr ? JS_UNDEFINED : owner ()
+    );
+}
+
+void ScriptEngine::loadScript (const std::string& key, DynamicValue& currentValue, ScriptableObject* object) {
     const auto source = currentValue.getScriptSource ();
 
     if (!source.has_value ()) {
@@ -773,11 +799,7 @@ void ScriptEngine::notifyUserPropertiesChanged (const std::map<std::string, Prop
     }
 
     for (auto& [key, loaded] : this->m_scriptModules) {
-	this->m_runningModule = &loaded;
-
-	JS_SetPropertyStr (
-	    this->m_context, this->m_globalThis, "thisLayer", this->m_adapters.object->instantiate (loaded.object)
-	);
+	this->enterModule (loaded);
 
 	JSValue propsArgs[] = { this->buildUserPropertiesObject (changed) };
 	JSValue propsResult = this->call (loaded.module, 1, propsArgs, "applyUserProperties");
@@ -797,7 +819,7 @@ void ScriptEngine::notifyUserPropertiesChanged (const std::map<std::string, Prop
 
 void ScriptEngine::forgetObject (const ScriptableObject& object) {
     for (auto it = this->m_scriptModules.begin (); it != this->m_scriptModules.end ();) {
-	if (&it->second.object != &object) {
+	if (it->second.object != &object) {
 	    ++it;
 	    continue;
 	}
@@ -829,11 +851,7 @@ void ScriptEngine::runPendingInits () {
 	    DynamicValue& currentValue = loaded.value;
 	    JSValue module = loaded.module;
 
-	    this->m_runningModule = &loaded;
-
-	    JS_SetPropertyStr (
-		this->m_context, this->m_globalThis, "thisLayer", this->m_adapters.object->instantiate (loaded.object)
-	    );
+	    this->enterModule (loaded);
 
 	    // Call init() if the script exports it — it sets up initial state (e.g. transition
 	    // timer, shared palette values) and returns the correct starting value. Fall back to
@@ -904,14 +922,7 @@ void ScriptEngine::tick () {
 
     // run all update methods
     for (auto& [key, module] : this->m_scriptModules) {
-	this->m_runningModule = &module;
-
-	// thisLayer must be rebound before every call — each property script in m_scriptModules
-	// can belong to a different object, and without this every update() sees whichever
-	// object's thisLayer happened to be set last (registration order), not its own.
-	JS_SetPropertyStr (
-	    this->m_context, this->m_globalThis, "thisLayer", this->m_adapters.object->instantiate (module.object)
-	);
+	this->enterModule (module);
 
 	JSValue args[] = { this->dynamicToJs (module.value) };
 	JSValue result = this->call (module.module, 1, args, "update");
@@ -962,9 +973,7 @@ void ScriptEngine::dispatchCursorEvent (
     LoadedModule& module, const char* name, const glm::vec3& worldPosition, const glm::vec2& screenPosition,
     bool leftDown
 ) {
-    JS_SetPropertyStr (
-	this->m_context, this->m_globalThis, "thisLayer", this->m_adapters.object->instantiate (module.object)
-    );
+    this->enterModule (module);
 
     JSValue event = this->buildCursorEvent (worldPosition, screenPosition, leftDown);
     JSValue args[] = { event };
@@ -1056,7 +1065,7 @@ void ScriptEngine::notifyMediaUpdate (const Media::MediaSource::MediaInfo& media
     JSValue mediaThumbnailArgs[] = { mediaThumbnailEvent };
 
     for (auto& [key, module] : this->m_scriptModules) {
-	this->m_runningModule = &module;
+	this->enterModule (module);
 
 	// "effectvisible_" scripts (see CImage's registerEffectVisibleScript(), used by
 	// NEW-32-style hooks like mediaThumbnailChanged) follow WE's documented convention of

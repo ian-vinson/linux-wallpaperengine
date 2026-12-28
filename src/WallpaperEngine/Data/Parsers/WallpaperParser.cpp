@@ -41,6 +41,7 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
                 .ambient  = general.user ("ambientcolor", properties, glm::vec3 (0.0f)),
                 .skylight = general.user ("skylightcolor", properties, glm::vec3 (0.0f)),
                 .clear = general.user ("clearcolor", properties, glm::vec3 (1.0f)),
+                .clearEnabled = general.user ("clearenabled", properties, true),
             },
             .camera = {
                 .fade = general.user ("camerafade", properties, false),

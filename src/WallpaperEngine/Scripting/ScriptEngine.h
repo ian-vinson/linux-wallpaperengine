@@ -51,7 +51,8 @@ public:
     struct LoadedModule {
 	DynamicValue& value;
 	JSValue module;
-	ScriptableObject& object;
+	/** The layer it belongs to, nothing for a setting of the scene */
+	ScriptableObject* object;
     };
     struct JSObjectAdapters {
 	std::unique_ptr<Adapters::VectorAdapter<4>> vec4;
@@ -82,6 +83,9 @@ public:
      * @return The modified value from update(), or a copy of currentValue on error
      */
     void queueScript (const std::string& key, DynamicValue& currentValue, ScriptableObject& object);
+
+    /** Same for the scripts on the settings of the scene. They have to be queued before those of the layers. */
+    void queueSceneScripts ();
 
     /**
      * Runs the deferred init()/update() priming call for every property script registered via
@@ -182,6 +186,11 @@ public:
 
 private:
     JSValue call (JSValue module, int argc, JSValueConst argv[], const char* name);
+
+    void loadScript (const std::string& key, DynamicValue& currentValue, ScriptableObject* object);
+
+    /** Makes it the running script and sets what thisLayer and thisObject are for it */
+    void enterModule (LoadedModule& module);
 
     void installBuiltins ();
 
