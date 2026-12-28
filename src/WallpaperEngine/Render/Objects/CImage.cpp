@@ -215,9 +215,11 @@ CImage::CImage (
     );
 
     // build a list of vertices, these might need some change later (or maybe invert the camera)
-    GLfloat sceneSpacePosition[] = { this->m_pos.x, this->m_pos.y, 0.0f, this->m_pos.x, this->m_pos.w, 0.0f,
-				     this->m_pos.z, this->m_pos.y, 0.0f, this->m_pos.z, this->m_pos.y, 0.0f,
-				     this->m_pos.x, this->m_pos.w, 0.0f, this->m_pos.z, this->m_pos.w, 0.0f };
+    // measured: shaders get the corners around the middle of the layer, without its scale and with y up
+    const glm::vec2 corner = size / 2.0f;
+    GLfloat sceneSpacePosition[] = { -corner.x, -corner.y, 0.0f, -corner.x, corner.y, 0.0f,
+				     corner.x,	-corner.y, 0.0f, corner.x,  -corner.y, 0.0f,
+				     -corner.x, corner.y,  0.0f, corner.x,  corner.y,  0.0f };
 
     float width = 1.0f;
     float height = 1.0f;
@@ -584,19 +586,16 @@ std::optional<glm::mat4> CImage::attachmentMatrix (const std::string& name) cons
 }
 
 void CImage::updatePuppetPositionBuffer () {
-    // The mesh is centered with Y up, the canvas goes from 0 to its size with the top at 0. A layer without effects
-    // draws straight into the scene, so there the canvas is placed onto the layer's rectangle instead: X from m_pos.x
-    // to m_pos.z, Y from the top edge m_pos.w to the bottom edge m_pos.y.
-    const glm::vec2 origin = this->m_puppetDrawsToScene ? glm::vec2 (this->m_pos.x, this->m_pos.w) : glm::vec2 (0.0f);
-    const glm::vec2 scale = this->m_puppetDrawsToScene
-	? glm::vec2 (this->m_pos.z - this->m_pos.x, this->m_pos.y - this->m_pos.w) / this->m_size
-	: glm::vec2 (1.0f);
-
+    // The mesh is centered with Y up, the same as the corners of a layer in the scene. The canvas goes from 0 to its
+    // size with the top at 0
     std::vector<glm::vec3> positions;
     positions.reserve (this->m_puppet.positions.size ());
     for (const auto& position : this->m_puppet.pose (this->getPuppetPlayback ())) {
-	const glm::vec2 canvas = this->m_size / 2.0f + glm::vec2 (position.x, -position.y);
-	positions.emplace_back (origin + canvas * scale, 0.0f);
+	positions.emplace_back (
+	    this->m_puppetDrawsToScene ? glm::vec2 (position.x, position.y)
+				       : this->m_size / 2.0f + glm::vec2 (position.x, -position.y),
+	    0.0f
+	);
     }
 
     glBindBuffer (GL_ARRAY_BUFFER, this->m_puppetSpacePosition);
@@ -1034,7 +1033,8 @@ void CImage::setupPasses () {
 	    this->setupPuppetGeometryCallback (pass);
 	}
 
-	pass->setModelMatrix (&this->m_modelMatrix);
+	const glm::mat4* model = isFirstPass ? &this->m_modelMatrix : &this->m_modelMatrixPass;
+	pass->setModelMatrix (model);
 	pass->setViewProjectionMatrix (&this->m_viewProjectionMatrix);
 
 	writesToTarget = this->configurePassTarget (pass, drawTo, asInput, effectInput, inTargetEffectSequence);
@@ -1047,6 +1047,7 @@ void CImage::setupPasses () {
 		.pass = pass,
 		.layerFBO = drawTo,
 		.layerPosition = spacePosition,
+		.layerModel = model,
 		.layerProjection = projection,
 		.layerProjectionInverse = inverseProjection,
 		.blending = pass->getBlendingMode (),
@@ -1061,6 +1062,10 @@ void CImage::setupPasses () {
 	pass->setTexCoord (texcoord);
 	pass->setModelViewProjectionMatrix (projection);
 	pass->setModelViewProjectionMatrixInverse (inverseProjection);
+
+	if (!isFirstPass) {
+	    this->setPassEffectMatrices (pass);
+	}
 
 	texcoord = this->getTexCoordPass ();
 
@@ -1080,25 +1085,35 @@ bool CImage::isShown () const {
     return this->getImage ().visible->value->getBool () && this->ancestorsVisible (this->getImage ());
 }
 
+void CImage::setPassEffectMatrices (Effects::CPass* pass) const {
+    pass->setEffectMatrices (
+	&this->m_effectMatrices.pass, &this->m_effectMatrices.passProjection,
+	&this->m_effectMatrices.passProjectionInverse
+    );
+}
+
 void CImage::aimFinalPass (bool atScene) {
     const auto& final = this->m_finalPass;
 
     if (atScene) {
 	final.pass->setDestination (this->getScene ().getFBO ());
 	final.pass->setPosition (this->getSceneSpacePosition ());
-	final.pass->setModelViewProjectionMatrix (&this->m_modelViewProjectionScreen);
-	final.pass->setModelViewProjectionMatrixInverse (&this->m_modelViewProjectionScreenInverse);
+	final.pass->setModelViewProjectionMatrix (&this->m_modelViewProjectionLayer);
+	final.pass->setModelViewProjectionMatrixInverse (&this->m_modelViewProjectionLayerInverse);
 	// lit layers use these two instead of the combined one
-	final.pass->setModelMatrix (&this->m_modelMatrixScreen);
-	final.pass->setViewProjectionMatrix (&this->m_viewProjectionMatrixScreen);
+	final.pass->setModelMatrix (&this->m_effectMatrices.layer);
+	final.pass->setViewProjectionMatrix (&this->m_viewProjectionMatrixLayer);
 	final.pass->setBlendingMode (final.blending);
     } else {
 	final.pass->setDestination (final.layerFBO);
 	final.pass->setPosition (final.layerPosition);
 	final.pass->setModelViewProjectionMatrix (final.layerProjection);
 	final.pass->setModelViewProjectionMatrixInverse (final.layerProjectionInverse);
-	final.pass->setModelMatrix (&this->m_modelMatrix);
+	final.pass->setModelMatrix (final.layerModel);
 	final.pass->setViewProjectionMatrix (&this->m_viewProjectionMatrix);
+	if (final.layerPosition == this->m_passSpacePosition) {
+	    this->setPassEffectMatrices (final.pass);
+	}
 	// the picture of the last frame is still in there. Puppets clear it, as their parts have to blend
 	final.pass->setBlendingMode (final.isPuppet ? final.blending : BlendingMode_Normal);
     }
@@ -1404,9 +1419,11 @@ void CImage::updateScenePosition (
 }
 
 void CImage::uploadGeometryBuffers (const glm::vec2& size) {
-    GLfloat sceneSpacePosition[] = { this->m_pos.x, this->m_pos.y, 0.0f, this->m_pos.x, this->m_pos.w, 0.0f,
-				     this->m_pos.z, this->m_pos.y, 0.0f, this->m_pos.z, this->m_pos.y, 0.0f,
-				     this->m_pos.x, this->m_pos.w, 0.0f, this->m_pos.z, this->m_pos.w, 0.0f };
+    // measured: shaders get the corners around the middle of the layer, without its scale and with y up
+    const glm::vec2 corner = size / 2.0f;
+    GLfloat sceneSpacePosition[] = { -corner.x, -corner.y, 0.0f, -corner.x, corner.y, 0.0f,
+				     corner.x,	-corner.y, 0.0f, corner.x,  -corner.y, 0.0f,
+				     -corner.x, corner.y,  0.0f, corner.x,  corner.y,  0.0f };
 
     float width = 1.0f;
     float height = 1.0f;
@@ -1508,18 +1525,40 @@ void CImage::updateScreenSpacePosition () {
 	rotModel = glm::translate (glm::mat4 (1.0f), glm::vec3 (this->parallaxShift (this->getImage ()), 0.0f)) * rotModel;
     }
 
-    this->m_modelMatrixScreen = rotModel;
+    glm::mat4 viewProjection;
     if (this->getImage ().model->fullscreen) {
 	// these always cover the screen, wherever the camera is
 	const glm::vec2 half = glm::vec2 (this->getScene ().getWidth (), this->getScene ().getHeight ()) / 2.0f;
-	this->m_viewProjectionMatrixScreen = glm::ortho<float> (-half.x, half.x, -half.y, half.y);
+	viewProjection = glm::ortho<float> (-half.x, half.x, -half.y, half.y);
     } else {
-	this->m_viewProjectionMatrixScreen
+	viewProjection
 	    = this->getScene ().getCamera ().getProjection () * this->getScene ().getCamera ().getLookAt ();
     }
-    const glm::mat4 mvp = this->m_viewProjectionMatrixScreen * this->m_modelMatrixScreen;
+    const glm::mat4 mvp = viewProjection * rotModel;
     this->m_modelViewProjectionScreen = mvp;
     this->m_modelViewProjectionScreenInverse = glm::inverse (mvp);
+
+    // shaders know the layer and the scene with y up, unlike everything here
+    const glm::mat4 flip = glm::scale (glm::mat4 (1.0f), glm::vec3 (1.0f, -1.0f, 1.0f));
+    const glm::vec3 corner (this->getScene ().getWidth () / 2.0f, this->getScene ().getHeight () / 2.0f, 0.0f);
+    const glm::mat4 toCorner = glm::translate (glm::mat4 (1.0f), corner) * flip;
+    const glm::vec3 half (glm::max (this->m_size, glm::vec2 (0.001f)) / 2.0f, 1.0f);
+    const glm::vec3 scale ((this->m_pos.z - this->m_pos.x) / 2.0f / half.x, (this->m_pos.y - this->m_pos.w) / 2.0f / half.y, 1.0f);
+    const glm::mat4 place = rotModel * glm::translate (glm::mat4 (1.0f), this->m_sceneCenter) * flip
+	* glm::scale (glm::mat4 (1.0f), scale);
+
+    this->m_modelViewProjectionLayer = viewProjection * place;
+    this->m_modelViewProjectionLayerInverse = glm::inverse (this->m_modelViewProjectionLayer);
+    this->m_viewProjectionMatrixLayer = viewProjection * glm::inverse (toCorner);
+    this->m_effectMatrices.layer = toCorner * place;
+    this->m_effectMatrices.texture = flip * this->m_modelViewProjectionLayer * glm::scale (glm::mat4 (1.0f), half);
+    this->m_effectMatrices.textureInverse = glm::inverse (this->m_effectMatrices.texture);
+    // the rows of the pictures in between start at the top
+    const glm::mat4 corners = glm::scale (glm::mat4 (1.0f), half) * flip;
+    this->m_effectMatrices.pass = this->m_effectMatrices.layer * corners;
+    this->m_effectMatrices.passProjection = this->m_modelViewProjectionLayer * corners;
+    this->m_effectMatrices.passProjectionInverse = glm::inverse (this->m_effectMatrices.passProjection);
+
     if (this->getImage ().model->passthrough) {
 	this->m_modelViewProjectionCopy = this->m_modelViewProjectionScreen;
 	this->m_modelViewProjectionCopyInverse = this->m_modelViewProjectionScreenInverse;

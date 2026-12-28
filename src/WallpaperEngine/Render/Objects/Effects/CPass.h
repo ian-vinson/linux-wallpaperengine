@@ -42,6 +42,13 @@ public:
     void setModelViewProjectionMatrix (const glm::mat4* projection);
     void setModelViewProjectionMatrixInverse (const glm::mat4* projection);
     void setModelMatrix (const glm::mat4* model);
+    /**
+     * The g_Effect* matrices, which place the whole layer in the scene in every pass. The same as the others by
+     * default, so this has to come after them
+     */
+    void setEffectMatrices (
+	const glm::mat4* model, const glm::mat4* modelViewProjection, const glm::mat4* modelViewProjectionInverse
+    );
     void setViewProjectionMatrix (const glm::mat4* viewProjection);
     /** When shaders get the color and alpha of the layer. Many have a setting of their own with the same name */
     enum class LayerColors { Always, UnlessSet, Never };
@@ -230,6 +237,12 @@ private:
     const glm::mat4* m_modelViewProjectionMatrixInverse;
     const glm::mat4* m_modelMatrix;
     const glm::mat4* m_viewProjectionMatrix;
+    const glm::mat4* m_effectModelMatrix = nullptr;
+    const glm::mat4* m_effectModelViewProjectionMatrix = nullptr;
+    const glm::mat4* m_effectModelViewProjectionMatrixInverse = nullptr;
+    float m_frametime = 0.0f;
+    /** z is 1 while the left button is held */
+    glm::vec4 m_pointerState = {};
 
     /**
      * Contains the final map of textures to be used

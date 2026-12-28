@@ -31,6 +31,7 @@ using namespace WallpaperEngine::Render::Shaders::Variables;
 using namespace WallpaperEngine::Render::Objects::Effects;
 
 extern float g_Time;
+extern float g_TimeLast;
 extern float g_Daytime;
 
 const TextureMap DEFAULT_BINDS = {};
@@ -551,6 +552,9 @@ void CPass::render () {
 	return;
     }
 
+    this->m_frametime = g_Time - g_TimeLast;
+    this->m_pointerState.z = this->m_renderable.getScene ().isCursorLeftDown () ? 1.0f : 0.0f;
+
     this->setupRenderFramebuffer ();
     this->setupRenderTexture ();
     this->setupRenderUniforms ();
@@ -575,13 +579,26 @@ void CPass::setPreviousInput (std::shared_ptr<const TextureProvider> input) {
 
 void CPass::setModelViewProjectionMatrix (const glm::mat4* projection) {
     this->m_modelViewProjectionMatrix = projection;
+    this->m_effectModelViewProjectionMatrix = projection;
 }
 
 void CPass::setModelViewProjectionMatrixInverse (const glm::mat4* projection) {
     this->m_modelViewProjectionMatrixInverse = projection;
+    this->m_effectModelViewProjectionMatrixInverse = projection;
 }
 
-void CPass::setModelMatrix (const glm::mat4* model) { this->m_modelMatrix = model; }
+void CPass::setModelMatrix (const glm::mat4* model) {
+    this->m_modelMatrix = model;
+    this->m_effectModelMatrix = model;
+}
+
+void CPass::setEffectMatrices (
+    const glm::mat4* model, const glm::mat4* modelViewProjection, const glm::mat4* modelViewProjectionInverse
+) {
+    this->m_effectModelMatrix = model;
+    this->m_effectModelViewProjectionMatrix = modelViewProjection;
+    this->m_effectModelViewProjectionMatrixInverse = modelViewProjectionInverse;
+}
 
 void CPass::setViewProjectionMatrix (const glm::mat4* viewProjection) { this->m_viewProjectionMatrix = viewProjection; }
 
@@ -994,16 +1011,35 @@ void CPass::setupUniforms () {
     // add model-view-projection matrix
     this->addUniform ("g_ModelViewProjectionMatrixInverse", &this->m_modelViewProjectionMatrixInverse);
     this->addUniform ("g_ModelViewProjectionMatrix", &this->m_modelViewProjectionMatrix);
-    this->addUniform ("g_EffectModelViewProjectionMatrix", &this->m_modelViewProjectionMatrix);
+    this->addUniform ("g_EffectModelViewProjectionMatrix", &this->m_effectModelViewProjectionMatrix);
+    this->addUniform ("g_EffectModelViewProjectionMatrixInverse", &this->m_effectModelViewProjectionMatrixInverse);
     this->addUniform ("g_ModelMatrix", &this->m_modelMatrix);
-    this->addUniform ("g_EffectModelMatrix", &this->m_modelMatrix);
+    this->addUniform ("g_EffectModelMatrix", &this->m_effectModelMatrix);
     this->addUniform ("g_NormalModelMatrix", glm::identity<glm::mat3> ());
     this->addUniform ("g_ViewProjectionMatrix", &this->m_viewProjectionMatrix);
     this->addUniform ("g_PointerPosition", scene.getMousePosition ());
     this->addUniform ("g_PointerPositionLast", scene.getMousePositionLast ());
     this->addUniform ("g_ParallaxPosition", scene.getParallaxPosition ());
-    this->addUniform ("g_EffectTextureProjectionMatrix", glm::mat4 (1.0));
-    this->addUniform ("g_EffectTextureProjectionMatrixInverse", glm::mat4 (1.0));
+    this->addUniform ("g_PointerState", &this->m_pointerState);
+    this->addUniform ("g_Frametime", &this->m_frametime);
+    this->addUniform (
+	"g_Screen",
+	glm::vec3 (
+	    scene.getWidth (), scene.getHeight (),
+	    static_cast<float> (scene.getWidth ()) / static_cast<float> (scene.getHeight ())
+	)
+    );
+
+    if (renderable.is<CImage> ()) {
+	const auto& matrices = renderable.as<CImage> ()->getEffectMatrices ();
+	this->addUniform ("g_LayerModelMatrix", &matrices.layer);
+	this->addUniform ("g_EffectTextureProjectionMatrix", &matrices.texture);
+	this->addUniform ("g_EffectTextureProjectionMatrixInverse", &matrices.textureInverse);
+    } else {
+	this->addUniform ("g_LayerModelMatrix", glm::mat4 (1.0));
+	this->addUniform ("g_EffectTextureProjectionMatrix", glm::mat4 (1.0));
+	this->addUniform ("g_EffectTextureProjectionMatrixInverse", glm::mat4 (1.0));
+    }
     this->addUniform ("g_TexelSize", glm::vec2 (1.0 / scene.getWidth (), 1.0 / scene.getHeight ()));
     this->addUniform ("g_TexelSizeHalf", glm::vec2 (0.5 / scene.getWidth (), 0.5 / scene.getHeight ()));
     this->addUniform ("g_AudioSpectrum16Left", recorder.audio16, 16);

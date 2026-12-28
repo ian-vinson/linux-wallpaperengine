@@ -71,6 +71,19 @@ public:
     /** Where the bones are now, seen from the middle of the layer (y up) */
     [[nodiscard]] std::vector<glm::mat4> getBones () const { return this->m_puppet.boneTransforms (this->getPuppetPlayback ()); }
     [[nodiscard]] std::optional<glm::mat4> attachmentMatrix (const std::string& name) const override;
+    /** What shaders of effects can know about the place of the layer */
+    struct EffectMatrices {
+	/** From the layer to the scene, both with y up */
+	glm::mat4 layer = glm::mat4 (1.0f);
+	/** From the picture to the screen, both go from -1 to 1 with y up */
+	glm::mat4 texture = glm::mat4 (1.0f);
+	glm::mat4 textureInverse = glm::mat4 (1.0f);
+	/** The same places for the corners of passes that draw into the layer, which go from -1 to 1 */
+	glm::mat4 pass = glm::mat4 (1.0f);
+	glm::mat4 passProjection = glm::mat4 (1.0f);
+	glm::mat4 passProjectionInverse = glm::mat4 (1.0f);
+    };
+    [[nodiscard]] const EffectMatrices& getEffectMatrices () const { return this->m_effectMatrices; }
     void setUsedByOthers () { this->m_usedByOthers = true; }
 
     [[nodiscard]] GLuint getSceneSpacePosition () const;
@@ -136,6 +149,7 @@ private:
     );
     void uploadGeometryBuffers (const glm::vec2& size);
     [[nodiscard]] bool isShown () const;
+    void setPassEffectMatrices (Effects::CPass* pass) const;
     void aimFinalPass (bool atScene);
     void renderFinalPass (bool shown);
     bool configurePassTarget (
@@ -179,10 +193,12 @@ private:
     glm::mat4 m_modelViewProjectionCopyInverse = {};
 
     glm::mat4 m_modelMatrix = {};
+    glm::mat4 m_modelMatrixPass = glm::mat4 (1.0f);
     glm::mat4 m_viewProjectionMatrix = {};
     /** The same for the pass that draws into the scene */
-    glm::mat4 m_modelMatrixScreen = {};
-    glm::mat4 m_viewProjectionMatrixScreen = {};
+    glm::mat4 m_modelViewProjectionLayer = {};
+    glm::mat4 m_modelViewProjectionLayerInverse = {};
+    glm::mat4 m_viewProjectionMatrixLayer = {};
 
     std::shared_ptr<const CFBO> m_mainFBO = nullptr;
     std::shared_ptr<const CFBO> m_subFBO = nullptr;
@@ -246,6 +262,7 @@ private:
 
     std::vector<EffectPasses> m_effects = {};
 
+    EffectMatrices m_effectMatrices = {};
     glm::vec4 m_pos = {};
     glm::vec3 m_sceneCenter = {};
     glm::vec2 m_size = {};
@@ -261,6 +278,7 @@ private:
         Effects::CPass* pass = nullptr;
         std::shared_ptr<const CFBO> layerFBO = nullptr;
         GLuint layerPosition = 0;
+	const glm::mat4* layerModel = nullptr;
         const glm::mat4* layerProjection = nullptr;
         const glm::mat4* layerProjectionInverse = nullptr;
         BlendingMode blending = BlendingMode_Normal;
