@@ -754,6 +754,7 @@ const mark = (name, good = true) => { cells[name].style.background = good ? 'lim
 const picture = (name, address) => { const i = new Image(); i.onload = () => mark(name); i.src = address; };
 window.wallpaperPropertyListener = {
     applyUserProperties(p) {
+        known = true;
         mark('options', p.number.value === 3 && p.schemecolor.value.split(' ').length === 3);
         picture('chosen', 'file:///' + p.chosen.value);
     },
@@ -761,6 +762,8 @@ window.wallpaperPropertyListener = {
     userDirectoryFilesAddedOrChanged(name, files) { files.forEach(file => picture('folder', 'file:///' + file)); }
 };
 wallpaperRegisterMediaStatusListener(event => mark('media', event.enabled && wallpaperMediaIntegration.PLAYBACK_PAUSED === 2));
+let known = false, early = false;
+wallpaperRegisterAudioListener(values => { early ||= !known; mark('heard', !early && values.length === 128); });
 mark('utilities', wallpaperGetUtilities().isWallpaper());
 wallpaperRequestRandomFileForProperty('nothing', (name, file) => mark('random', name === 'nothing' && file === ''));
 picture('space', 'with space.svg');
@@ -783,7 +786,7 @@ setTimeout(() => { open('frame.html'); alert('nobody answers'); location.href = 
 def paged(folder):
     """A web page with a square for everything pages are given"""
     names = ["options", "general", "media", "utilities", "random", "space", "case", "letters", "sound", "frame", "place",
-             "storage", "stays", "chosen", "folder"]
+             "storage", "stays", "chosen", "folder", "heard"]
     picture = '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>'
     chosen = folder / "chosen #1"
     (chosen / "deeper").mkdir(parents=True)
@@ -795,7 +798,7 @@ def paged(folder):
         sound.setnchannels(1), sound.setsampwidth(2), sound.setframerate(8000)
         sound.writeframes(bytes(2 * 8000 * 2))
     option = lambda kind, value, **more: {"order": 1, "text": kind, "type": kind, "value": value, **more}
-    (folder / "project.json").write_text(json.dumps({"type": "web", "title": "paged", "file": "index.html", "general": {"properties": {
+    (folder / "project.json").write_text(json.dumps({"type": "web", "title": "paged", "file": "index.html", "general": {"supportsaudioprocessing": True, "properties": {
         "number": option("slider", 3, min=0, max=9), "chosen": option("file", str(chosen / "50% ü.svg")),
         "files": option("directory", str(chosen / "deeper" / ".."), mode="fetchall")}}}))
     return {(80 + 100 * (i % 12), 80 + 100 * (i // 12)): GREEN for i in range(len(names))}

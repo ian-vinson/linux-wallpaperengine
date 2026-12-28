@@ -301,7 +301,8 @@ void CWeb::renderFrame (const glm::ivec4& viewport) {
     //  glClear (GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     CefDoMessageLoopWork ();
 
-    if (this->getWeb ().project.supportsAudioProcessing) {
+    // pages calculate with their options when sound comes, so those have to be there first
+    if (this->m_propertiesInjected && this->getWeb ().project.supportsAudioProcessing) {
 	this->injectAudio ();
     }
 }
