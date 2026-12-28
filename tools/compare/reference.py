@@ -3,6 +3,9 @@
 
   reference.py --out DIR --copy DIR ID [ID ...]
 
+Instead of an ID this also takes the folder of a scene of our own, which is put into the copy for the recording.
+--moves "2:0.25,0.5 4:0.5,0.5" moves the pointer while recording: seconds, then the place as a part of the picture.
+
 --copy is an isolated copy with the layout steamapps/common/wallpaper_engine,
 steamapps/workshop/content/431960 and compatdata/431960. The program runs under Proton in an
 invisible KWin with a private HOME; the real home folder is mounted read-only. It connects to the
@@ -112,10 +115,12 @@ def inside(job):
             out = Path(job["out"]) / wallpaper
             out.mkdir(parents=True, exist_ok=True)
             result = {"versions": job["versions"], "size": [width, height], "times": []}
-            project = json.loads((Path(copy) / "steamapps/workshop/content/431960" / wallpaper / "project.json").read_text(errors="replace"))
+            own = wallpaper in job["own"]
+            folder = "common/wallpaper_engine/projects/myprojects" if own else "workshop/content/431960"
+            project = json.loads((Path(copy) / "steamapps" / folder / wallpaper / "project.json").read_text(errors="replace"))
             name, sent = f"ref{number}", time.monotonic()
             send("runinprefix", "-control", "openWallpaper", "-file",
-                 f"S:\\workshop\\content\\431960\\{wallpaper}\\project.json", "-playInWindow", name,
+                 "S:\\" + folder.replace("/", "\\") + f"\\{wallpaper}\\project.json", "-playInWindow", name,
                  "-width", str(width), "-height", str(height), "-x", "0", "-y", "0", "-activate")
             shown = lambda: (w := window(bus)) is not None and w.size == (width, height) and w.getbbox()
             if wait_for(shown, job["load_timeout"]):
@@ -127,9 +132,12 @@ def inside(job):
                     ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{width}x{height}",
                      "-r", str(job["rate"]), "-i", "-", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", str(out / "ref.mp4")],
                     stdin=subprocess.PIPE)
-                stills, missed = list(job["times"]), 0
+                stills, missed, moves = list(job["times"]), 0, list(job["moves"])
                 for frame in range(int(job["clip"] * job["rate"])):
                     time.sleep(max(0, origin + frame / job["rate"] - time.monotonic()))
+                    if moves and time.monotonic() - origin >= moves[0][0]:
+                        _, x, y = moves.pop(0)
+                        pointer.move(ORIGIN[0] + width * x, ORIGIN[1] + height * y)
                     image = window(bus)
                     if image is None or image.size != (width, height):
                         missed += 1
@@ -146,6 +154,7 @@ def inside(job):
                 capture.screen(bus).save(out / "ref-failed.png")
             (out / "ref.json").write_text(json.dumps(result))
             print(wallpaper, project.get("type"), json.dumps(result), flush=True)
+            pointer.move(ORIGIN[0] + width / 2, ORIGIN[1] + height / 2)
             send("runinprefix", "-control", "closeWallpaper", "-location", name)
             wait_for(lambda: (w := window(bus)) is None or w.size != (width, height), 5)
             if not ours(prefix):
@@ -176,15 +185,23 @@ def main():
     parser.add_argument("--size", type=lambda s: [int(x) for x in s.split("x")], default=[1280, 720])
     parser.add_argument("--clip", type=float, default=10)
     parser.add_argument("--rate", type=int, default=10, help="clip frames per second")
+    parser.add_argument("--moves", default=[], type=lambda s: [
+        [float(m.split(":")[0]), *(float(x) for x in m.split(":")[1].split(","))] for m in s.split()])
     parser.add_argument("--load-timeout", type=float, default=25)
     parser.add_argument("--force", action="store_true")
     parser.add_argument("ids", nargs="+")
     args = parser.parse_args()
     args.out, args.copy = args.out.resolve(), args.copy.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
-    ids = [i for i in args.ids if args.force or not (args.out / i / "ref.json").exists()]
+    projects = args.copy / "steamapps/common/wallpaper_engine/projects/myprojects"
+    own = {Path(i).name: Path(i) for i in args.ids if "/" in i}
+    ids = [Path(i).name if "/" in i else i for i in args.ids]
+    ids = [i for i in ids if args.force or not (args.out / i / "ref.json").exists()]
     if not ids:
         return print("all kept")
+    for name, folder in own.items():
+        shutil.rmtree(projects / name, ignore_errors=True)
+        shutil.copytree(folder, projects / name)
     versions = {"wallpaper_engine": json.loads((args.copy / "steamapps/common/wallpaper_engine/version.json").read_text()),
                 "proton": (args.proton / "version").read_text().strip()}
     tmp = Path(tempfile.mkdtemp(prefix="lwe-reference-"))
@@ -197,7 +214,7 @@ def main():
         (tmp / "job.json").write_text(json.dumps({
             "tmp": str(tmp), "out": str(args.out), "copy": str(args.copy), "proton": str(args.proton), "steam": str(STEAM),
             "size": args.size, "times": args.times, "clip": args.clip, "rate": args.rate, "load_timeout": args.load_timeout,
-            "ids": ids, "versions": versions}))
+            "ids": ids, "own": list(own), "moves": args.moves, "versions": versions}))
         session = tmp / "session"
         session.write_text(f"#!/bin/sh\nexec {sys.executable} {Path(__file__).resolve()} --inside {tmp / 'job.json'} > {tmp / 'out.txt'} 2>&1\n")
         session.chmod(0o700)
