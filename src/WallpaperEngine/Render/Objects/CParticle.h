@@ -289,6 +289,8 @@ private:
     glm::vec3 m_offset { 0.0f };
     uint64_t m_copy { 0 };
     bool m_emitting { true };
+    /** What the layer's color is compared with if particles don't have one of their own */
+    glm::vec3 m_firstColor { 1.0f };
     uint64_t m_lastId { 0 };
     /** After this many seconds no copy makes new particles anymore */
     float m_lastEmission { 0.0f };

@@ -153,6 +153,14 @@ void CParticle::setup () {
 	);
     }
 
+    // particles that don't get a color start with the one of their first color change
+    for (const auto& op : m_particle.operators) {
+	if (op->is<ColorChangeOperator> ()) {
+	    m_firstColor = op->as<ColorChangeOperator> ()->startValue->value->getVec3 ();
+	    break;
+	}
+    }
+
     for (const auto& child : m_particle.children) {
 	if (child.particle == nullptr || child.particle->material == nullptr
 	    || child.particle->material->material == nullptr) {
@@ -281,9 +289,7 @@ glm::vec3 CParticle::spawnColor () const {
 	return glm::vec3 (1.0f);
     }
 
-    // measured: it counts twice, see docs/origin
-    const glm::vec3 color = this->layerColor ();
-    return color * color;
+    return this->layerColor ();
 }
 
 void CParticle::update (float dt) {
@@ -487,6 +493,9 @@ void CParticle::simulate (const float dt) {
     }
 
     // Apply operators to living particles (including alphafade)
+    for (uint32_t i = 0; i < m_particleCount; i++) {
+	m_particles[i].color = m_particles[i].initial.color;
+    }
     for (auto& op : m_operators) {
 	op (m_particles, m_particleCount, m_controlPoints, static_cast<float> (m_clock), dt);
     }
@@ -720,7 +729,7 @@ EmitterFunc CParticle::createBoxEmitter (const ParticleEmitter& emitter) {
 		p.angularAcceleration = glm::vec3 (0.0f);
 
 		p.color = this->spawnColor ();
-		p.ownColor = glm::vec3 (1.0f);
+		p.ownColor = m_firstColor;
 		p.alpha = 1.0f * m_override.alpha->value->getFloat ();
 		p.size = 20.0f * m_override.size->value->getFloat ();
 		p.lifetime = 1.0f * m_override.lifetime->value->getFloat ();
@@ -861,7 +870,7 @@ EmitterFunc CParticle::createSphereEmitter (const ParticleEmitter& emitter) {
 	    p.angularAcceleration = glm::vec3 (0.0f);
 
 	    p.color = this->spawnColor ();
-	    p.ownColor = glm::vec3 (1.0f);
+	    p.ownColor = m_firstColor;
 	    p.alpha = 1.0f * m_override.alpha->value->getFloat ();
 	    p.size = 20.0f * m_override.size->value->getFloat ();
 	    p.lifetime = lifetime;
@@ -940,10 +949,8 @@ InitializerFunc CParticle::createColorRandomInitializer (const ColorRandomInitia
 	p.ownColor = Data::Builders::ColorBuilder::fromBytes (
 	    WallpaperEngine::Maths::randomVec3 (m_rng, minValue->getVec3 (), maxValue->getVec3 ())
 	);
-	// the color of the layer replaces it
-	if (!this->hasLayerColor ()) {
-	    p.color = p.ownColor;
-	}
+	// measured: with a color of the layer it turns into that one, which then counts twice. See docs/origin
+	p.color = this->hasLayerColor () ? this->layerColor () * this->layerColor () : p.ownColor;
 	p.initial.color = p.color;
     };
 }
@@ -1462,7 +1469,7 @@ OperatorFunc CParticle::createColorChangeOperator (const ColorChangeOperator& op
 		color.g = WallpaperEngine::Maths::fadeValue (life, startTime, endTime, start.g, end.g);
 		color.b = WallpaperEngine::Maths::fadeValue (life, startTime, endTime, start.b, end.b);
 
-		p.color = p.initial.color * color;
+		p.color *= color;
 	    }
 	};
 }
