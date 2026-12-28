@@ -121,3 +121,4 @@ Compared with Wallpaper Engine and left out because no wallpaper visibly improve
 | Corners, matrices, frame time and mouse state for shaders | Small effects of our own that show these values as colors, asked in the running program for turned and stretched layers, in the last pass and the ones before |
 | Sprite sheets of particles | Sheets of our own with grey pictures, recorded in the running program: 22 variants of mode, speed, size and padding |
 | Framebuffers of effects: formats, sizes and swapping them | The stock fluid simulation needs all of it. Effects of our own that show the size, the range and the order as colors, in the running program |
+| Depth of texts in flat scenes | 3675966045 and 3151551777 have texts far in front of the picture, recorded in the running program |

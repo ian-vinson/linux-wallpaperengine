@@ -347,7 +347,8 @@ void CText::render () {
     const glm::vec3 gl_origin = {
 	origin.x - scene_w * 0.5f + shift.x,
 	scene_h * 0.5f - origin.y + shift.y,
-	origin.z,
+	// flat scenes have no depth
+	getScene ().getCamera ().isOrthogonal () ? 0.0f : origin.z,
     };
 
     glm::mat4 model = glm::translate (glm::mat4 (1.0f), gl_origin);

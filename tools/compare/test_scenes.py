@@ -945,10 +945,12 @@ def written(folder):
             {**letter, "id": 4, "name": "Added", "color": "0 0 1", "alpha": 0.5, "origin": "800 360 0", "colorBlendMode": 31},
             {**letter, "id": 5, "name": "Background", "color": "1 0 0", "origin": "1000 360 0", "effects": faded(0.5),
              "opaquebackground": True, "backgroundcolor": "0 1 0"},
+            {**letter, "id": 6, "name": "Deep", "color": "1 0 0", "origin": "200 160 50000"},
         ],
     }, effect("fade", FADE))
     return {(200, 360): (153, 26, 26), (400, 360): (77, 45, 45), (600, 360): (153, 26, 26), (800, 360): (51, 51, 179),
-            (1000, 360): (153, 26, 26), (960, 360): (26, 153, 26), (560, 360): GREY}
+            (1000, 360): (153, 26, 26), (960, 360): (26, 153, 26), (560, 360): GREY,
+            (200, 560): RED}
 
 
 PAGE = """<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#333"><script>
