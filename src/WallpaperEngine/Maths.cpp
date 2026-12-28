@@ -1,5 +1,6 @@
 #include "Maths.h"
 
+#include <algorithm>
 #include <cmath>
 #include <glm/geometric.hpp>
 
@@ -46,4 +47,39 @@ glm::vec3 WallpaperEngine::Maths::cameraShake (
     }
 
     return curve * std::pow (distance, roughness * roughness * roughness - 1.0f);
+}
+
+namespace {
+/** Hue in turns, saturation and value */
+glm::vec3 toHSV (const glm::vec3& color) {
+    const float value = std::max ({ color.r, color.g, color.b });
+    const float range = value - std::min ({ color.r, color.g, color.b });
+
+    if (range <= 0.0f) {
+	return { 0.0f, 0.0f, value };
+    }
+
+    const float hue = value == color.r ? (color.g - color.b) / range
+	: value == color.g	       ? (color.b - color.r) / range + 2.0f
+				       : (color.r - color.g) / range + 4.0f;
+    return { hue / 6.0f, range / value, value };
+}
+
+glm::vec3 fromHSV (const glm::vec3& hsv) {
+    const auto channel = [&hsv] (const float turn) {
+	const float position = (hsv.x + turn - std::floor (hsv.x + turn)) * 6.0f;
+	const float strength = std::clamp (std::abs (position - 3.0f) - 1.0f, 0.0f, 1.0f);
+	return hsv.z * (1.0f + hsv.y * (strength - 1.0f));
+    };
+    return { channel (0.0f), channel (2.0f / 3.0f), channel (1.0f / 3.0f) };
+}
+} // namespace
+
+glm::vec3 WallpaperEngine::Maths::recolor (const glm::vec3& color, const glm::vec3& from, const glm::vec3& to) {
+    const glm::vec3 now = toHSV (color), before = toHSV (from), after = toHSV (to);
+
+    return fromHSV (
+	{ now.x + after.x - before.x, std::clamp (now.y + after.y - before.y, 0.0f, 1.0f),
+	  std::clamp (now.z + after.z - before.z, 0.0f, 1.0f) }
+    );
 }

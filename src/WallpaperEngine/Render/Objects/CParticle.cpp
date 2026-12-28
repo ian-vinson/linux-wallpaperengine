@@ -270,16 +270,19 @@ void CParticle::simulateStart () {
     m_died.clear ();
 }
 
-glm::vec3 CParticle::spawnColor () const {
-    const auto& layer = m_override;
+bool CParticle::hasLayerColor () const { return m_override.hasColorn || m_override.hasColor; }
 
-    if (!layer.hasColorn && !layer.hasColor) {
+glm::vec3 CParticle::layerColor () const {
+    return m_override.hasColorn ? m_override.colorn->value->getVec3 () : m_override.color->value->getVec3 () / 255.0f;
+}
+
+glm::vec3 CParticle::spawnColor () const {
+    if (!this->hasLayerColor ()) {
 	return glm::vec3 (1.0f);
     }
 
-    const glm::vec3 color
-	= layer.hasColorn ? layer.colorn->value->getVec3 () : layer.color->value->getVec3 () / 255.0f;
     // measured: it counts twice, see docs/origin
+    const glm::vec3 color = this->layerColor ();
     return color * color;
 }
 
@@ -717,6 +720,7 @@ EmitterFunc CParticle::createBoxEmitter (const ParticleEmitter& emitter) {
 		p.angularAcceleration = glm::vec3 (0.0f);
 
 		p.color = this->spawnColor ();
+		p.ownColor = glm::vec3 (1.0f);
 		p.alpha = 1.0f * m_override.alpha->value->getFloat ();
 		p.size = 20.0f * m_override.size->value->getFloat ();
 		p.lifetime = 1.0f * m_override.lifetime->value->getFloat ();
@@ -857,6 +861,7 @@ EmitterFunc CParticle::createSphereEmitter (const ParticleEmitter& emitter) {
 	    p.angularAcceleration = glm::vec3 (0.0f);
 
 	    p.color = this->spawnColor ();
+	    p.ownColor = glm::vec3 (1.0f);
 	    p.alpha = 1.0f * m_override.alpha->value->getFloat ();
 	    p.size = 20.0f * m_override.size->value->getFloat ();
 	    p.lifetime = lifetime;
@@ -932,11 +937,12 @@ InitializerFunc CParticle::createColorRandomInitializer (const ColorRandomInitia
     DynamicValue* maxValue = init.max->value.get ();
 
     return [this, minValue, maxValue] (ParticleInstance& p) {
-	// the color of the layer replaces this one
-	if (!m_override.hasColorn && !m_override.hasColor) {
-	    p.color = Data::Builders::ColorBuilder::fromBytes (
-		WallpaperEngine::Maths::randomVec3 (m_rng, minValue->getVec3 (), maxValue->getVec3 ())
-	    );
+	p.ownColor = Data::Builders::ColorBuilder::fromBytes (
+	    WallpaperEngine::Maths::randomVec3 (m_rng, minValue->getVec3 (), maxValue->getVec3 ())
+	);
+	// the color of the layer replaces it
+	if (!this->hasLayerColor ()) {
+	    p.color = p.ownColor;
 	}
 	p.initial.color = p.color;
     };
@@ -1429,7 +1435,7 @@ OperatorFunc CParticle::createColorChangeOperator (const ColorChangeOperator& op
     DynamicValue* endValueValue = op.endValue->value.get ();
 
     return
-	[startTimeValue, endTimeValue, startValueValue, endValueValue] (
+	[this, startTimeValue, endTimeValue, startValueValue, endValueValue] (
 	    std::vector<ParticleInstance>& particles, uint32_t count, const std::vector<ControlPointData>&, float, float
 	) {
 	    float startTime = startTimeValue->getFloat ();
@@ -1445,10 +1451,16 @@ OperatorFunc CParticle::createColorChangeOperator (const ColorChangeOperator& op
 
 		float life = p.getLifetimePos ();
 
+		glm::vec3 start = startValue, end = endValue;
+		if (this->hasLayerColor ()) {
+		    start = WallpaperEngine::Maths::recolor (start, p.ownColor, this->layerColor ());
+		    end = WallpaperEngine::Maths::recolor (end, p.ownColor, this->layerColor ());
+		}
+
 		glm::vec3 color;
-		color.r = WallpaperEngine::Maths::fadeValue (life, startTime, endTime, startValue.r, endValue.r);
-		color.g = WallpaperEngine::Maths::fadeValue (life, startTime, endTime, startValue.g, endValue.g);
-		color.b = WallpaperEngine::Maths::fadeValue (life, startTime, endTime, startValue.b, endValue.b);
+		color.r = WallpaperEngine::Maths::fadeValue (life, startTime, endTime, start.r, end.r);
+		color.g = WallpaperEngine::Maths::fadeValue (life, startTime, endTime, start.g, end.g);
+		color.b = WallpaperEngine::Maths::fadeValue (life, startTime, endTime, start.b, end.b);
 
 		p.color = p.initial.color * color;
 	    }

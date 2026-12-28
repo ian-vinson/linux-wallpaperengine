@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <random>
 
+#include "WallpaperEngine/Maths.h"
 #include "WallpaperEngine/Render/Objects/CParticle.h"
 
 using namespace WallpaperEngine;
@@ -52,4 +53,18 @@ TEST_CASE ("Emitters wait for their delay and stop after their duration", "[part
     EmissionTimer steady (ParticleEmitter { .rate = 8.0f, .duration = 1.0f });
 
     REQUIRE (emitted (steady, 10.0f) < 9);
+}
+
+TEST_CASE ("Color changes turn with the color of the layer", "[particles]") {
+    const auto close = [] (const glm::vec3& a, const glm::vec3& b) { return glm::length (a - b) < 0.02f; };
+    const glm::vec3 white (1.0f), sky (0.6f, 0.8f, 1.0f);
+
+    // measured in the running program
+    REQUIRE (close (Maths::recolor ({ 1.0f, 0.0f, 0.0f }, white, sky), { 0.0f, 0.5f, 1.0f }));
+    REQUIRE (close (Maths::recolor ({ 0.0f, 1.0f, 0.0f }, white, sky), { 1.0f, 0.0f, 0.5f }));
+    REQUIRE (close (Maths::recolor (glm::vec3 (0.5f), white, sky), sky * 0.5f));
+    REQUIRE (close (Maths::recolor ({ 1.0f, 0.5f, 0.0f }, white, white), { 1.0f, 0.5f, 0.0f }));
+    REQUIRE (close (Maths::recolor ({ 0.8f, 0.6f, 0.4f }, { 1.0f, 0.0f, 0.0f }, sky), { 0.8f, 0.8f, 0.8f }));
+    REQUIRE (close (Maths::recolor (glm::vec3 (0.5f), white, glm::vec3 (0.9f)), glm::vec3 (0.4f)));
+    REQUIRE (close (Maths::recolor (glm::vec3 (0.5f), glm::vec3 (0.784f), white), glm::vec3 (0.716f)));
 }

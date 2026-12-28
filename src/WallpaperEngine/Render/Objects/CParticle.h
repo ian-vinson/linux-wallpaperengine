@@ -41,6 +41,8 @@ struct ParticleInstance {
 
     // Visual properties
     glm::vec3 color { 1.0f };
+    /** The color it would have without the one of the layer */
+    glm::vec3 ownColor { 1.0f };
     float alpha { 1.0f };
     float size { 20.0f };
     float frame { 0.0f }; // Current animation frame
@@ -187,6 +189,9 @@ protected:
     void simulateStart ();
     /** The color of new particles, before their own initializers */
     [[nodiscard]] glm::vec3 spawnColor () const;
+    [[nodiscard]] bool hasLayerColor () const;
+    /** The color of the layer as it was set */
+    [[nodiscard]] glm::vec3 layerColor () const;
 
     void setupEmitters ();
     void setupInitializers ();

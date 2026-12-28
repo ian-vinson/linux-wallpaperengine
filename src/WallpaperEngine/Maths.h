@@ -18,4 +18,10 @@ float fadeValue (float life, float startTime, float endTime, float startValue, f
  * @param flat Flat scenes have no depth to move in, and it doesn't count for the distance either
  */
 glm::vec3 cameraShake (float time, float speed, float roughness, bool flat);
+
+/**
+ * What a color turns into when the thing that has it is painted from one color to another: hue, saturation and
+ * brightness move by the same amount. Measured with scenes of our own, see docs/origin
+ */
+glm::vec3 recolor (const glm::vec3& color, const glm::vec3& from, const glm::vec3& to);
 }
