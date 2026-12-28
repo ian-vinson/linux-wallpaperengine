@@ -5,7 +5,8 @@
 
 "flat" has a camera that two scripts move, "deep" is a 3D scene with things in front of each other and "hidden" has
 layers that start hidden, are used by another layer or have no size. "moved" has the mouse a quarter from the left,
-with the places measured in recordings of the real Wallpaper Engine, and "sized" takes its size from its layer. Like capture.py
+with the places measured in recordings of the real Wallpaper Engine, and "sized" takes its size from its layer, and "zoomed" has a zoom of its own and one of a
+camera. Like capture.py
 this needs KWin and the files of an installed Wallpaper Engine, and never touches the real desktop.
 """
 import argparse
@@ -211,6 +212,21 @@ def sized(folder):
     return {(20, 20): RED, (1260, 700): RED}
 
 
+def zoomed(folder):
+    """Enlarged by 1.5 * 1.2 around the point the camera looks at, 60 to the right of the middle and 30 above it"""
+    solid = {"image": "models/util/solidlayer.json", "size": "40 40", "parallaxDepth": "0 0"}
+    save(folder, {
+        "version": 1, "general": {**GENERAL, "zoom": 1.5, "orthogonalprojection": {"width": 1280, "height": 720}},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [
+            {**solid, "id": 1, "name": "Left", "color": "1 0 0", "origin": "440 460 0"},
+            {**solid, "id": 2, "name": "Middle", "color": "0 1 0", "origin": "700 390 0"},
+            {"id": 3, "name": "Camera", "camera": "default", "zoom": 1.2, "fov": 50.0, "origin": "60 30 0"},
+        ],
+    })
+    return {(172, 234): RED, (640, 360): GREEN, (674, 360): GREEN, (680, 360): GREY, (440, 260): GREY}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("engine", type=Path)
@@ -219,9 +235,9 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
-        expected = {scene.__name__: scene(root / scene.__name__) for scene in (flat, deep, hidden, moved, sized)}
+        expected = {scene.__name__: scene(root / scene.__name__) for scene in (flat, deep, hidden, moved, sized, zoomed)}
         subprocess.run([sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
-                        f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "5", "--force", "--pointer", "320,360",
+                        f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "6", "--force", "--pointer", "320,360",
                         *(root / name for name in expected)], check=True, stdout=subprocess.DEVNULL)
         wrong = 0
         for name, colors in expected.items():

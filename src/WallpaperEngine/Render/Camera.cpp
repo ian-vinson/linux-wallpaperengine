@@ -71,6 +71,10 @@ void Camera::setView (const glm::vec2& offset, float zoom) {
     if (zoom <= 0.0f) {
 	zoom = 1.0f;
     }
+    // measured with scenes of our own, see docs/origin
+    if (const float sceneZoom = this->m_camera.projection.zoom->value->getFloat (); sceneZoom > 0.0f) {
+	zoom *= sceneZoom;
+    }
 
     this->m_offset = offset;
     const glm::vec2 half = glm::vec2 (this->m_width, this->m_height) / (2.0f * zoom);

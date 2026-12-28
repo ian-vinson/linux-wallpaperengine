@@ -104,6 +104,8 @@ struct SceneData {
 	    UserSettingUniquePtr nearz;
 	    UserSettingUniquePtr farz;
 	    UserSettingUniquePtr fov;
+	    /** Only for flat scenes, on top of the zoom of a camera layer or a script */
+	    UserSettingUniquePtr zoom;
 	} projection;
     } camera;
 
