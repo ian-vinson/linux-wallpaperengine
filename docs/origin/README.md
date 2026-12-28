@@ -114,3 +114,4 @@ Compared with Wallpaper Engine and left out because no wallpaper visibly improve
 | Web: sound only after the options | 893418273 calculated with an option it did not have yet, and its circle never appeared. In the running program it does |
 | Timelines that share their pace, finding them by property, playing mirrored and backwards | Wallpaper Engine's public documentation, and scenes of our own in the running program whose scripts report every frame |
 | Events of timelines and puppet animations | Wallpaper Engine's public documentation for what scripts get. When they come, in which order and for which scripts: scenes of our own in the running program (loops, mirrored, once, backwards, jumps, pauses). Where puppet files have them: the files of 3463692991 and 3253330537 |
+| Textures that belong to one layer | 51 installed wallpapers have an `instance` with textures in their scene file. The icons in 3577990983, compared with a recording of the running program |
