@@ -5,6 +5,8 @@
 #include <glm/glm.hpp>
 
 #include <algorithm>
+#include <chrono>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -55,7 +57,13 @@ protected:
     void renderFrame (const glm::ivec4& viewport) override;
     void updateMouse (const glm::ivec4& viewport);
     void injectProperties ();
-    void sendProperties (const std::map<std::string, PropertySharedPtr>& properties);
+    /** @param all Whether these are all options, and not only changed ones */
+    void sendProperties (const std::map<std::string, PropertySharedPtr>& properties, bool all = false);
+    /** The settings of the program pages can know, if they changed */
+    void sendGeneral ();
+    void sendMedia ();
+    /** Calls a function of the page's wallpaperPropertyListener */
+    void send (const std::string& name, const nlohmann::json& argument);
     void run (const std::string& script);
     void injectAudio ();
     const Web& getWeb () const { return *this->getWallpaperData ().as<Web> (); }
@@ -77,6 +85,12 @@ private:
     std::optional<glm::ivec2> m_mousePosition;
     bool m_propertiesInjected = false;
     bool m_muted = false;
-    int m_audioFrameCount = 0;
+    bool m_paused = false;
+    int m_sentFps = -1;
+    std::chrono::steady_clock::time_point m_lastAudio;
+    bool m_mediaChanged = false;
+    std::optional<Media::MediaSource::MediaInfo> m_sentMedia;
+    std::function<void ()> m_removeMediaListener;
+    std::function<void ()> m_removeAlbumArtListener;
 };
 }

@@ -2,6 +2,7 @@
 #include "WPSchemeHandlerFactory.h"
 #include "WallpaperEngine/Data/Model/Project.h"
 #include "WallpaperEngine/Data/Model/Property.h"
+#include "WallpaperEngine/WebBrowser/WebPage.h"
 
 #include <algorithm>
 #include <ranges>
@@ -42,20 +43,10 @@ void SubprocessApp::OnContextCreated (
 	return;
     }
 
-    // Part of Wallpaper Engine's documented interface for web pages:
-    // https://docs.wallpaperengine.io/en/web/audio/visualizer.html and .../web/customization/properties.html
     CefRefPtr<CefV8Value> result;
     CefRefPtr<CefV8Exception> exception;
 
-    context->Eval (
-	"window.__muralAudioCallback=null;"
-	"window.wallpaperRegisterAudioListener=function(cb){window.__muralAudioCallback=cb;};"
-	"window.__muralFiles={};"
-	"window.wallpaperRequestRandomFileForProperty=function(name,cb){"
-	"var f=window.__muralFiles[name]||[];"
-	"if(f.length)cb(name,f[Math.floor(Math.random()*f.length)]);};",
-	frame->GetURL (), 0, result, exception
-    );
+    context->Eval (WebPage::SCRIPT, frame->GetURL (), 0, result, exception);
 }
 
 const WallpaperEngine::Application::WallpaperApplication& SubprocessApp::getApplication () const {

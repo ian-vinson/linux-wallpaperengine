@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <set>
 #include <sstream>
@@ -58,9 +59,17 @@ CWeb::CWeb (
 	+ "://root/" + this->getWeb ().filename;
     this->m_browser
 	= CefBrowserHost::CreateBrowserSync (window_info, this->m_client, htmlURL, browserSettings, nullptr, nullptr);
+
+    const auto media = [this] (const Media::MediaSource::MediaInfo&) { this->m_mediaChanged = true; };
+    this->m_removeMediaListener = context.getMediaSource ().addMetadataListener (media);
+    this->m_removeAlbumArtListener = context.getMediaSource ().addAlbumArtListener (media);
 }
 
 void CWeb::setPause (const bool newState) {
+    if (newState != this->m_paused && this->m_propertiesInjected) {
+	this->send ("setPaused", newState);
+    }
+    this->m_paused = newState;
     // a hidden page doesn't draw, and its timers slow down
     this->m_browser->GetHost ()->WasHidden (newState);
 }
@@ -96,16 +105,28 @@ void CWeb::run (const std::string& script) {
     }
 }
 
+/** Only JSON that is valid JavaScript, also with broken text */
+static std::string dump (const nlohmann::json& json) {
+    return json.dump (-1, ' ', true, nlohmann::json::error_handler_t::replace);
+}
+
+void CWeb::send (const std::string& name, const nlohmann::json& argument) {
+    this->run ("window.__mural&&window.__mural.send(" + dump (name) + "," + dump (argument) + ")");
+}
+
 /** What an option of type "directory" stands for: the files in it that the page can show */
 static nlohmann::json filesIn (const std::string& folder, const std::string& type) {
-    static const std::set<std::string> images = { ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".svg", ".avif" };
+    static const std::set<std::string> images = { ".jpg", ".jpeg", ".jfif", ".png", ".gif",
+						 ".bmp", ".webp", ".svg",  ".avif" };
     static const std::set<std::string> videos = { ".webm", ".mp4", ".ogv", ".ogg", ".m4v" };
     constexpr std::size_t MAX_FILES = 5000;
     std::vector<std::string> files;
     std::error_code error;
 
-    for (auto it = std::filesystem::directory_iterator (folder, error);
-	 !error && it != std::filesystem::directory_iterator () && files.size () < MAX_FILES; it.increment (error)) {
+    for (auto it = std::filesystem::recursive_directory_iterator (
+	     folder, std::filesystem::directory_options::skip_permission_denied, error
+	 );
+	 !error && it != std::filesystem::recursive_directory_iterator () && files.size () < MAX_FILES; it.increment (error)) {
 	std::string extension = it->path ().extension ().string ();
 	std::ranges::transform (extension, extension.begin (), [] (const unsigned char c) { return std::tolower (c); });
 
@@ -115,18 +136,66 @@ static nlohmann::json filesIn (const std::string& folder, const std::string& typ
     }
 
     std::ranges::sort (files);
-    std::ranges::transform (files, files.begin (), WebPage::encodePath);
-    return files;
+
+    nlohmann::json result = nlohmann::json::array ();
+    for (const auto& file : files) {
+	result.push_back ({ { "path", file }, { "url", WebPage::encodePath (file) } });
+    }
+    return result;
 }
 
 void CWeb::injectProperties () {
     this->m_propertiesInjected = true;
-    this->sendProperties (this->getWeb ().project.properties);
+    this->sendProperties (this->getWeb ().project.properties, true);
+    this->sendGeneral ();
+
+    // without a player there's nothing to tell
+    const auto& media = this->getContext ().getMediaSource ().getMediaInfo ();
+    this->m_mediaChanged = media.playbackState != Media::MediaSource::Stopped || !media.title.empty ();
+
+    if (this->m_paused) {
+	this->send ("setPaused", true);
+    }
 }
 
-void CWeb::sendProperties (const std::map<std::string, PropertySharedPtr>& properties) {
+void CWeb::sendGeneral () {
+    const int limit = this->getContext ().getApp ().getContext ().settings.render.maximumFPS;
+    // pages divide by this, so there's no value for "no limit"
+    const int fps = limit > 0 ? limit : 60;
+
+    if (fps == this->m_sentFps) {
+	return;
+    }
+
+    this->m_sentFps = fps;
+    const char* locale = nullptr;
+    for (const auto* name : { "LC_ALL", "LC_MESSAGES", "LANG" }) {
+	if (locale = std::getenv (name); locale != nullptr && *locale != '\0') {
+	    break;
+	}
+    }
+    this->send ("applyGeneralProperties", { { "fps", fps }, { "language", WebPage::language (locale ? locale : "") } });
+}
+
+void CWeb::sendMedia () {
+    const auto& media = this->getContext ().getMediaSource ().getMediaInfo ();
+    auto events = WebPage::mediaEvents (media, this->m_sentMedia);
+
+    if (!this->m_sentMedia.has_value () || this->m_sentMedia->url != media.url) {
+	events["Thumbnail"] = WebPage::thumbnailEvent (media.url);
+    }
+
+    this->m_sentMedia = media;
+    this->m_mediaChanged = false;
+
+    if (!events.empty ()) {
+	this->run ("window.__mural&&window.__mural.media(" + dump (events) + ")");
+    }
+}
+
+void CWeb::sendProperties (const std::map<std::string, PropertySharedPtr>& properties, const bool all) {
     nlohmann::json values = nlohmann::json::object ();
-    nlohmann::json folders = nlohmann::json::object ();
+    std::string script = "(m=>{if(!m)return;";
 
     for (const auto& [key, property] : properties) {
 	// only a line of text between the options
@@ -134,31 +203,24 @@ void CWeb::sendProperties (const std::map<std::string, PropertySharedPtr>& prope
 	    continue;
 	}
 
-	values[key] = { { "value", property->toWeb () } };
+	values[key] = { { "value", property->toWeb () }, { "text", property->text } };
 
 	if (const auto* file = dynamic_cast<const PropertyFile*> (property.get ()); file) {
 	    this->m_client->allowFile (key, file->toString ());
 	    values[key]["value"] = WebPage::encodePath (file->toString ());
 
 	    if (file->isDirectory) {
-		folders[key] = filesIn (file->toString (), file->fileType);
+		script += "m.files(" + dump (key) + "," + dump (filesIn (file->toString (), file->fileType)) + ");";
 	    }
 	}
     }
 
-    // JSON is valid JavaScript, and "replace" makes sure of that with broken text as well
-    const auto dump = [] (const nlohmann::json& json) {
-	return json.dump (-1, ' ', true, nlohmann::json::error_handler_t::replace);
-    };
+    // every wallpaper has this option in the real program
+    if (all && !values.contains ("schemecolor")) {
+	values["schemecolor"] = { { "value", "0.5 0.5 0.5" } };
+    }
 
-    this->run (
-	"(function(){var l=window.wallpaperPropertyListener,d=" + dump (folders)
-	+ ";for(var k in d){var old=window.__muralFiles[k]||[];window.__muralFiles[k]=d[k];"
-	  "if(l&&l.userDirectoryFilesRemoved&&old.length)l.userDirectoryFilesRemoved(k,old);"
-	  "if(l&&l.userDirectoryFilesAddedOrChanged&&d[k].length)l.userDirectoryFilesAddedOrChanged(k,d[k]);}"
-	  "if(l&&l.applyUserProperties)l.applyUserProperties("
-	+ dump (values) + ");})();"
-    );
+    this->run (script + "m.send(\"applyUserProperties\"," + dump (values) + ")})(window.__mural)");
 }
 
 void CWeb::propertiesChanged (const std::map<std::string, PropertySharedPtr>& properties) {
@@ -168,10 +230,12 @@ void CWeb::propertiesChanged (const std::map<std::string, PropertySharedPtr>& pr
 }
 
 void CWeb::injectAudio () {
-    // Throttle: only inject every other frame to avoid building a 128-float string at 60 fps
-    if ((this->m_audioFrameCount++ & 1) != 0) {
+    // pages expect this about 30 times a second
+    const auto now = std::chrono::steady_clock::now ();
+    if (now - this->m_lastAudio < std::chrono::milliseconds (30)) {
 	return;
     }
+    this->m_lastAudio = now;
 
     CefRefPtr<CefFrame> frame = this->m_browser->GetMainFrame ();
     if (!frame) {
@@ -180,13 +244,11 @@ void CWeb::injectAudio () {
 
     const auto& recorder = this->getAudioContext ().getRecorder ();
 
-    // Build Float32Array literal with 128 elements: [0..63] left, [64..127] right.
+    // Build an array with 128 elements: [0..63] left, [64..127] right.
     // lwe does not separate left/right channels — mirror audio64 for both, matching
     // how CPass assigns g_AudioSpectrum64Left == g_AudioSpectrum64Right.
     std::ostringstream js;
-    js << "(function(){"
-       << "if(!window.__muralAudioCallback)return;"
-       << "var a=new Float32Array([";
+    js << "window.__mural&&window.__mural.audio([";
 
     for (int i = 0; i < 64; ++i) {
 	if (i > 0) js << ',';
@@ -196,7 +258,7 @@ void CWeb::injectAudio () {
 	js << ',' << recorder.audio64[i];
     }
 
-    js << "]);window.__muralAudioCallback(a);})();";
+    js << "])";
 
     frame->ExecuteJavaScript (js.str (), frame->GetURL (), 0);
 }
@@ -212,6 +274,14 @@ void CWeb::renderFrame (const glm::ivec4& viewport) {
 	this->injectProperties ();
 	// loading the page turned its sound on again
 	this->m_browser->GetHost ()->SetAudioMuted (this->m_muted);
+    }
+
+    if (this->m_propertiesInjected) {
+	this->sendGeneral ();
+
+	if (this->m_mediaChanged) {
+	    this->sendMedia ();
+	}
     }
 
     // ensure the virtual mouse position is up to date
@@ -283,6 +353,8 @@ void CWeb::updateMouse (const glm::ivec4& viewport) {
 }
 
 CWeb::~CWeb () {
+    this->m_removeMediaListener ();
+    this->m_removeAlbumArtListener ();
     CefDoMessageLoopWork ();
     this->m_browser->GetHost ()->CloseBrowser (true);
 
