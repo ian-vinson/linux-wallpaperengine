@@ -54,9 +54,21 @@ glm::vec4 CModel::getColor4 () const { return { this->m_color, this->m_alpha }; 
 const glm::vec3& CModel::getCompositeColor () const { return this->m_color; }
 
 void CModel::updateModelMatrix () {
+    const auto& camera = this->getScene ().getCamera ();
     this->m_modelMatrix = this->worldMatrix (this->getModel ());
+    glm::mat4 toScreen (1.0f);
+
+    if (camera.isOrthogonal ()) {
+	const glm::vec2 shift = this->parallaxShift (this->getModel ());
+	this->m_modelMatrix = glm::translate (glm::mat4 (1.0f), glm::vec3 (shift.x, -shift.y, 0.0f)) * this->m_modelMatrix;
+	// flat scenes count from the lower left corner, but are drawn from the middle and upside down
+	toScreen = glm::translate (
+	    glm::scale (glm::mat4 (1.0f), glm::vec3 (1.0f, -1.0f, 1.0f)),
+	    glm::vec3 (-camera.getWidth () / 2.0f, -camera.getHeight () / 2.0f, 0.0f)
+	);
+    }
     this->m_normalModelMatrix = glm::inverseTranspose (glm::mat3 (this->m_modelMatrix));
-    this->m_viewProjectionMatrix = this->getScene ().getCamera ().getProjection () * this->getScene ().getCamera ().getLookAt ();
+    this->m_viewProjectionMatrix = camera.getProjection () * camera.getLookAt () * toScreen;
     this->m_modelViewProjectionMatrix = this->m_viewProjectionMatrix * this->m_modelMatrix;
     this->m_modelViewProjectionMatrixInverse = glm::inverse (this->m_modelViewProjectionMatrix);
 }

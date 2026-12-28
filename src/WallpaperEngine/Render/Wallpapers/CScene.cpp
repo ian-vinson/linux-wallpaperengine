@@ -109,7 +109,8 @@ CScene::CScene (
 
     // setup framebuffers here as they're required for the scene setup
     this->setupFramebuffers ();
-    if (!this->m_camera->isOrthogonal ()) {
+    if (!this->m_camera->isOrthogonal ()
+	|| std::ranges::any_of (scene->objects, [] (const auto& object) { return object->template is<Model3D> (); })) {
 	std::const_pointer_cast<CFBO> (this->m_sceneFBO)->addDepthbuffer ();
     }
 
