@@ -111,10 +111,7 @@ void CParticle::setup () {
     m_lastScreenWidth = getScene ().getCamera ().getWidth ();
     m_lastScreenHeight = getScene ().getCamera ().getHeight ();
 
-    glm::vec3 origin = m_particle.origin->value->getVec3 ();
-    origin.x -= m_lastScreenWidth / 2.0f;
-    origin.y = m_lastScreenHeight / 2.0f - origin.y;
-    m_transformedOrigin = origin;
+    this->updateModelMatrix ();
 
     // Load particle material constants
     if (m_particle.material && m_particle.material->material && !m_particle.material->material->passes.empty ()) {
@@ -175,7 +172,7 @@ void CParticle::render () {
     // behavior, which never depended on either.
     this->advanceAnimationTime ();
 
-    if (!m_initialized || !m_particle.visible->value->getBool ()) {
+    if (!m_initialized || !m_particle.visible->value->getBool () || !this->ancestorsVisible (m_particle)) {
 	return;
     }
 
@@ -214,22 +211,17 @@ void CParticle::render () {
 }
 
 void CParticle::update (float dt) {
-    // Detect resolution changes and recalculate transformed origin
+    // The layer can move, and so can everything it belongs to
     float screenWidth = static_cast<float> (getScene ().getWidth ());
     float screenHeight = static_cast<float> (getScene ().getHeight ());
 
-    if (screenWidth != m_lastScreenWidth || screenHeight != m_lastScreenHeight) {
-	// Resolution changed - recalculate transformed origin
-	glm::vec3 origin = m_particle.origin->value->getVec3 ();
-	origin.x -= screenWidth / 2.0f;
-	origin.y = screenHeight / 2.0f - origin.y;
-	m_transformedOrigin = origin;
+    const glm::vec3 previousOrigin = m_transformedOrigin;
+    this->updateModelMatrix ();
 
+    if (screenWidth != m_lastScreenWidth || screenHeight != m_lastScreenHeight || previousOrigin != m_transformedOrigin) {
 	// Update world-space control points that aren't mouse-linked
-	for (size_t i = 0; i < m_controlPoints.size (); i++) {
-	    auto& cp = m_controlPoints[i];
+	for (auto& cp : m_controlPoints) {
 	    if (!cp.linkMouse && cp.worldSpace) {
-		// Recalculate position from offset using new transformed origin
 		cp.position = cp.offset - m_transformedOrigin;
 	    }
 	}
@@ -255,7 +247,7 @@ void CParticle::update (float dt) {
 
 		// Convert to particle local space to prevent double transformation by model matrix
 		// Both world-space and local-space CPs are handled the same way now
-		cp.position = position - m_transformedOrigin;
+		cp.position = glm::vec3 (m_modelMatrixInverse * glm::vec4 (position, 1.0f));
 	    }
 	}
     }
@@ -1837,19 +1829,7 @@ void CParticle::setupParticleUniforms () {
 }
 
 void CParticle::updateMatrices () {
-    glm::vec3 scale = m_particle.scale->value->getVec3 ();
-    glm::vec3 angles = m_particle.angles->value->getVec3 ();
-
-    m_modelMatrix = glm::mat4 (1.0f);
-    m_modelMatrix = glm::translate (m_modelMatrix, m_transformedOrigin);
-    this->applyParallaxToModelMatrix ();
-
-    // Negate X and Z rotations to account for Y-flipped coordinate system
-    m_modelMatrix = glm::rotate (m_modelMatrix, -angles.z, glm::vec3 (0, 0, 1));
-    m_modelMatrix = glm::rotate (m_modelMatrix, angles.y, glm::vec3 (0, 1, 0));
-    m_modelMatrix = glm::rotate (m_modelMatrix, -angles.x, glm::vec3 (1, 0, 0));
-    m_modelMatrix = glm::scale (m_modelMatrix, scale);
-    m_modelMatrixInverse = glm::inverse (m_modelMatrix);
+    this->updateModelMatrix ();
 
     this->updateParticleViewProjection ();
     m_mvpMatrix = m_viewProjectionMatrix * m_modelMatrix;
@@ -1864,8 +1844,22 @@ void CParticle::updateMatrices () {
     this->updateParticleRenderVars ();
 }
 
-void CParticle::applyParallaxToModelMatrix () {
-    m_modelMatrix = glm::translate (m_modelMatrix, glm::vec3 (this->parallaxShift (m_particle), 0.0f));
+void CParticle::updateModelMatrix () {
+    // the origin counts from the lower left corner, this draws from the middle with y down
+    const auto transform = this->resolveTransform (m_particle);
+    m_transformedOrigin = { transform.origin.x - getScene ().getCamera ().getWidth () / 2.0f,
+			    getScene ().getCamera ().getHeight () / 2.0f - transform.origin.y, transform.origin.z };
+    const glm::vec3 angles = m_particle.angles->value->getVec3 ();
+
+    m_modelMatrix = glm::translate (
+	glm::mat4 (1.0f), m_transformedOrigin + glm::vec3 (this->parallaxShift (m_particle), 0.0f)
+    );
+    // Negate X and Z rotations to account for Y-flipped coordinate system
+    m_modelMatrix = glm::rotate (m_modelMatrix, -transform.angle, glm::vec3 (0, 0, 1));
+    m_modelMatrix = glm::rotate (m_modelMatrix, angles.y, glm::vec3 (0, 1, 0));
+    m_modelMatrix = glm::rotate (m_modelMatrix, -angles.x, glm::vec3 (1, 0, 0));
+    m_modelMatrix = glm::scale (m_modelMatrix, transform.scale);
+    m_modelMatrixInverse = glm::inverse (m_modelMatrix);
 }
 
 void CParticle::updateParticleViewProjection () {

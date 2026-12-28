@@ -172,7 +172,7 @@ protected:
     void setupGeometryCallbacks ();
     void setupParticleUniforms ();
     void updateMatrices ();
-    void applyParallaxToModelMatrix ();
+    void updateModelMatrix ();
     void updateParticleViewProjection ();
     void updateParticleRenderVars ();
 

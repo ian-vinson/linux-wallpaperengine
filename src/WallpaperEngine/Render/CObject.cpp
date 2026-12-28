@@ -67,6 +67,7 @@ CObject::ResolvedTransform CObject::localTransform (const Object& object) {
     } else if (object.is<Text> ()) {
 	const auto* text = object.as<Text> ();
 	scale = text->scale->value->getVec3 ();
+	angle = object.groupAngles->value->getVec3 ().z;
     } else {
 	scale = object.groupScale->value->getVec3 ();
 	angle = object.groupAngles->value->getVec3 ().z;
