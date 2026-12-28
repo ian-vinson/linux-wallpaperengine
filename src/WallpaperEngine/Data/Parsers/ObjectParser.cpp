@@ -862,7 +862,7 @@ ParticleRenderer ObjectParser::parseParticleRenderer (const JSON& it) {
     }
 
     // Renderer-type-specific defaults
-    float subdivisionDefault = (name == "rope") ? 4.0f : 1.0f;
+    float subdivisionDefault = (name == "rope") ? 4.0f : (name == "ropetrail") ? 3.0f : 1.0f;
     float lengthDefault = (name == "ropetrail") ? 1.0f : 0.05f;
 
     return ParticleRenderer {

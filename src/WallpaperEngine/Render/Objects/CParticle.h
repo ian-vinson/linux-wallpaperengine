@@ -71,6 +71,10 @@ struct ParticleInstance {
 	float lifetime { 1.0f };
     } initial;
 
+    /** For trails: where it was, the newest last, and how long ago that was */
+    std::vector<glm::vec3> trail {};
+    float trailTime { 0.0f };
+
     bool alive { false };
 
     // Get normalized lifetime position (0.0 to 1.0)
@@ -193,7 +197,28 @@ protected:
 
     // Rendering
     void renderSprites ();
+    /** Draws a line from each particle to the next one */
     void renderRope ();
+    /** Draws a line along the way each particle came */
+    void renderTrails ();
+    void renderParticles ();
+    void updateTrails (float dt);
+    /** How many earlier places a trail goes through, and how many seconds are between them */
+    [[nodiscard]] size_t trailPlaces () const;
+    [[nodiscard]] float trailInterval () const;
+
+    struct RopePoint {
+	glm::vec3 position;
+	float size;
+	glm::vec4 color;
+    };
+
+    /** The texture coordinates come from the last two, see genericropeparticle */
+    void appendRopeQuad (
+	const RopePoint& before, const RopePoint& start, const RopePoint& end, const RopePoint& after, float trailLength,
+	float trailPosition
+    );
+    void drawRopeQuads ();
     void setupPass ();
     void setupGeometryCallbacks ();
     void setupParticleUniforms ();
