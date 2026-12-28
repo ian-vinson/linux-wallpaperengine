@@ -2,6 +2,8 @@
 #include "CEF/BrowserApp.h"
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/WebBrowser/CEF/SubprocessApp.h"
+#include "WallpaperEngine/WebBrowser/CEF/WPSchemeHandlerFactory.h"
+#include "WallpaperEngine/WebBrowser/WebStorage.h"
 #include "include/cef_app.h"
 #include "include/cef_render_handler.h"
 #include <chrono>
@@ -9,6 +11,7 @@
 #include <random>
 #include <thread>
 #include <unistd.h>
+#include <vector>
 
 using namespace WallpaperEngine::WebBrowser;
 
@@ -116,9 +119,67 @@ WebBrowserContext::WebBrowserContext (WallpaperEngine::Application::WallpaperApp
     }
 }
 
+namespace {
+class StorageHandler : public CefRequestContextHandler {
+public:
+    void OnRequestContextInitialized (CefRefPtr<CefRequestContext>) override { this->ready = true; }
+
+    bool ready = false;
+
+private:
+    IMPLEMENT_REFCOUNTING (StorageHandler);
+};
+} // namespace
+
+CefRefPtr<CefRequestContext> WebBrowserContext::storageFor (const Data::Model::Project& project) {
+    if (const auto known = this->m_storages.find (project.workshopId); known != this->m_storages.end ()) {
+	return known->second;
+    }
+
+    // the folder in use is a copy: only one browser can use it at a time, but two engines run for a moment when
+    // one takes over from the other
+    const auto folder = this->m_cachePath / project.workshopId;
+    WebStorage::copy (WebStorage::folder (project.workshopId), folder);
+
+    CefRequestContextSettings settings;
+    CefString (&settings.cache_path) = folder.string ();
+    const CefRefPtr<StorageHandler> handler = new StorageHandler ();
+    auto context = CefRequestContext::CreateContext (settings, handler);
+
+    for (int i = 0; context && !handler->ready && i < 500; i++) {
+	CefDoMessageLoopWork ();
+	std::this_thread::sleep_for (std::chrono::milliseconds (2));
+    }
+
+    if (!context || !handler->ready) {
+	sLog.error ("The page can't keep its data");
+	return this->m_storages[project.workshopId] = nullptr;
+    }
+
+    context->RegisterSchemeHandlerFactory (
+	CEF::WPSchemeHandlerFactory::generateSchemeName (project.workshopId), "",
+	new CEF::WPSchemeHandlerFactory (project)
+    );
+
+    return this->m_storages[project.workshopId] = context;
+}
+
 WebBrowserContext::~WebBrowserContext () {
+    std::vector<std::string> stored;
+    for (const auto& [id, context] : this->m_storages) {
+	if (context) {
+	    stored.push_back (id);
+	}
+    }
+    this->m_storages.clear ();
+
     sLog.out ("Shutting down CEF");
     CefShutdown ();
+
+    // everything is written and closed now
+    for (const auto& id : stored) {
+	WebStorage::copy (this->m_cachePath / id, WebStorage::folder (id));
+    }
 
     // CefShutdown() blocks until CEF has released everything under root_cache_path (cookies,
     // local storage, disk cache, etc.), so it's only safe to remove the directory after this

@@ -58,7 +58,7 @@ CWeb::CWeb (
     const std::string htmlURL = WPSchemeHandlerFactory::generateSchemeName (this->getWeb ().project.workshopId)
 	+ "://root/" + this->getWeb ().filename;
     this->m_browser
-	= CefBrowserHost::CreateBrowserSync (window_info, this->m_client, htmlURL, browserSettings, nullptr, nullptr);
+	= CefBrowserHost::CreateBrowserSync (window_info, this->m_client, htmlURL, browserSettings, nullptr, browserContext.storageFor (this->getWeb ().project));
 
     const auto media = [this] (const Media::MediaSource::MediaInfo&) { this->m_mediaChanged = true; };
     this->m_removeMediaListener = context.getMediaSource ().addMetadataListener (media);

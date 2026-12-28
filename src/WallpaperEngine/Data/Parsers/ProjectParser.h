@@ -1,5 +1,8 @@
 #pragma once
 
+#include <filesystem>
+#include <string>
+
 #include <nlohmann/json.hpp>
 
 #include "WallpaperEngine/Assets/AssetLocator.h"
@@ -18,6 +21,8 @@ using namespace WallpaperEngine::Data::Model;
 class ProjectParser {
 public:
     static ProjectUniquePtr parse (const JSON& data, AssetLocatorUniquePtr container);
+    /** @return A name for a wallpaper that has no workshop id, always the same one */
+    static std::string idFromFolder (const std::filesystem::path& folder);
 
 private:
     static Project::Type parseType (const std::string& type);

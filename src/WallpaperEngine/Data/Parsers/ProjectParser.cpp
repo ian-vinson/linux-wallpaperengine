@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <cctype>
+#include <sstream>
 
 #include "ProjectParser.h"
 #include "WallpaperEngine/Logging/Log.h"
@@ -13,19 +15,48 @@ using namespace WallpaperEngine::Data::Parsers;
 
 static int backgroundId = 0;
 
+std::string ProjectParser::idFromFolder (const std::filesystem::path& folder) {
+    const auto name = folder.filename ().string ();
+
+    // the workshop names its folders like this
+    if (!name.empty () && std::ranges::all_of (name, [] (const unsigned char c) { return std::isdigit (c) != 0; })) {
+	return name;
+    }
+
+    // FNV-1a, because it has to be the same in every process and every version
+    uint64_t hash = 0xcbf29ce484222325;
+    for (const unsigned char c : folder.string ()) {
+	hash = (hash ^ c) * 0x100000001b3;
+    }
+
+    std::ostringstream id;
+    id << "local" << std::hex << hash;
+    return id.str ();
+}
+
 ProjectUniquePtr ProjectParser::parse (const JSON& data, AssetLocatorUniquePtr container) {
     const auto general = data.optional ("general");
     const auto workshopId = data.optional ("workshopid");
-    auto actualWorkshopId = std::to_string (--backgroundId);
+    std::string actualWorkshopId;
     auto type = data.require<std::string> ("type", "Project type missing");
 
     if (workshopId.has_value ()) {
 	if (workshopId->is_number ()) {
-	    actualWorkshopId = std::to_string (workshopId->get<int> ());
+	    actualWorkshopId = std::to_string (workshopId->get<int64_t> ());
 	} else if (workshopId->is_string ()) {
 	    actualWorkshopId = workshopId->get<std::string> ();
 	} else {
 	    sLog.error ("Invalid workshop id: ", workshopId->dump ());
+	}
+    }
+
+    // saved data belongs to this, so it has to be the same the next time
+    if (actualWorkshopId.empty ()) {
+	try {
+	    actualWorkshopId = idFromFolder (container->physicalPath ("project.json").parent_path ());
+	} catch (const std::exception&) {
+	    // single files have no project.json
+	    actualWorkshopId = std::to_string (--backgroundId);
 	}
     }
 
