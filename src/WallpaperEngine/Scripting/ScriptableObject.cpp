@@ -185,6 +185,9 @@ void ScriptableObject::finalizeProperties () {
 	this->getScene ().getScriptEngine ().queueScript (
 	    name, entry.value, { .object = this, .animationLayer = entry.animationLayer }, getPropertyKind (name)
 	);
-	this->getScene ().queueAnimation (entry.value, *this);
+	this->getScene ().queueAnimation (
+	    entry.value, *this, entry.animationLayer >= 0 ? name.substr (name.rfind (' ') + 1) : name,
+	    { .animationLayer = entry.animationLayer }
+	);
     }
 }

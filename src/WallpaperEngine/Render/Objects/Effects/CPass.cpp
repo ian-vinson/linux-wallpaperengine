@@ -1093,9 +1093,11 @@ void CPass::setupShaderVariables () {
 
 void CPass::registerScriptedConstant (const std::string& name, DynamicValue& value) const {
     auto& scene = this->m_renderable.getScene ();
-    scene.queueAnimation (value, this->m_renderable);
 
     if (auto* object = dynamic_cast<Scripting::ScriptableObject*> (&this->m_renderable); object != nullptr) {
+	scene.queueAnimation (
+	    value, object->getScriptLayer (), name, { .effect = this->m_effect, .material = this->m_material }
+	);
 	scene.getScriptEngine ().queueScript (
 	    name, value, { .object = &object->getScriptLayer (), .effect = this->m_effect, .material = this->m_material },
 	    Scripting::ValueKind::Any

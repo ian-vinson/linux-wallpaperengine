@@ -577,7 +577,9 @@ void CScene::processPendingDestructions () {
     }
 }
 
-void CScene::queueAnimation (DynamicValue& value, CObject& object) {
+void CScene::queueAnimation (
+    DynamicValue& value, CObject& object, const std::string& key, const TimelinePlace& place
+) {
     const auto& animation = value.getAnimation ();
 
     // the same constant can be used by more than one pass
@@ -585,9 +587,12 @@ void CScene::queueAnimation (DynamicValue& value, CObject& object) {
 	return;
     }
 
-    this->m_timelines.push_back (
-	{ .id = ++this->m_lastTimeline, .value = &value, .object = &object, .playing = !animation->startPaused }
-    );
+    this->m_timelines.push_back ({ .id = ++this->m_lastTimeline,
+				   .value = &value,
+				   .object = &object,
+				   .key = key,
+				   .place = place,
+				   .position = { .playing = !animation->startPaused } });
 }
 
 CScene::Timeline* CScene::findTimeline (const int id) {
@@ -595,11 +600,17 @@ CScene::Timeline* CScene::findTimeline (const int id) {
     return it != this->m_timelines.end () ? &*it : nullptr;
 }
 
-CScene::Timeline* CScene::findTimeline (const CObject& object, const std::string& name) {
-    const auto it = std::ranges::find_if (this->m_timelines, [&] (const Timeline& timeline) {
-	return timeline.object == &object && timeline.value->getAnimation ()->name == name;
-    });
-    return it != this->m_timelines.end () ? &*it : nullptr;
+CScene::Timeline*
+CScene::findTimeline (const CObject& object, const TimelinePlace& place, const std::string& name) {
+    const auto find = [&] (const auto& isMeant) {
+	const auto it = std::ranges::find_if (this->m_timelines, [&] (const Timeline& timeline) {
+	    return timeline.object == &object && timeline.place == place && isMeant (timeline);
+	});
+	return it != this->m_timelines.end () ? &*it : nullptr;
+    };
+
+    auto* named = find ([&] (const Timeline& timeline) { return timeline.value->getAnimation ()->name == name; });
+    return named != nullptr ? named : find ([&] (const Timeline& timeline) { return timeline.key == name; });
 }
 
 CScene::Timeline* CScene::findTimeline (const DynamicValue& value) {
@@ -607,34 +618,55 @@ CScene::Timeline* CScene::findTimeline (const DynamicValue& value) {
     return it != this->m_timelines.end () ? &*it : nullptr;
 }
 
+CScene::Timeline* CScene::findTimeline (const std::string& name) {
+    const auto it = std::ranges::find_if (this->m_timelines, [&] (const Timeline& timeline) {
+	return timeline.value->getAnimation ()->name == name;
+    });
+    return it != this->m_timelines.end () ? &*it : nullptr;
+}
+
+CScene::Timeline& CScene::getLeader (Timeline& timeline) {
+    const std::string& parent = timeline.value->getAnimation ()->parent;
+
+    if (parent.empty ()) {
+	return timeline;
+    }
+
+    const auto it = std::ranges::find_if (this->m_timelines, [&] (const Timeline& other) {
+	return other.object == timeline.object && other.place == timeline.place && other.key == parent;
+    });
+    return it != this->m_timelines.end () ? *it : timeline;
+}
+
 void CScene::tickAnimations () {
     const auto delta = static_cast<double> (g_Time - g_TimeLast);
 
     for (auto& timeline : this->m_timelines) {
+	if (&this->getLeader (timeline) != &timeline) {
+	    continue;
+	}
+
+	const auto& animation = *timeline.value->getAnimation ();
+	const double frames = std::exchange (timeline.started, true) ? delta * timeline.rate * animation.fps : 0.0;
+	timeline.position.advance (frames, animation.mode, animation.length);
+    }
+
+    for (const auto& [id, object] : this->m_objects) {
+	if (auto* image = dynamic_cast<Objects::CImage*> (object); image != nullptr) {
+	    image->advanceAnimationLayers (static_cast<float> (delta));
+	}
+    }
+
+    for (auto& timeline : this->m_timelines) {
 	auto& value = *timeline.value;
 	const auto& animation = *value.getAnimation ();
-	const double duration = animation.durationSeconds ();
-
-	if (timeline.playing) {
-	    timeline.elapsed += delta * timeline.rate;
-
-	    if (animation.mode == AnimationMode::Single) {
-		if (timeline.elapsed >= duration) {
-		    timeline.elapsed = duration;
-		    timeline.playing = false;
-		}
-	    } else if (duration > 0.0) {
-		const double period = animation.mode == AnimationMode::Mirror ? duration * 2.0 : duration;
-		timeline.elapsed = std::fmod (timeline.elapsed, period);
-	    }
-	    if (timeline.elapsed < 0.0) {
-		timeline.elapsed = animation.mode == AnimationMode::Single ? 0.0 : timeline.elapsed + duration;
-	    }
-	}
+	auto& leader = this->getLeader (timeline);
 
 	// measured in the real program: the value is set again in every frame, even after the end. What a script wrote
 	// there only lasts for one frame
-	const glm::vec4 result = animation.evaluate (timeline.elapsed);
+	const glm::vec4 result = animation.evaluateFrame (
+	    leader.position.frame, leader.value->getAnimation ()->wrapAt ()
+	);
 
 	// only as many components as there are, anything else would change the type of the value
 	switch (animation.channels.size ()) {

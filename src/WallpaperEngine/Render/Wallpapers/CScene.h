@@ -1,5 +1,7 @@
 #pragma once
 
+#include <utility>
+
 #include <map>
 #include <unordered_set>
 
@@ -16,6 +18,14 @@ class CObject;
 
 namespace WallpaperEngine::Render::Wallpapers {
 using namespace WallpaperEngine::Data::Model;
+
+/** Where on a layer the value of a timeline is, -1 is none. Scripts only find those of their own place by name */
+struct TimelinePlace {
+    int effect = -1;
+    int material = -1;
+    int animationLayer = -1;
+    bool operator== (const TimelinePlace&) const = default;
+};
 
 class CScene final : public CWallpaper {
 public:
@@ -93,24 +103,35 @@ public:
 
     /**
      * Lets the timeline of a value run from now on, does nothing if it has none
+     *
+     * @param key What the value is called where it is
      */
-    void queueAnimation (Data::Model::DynamicValue& value, CObject& object);
+    void queueAnimation (
+	Data::Model::DynamicValue& value, CObject& object, const std::string& key, const TimelinePlace& place = {}
+    );
 
     /** How far the timeline of a value is. Scripts can control it */
     struct Timeline {
 	int id = 0;
 	Data::Model::DynamicValue* value = nullptr;
 	CObject* object = nullptr;
-	/** In seconds */
-	double elapsed = 0.0;
+	std::string key = {};
+	TimelinePlace place = {};
+	Data::Model::AnimationPosition position = {};
 	double rate = 1.0;
-	bool playing = true;
+	/** The first frame shows where it begins, however long loading took */
+	bool started = false;
     };
 
     /** These give nullptr if there is none */
     [[nodiscard]] Timeline* findTimeline (int id);
-    [[nodiscard]] Timeline* findTimeline (const CObject& object, const std::string& name);
+    /** By the name of the timeline or of the value */
+    [[nodiscard]] Timeline* findTimeline (const CObject& object, const TimelinePlace& place, const std::string& name);
     [[nodiscard]] Timeline* findTimeline (const Data::Model::DynamicValue& value);
+    /** By the name of the timeline, anywhere in the scene */
+    [[nodiscard]] Timeline* findTimeline (const std::string& name);
+    /** @return The timeline that sets the pace for this one, which is the same one unless it shares it with another */
+    [[nodiscard]] Timeline& getLeader (Timeline& timeline);
 
 protected:
     void renderFrame (const glm::ivec4& viewport) override;

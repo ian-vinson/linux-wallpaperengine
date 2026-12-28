@@ -450,10 +450,19 @@ const PuppetAnimation* CImage::findAnimation (const size_t layer) const {
     return this->m_puppet.findAnimation (static_cast<uint32_t> (settings.animation->value->getInt ()));
 }
 
-float CImage::getAnimationLayerPosition (const size_t layer) const {
-    const auto& state = this->m_layerPlayback[layer];
-    const float rate = this->getImage ().animationLayers[layer]->rate->value->getFloat ();
-    return state.position + (state.playing ? (this->getScene ().getTime () - state.start) * rate : 0.0f);
+void CImage::advanceAnimationLayers (const float seconds) {
+    for (size_t i = 0; i < this->m_layerPlayback.size (); i++) {
+	auto& state = this->m_layerPlayback[i];
+	const auto& layer = *this->getImage ().animationLayers[i];
+
+	// measured in the real program: hidden ones stand still
+	if (!state.playing || !layer.visible->value->getBool ()) {
+	    continue;
+	}
+
+	const double passed = std::exchange (state.started, true) ? seconds * layer.rate->value->getFloat () : 0.0;
+	state.position += passed;
+    }
 }
 
 bool CImage::isAnimationLayerPlaying (const size_t layer) const {
@@ -465,7 +474,7 @@ bool CImage::isAnimationLayerPlaying (const size_t layer) const {
     // the others go on forever
     const auto last = static_cast<float> (animation->tracks.front ().size () - 1);
     return animation->mode == PuppetPlayMode::Loop || animation->mode == PuppetPlayMode::Mirror
-	|| this->getAnimationLayerPosition (layer) * animation->fps < last;
+	|| this->m_layerPlayback[layer].position * animation->fps < last;
 }
 
 void CImage::playAnimationLayer (const size_t layer) {
@@ -476,22 +485,18 @@ void CImage::playAnimationLayer (const size_t layer) {
     auto& state = this->m_layerPlayback[layer];
     if (state.playing) {
 	// it came to its end
-	state.position = 0.0f;
+	state.position = 0.0;
     }
     state.playing = true;
-    state.start = this->getScene ().getTime ();
 }
 
 void CImage::pauseAnimationLayer (const size_t layer) {
-    auto& state = this->m_layerPlayback[layer];
-    state.position = this->getAnimationLayerPosition (layer);
-    state.start = this->getScene ().getTime ();
-    state.playing = false;
+    this->m_layerPlayback[layer].playing = false;
 }
 
 float CImage::getAnimationLayerFrame (const size_t layer) const {
     const auto* animation = this->findAnimation (layer);
-    return animation != nullptr ? animation->framePosition (this->getAnimationLayerPosition (layer), 1.0f) : 0.0f;
+    return animation != nullptr ? animation->framePosition (static_cast<float> (this->m_layerPlayback[layer].position), 1.0f) : 0.0f;
 }
 
 int CImage::getAnimationLayerEnds (const size_t layer) const {
@@ -501,7 +506,7 @@ int CImage::getAnimationLayerEnds (const size_t layer) const {
     }
 
     const auto last = static_cast<float> (animation->tracks.front ().size () - 1);
-    const float ends = this->getAnimationLayerPosition (layer) * animation->fps / last;
+    const auto ends = static_cast<float> (this->m_layerPlayback[layer].position * animation->fps / last);
     // a mirrored one is only at its end every other time
     return static_cast<int> (
 	animation->mode == PuppetPlayMode::Single	? (ends >= 1.0f ? 1.0f : 0.0f)
@@ -512,8 +517,8 @@ int CImage::getAnimationLayerEnds (const size_t layer) const {
 
 void CImage::setAnimationLayerFrame (const size_t layer, const float frame) {
     if (const auto* animation = this->findAnimation (layer); animation != nullptr && animation->fps > 0.0f) {
-	this->m_layerPlayback[layer].position = frame / animation->fps;
-	this->m_layerPlayback[layer].start = this->getScene ().getTime ();
+	auto& state = this->m_layerPlayback[layer];
+	state.position = frame / animation->fps;
     }
 }
 

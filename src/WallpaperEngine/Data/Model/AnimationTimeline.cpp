@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <iterator>
 
 using namespace WallpaperEngine::Data::Model;
 
@@ -85,17 +87,107 @@ double AnimationTimeline::frameAt (const double elapsedSeconds) const {
     return frame;
 }
 
-glm::vec4 AnimationTimeline::evaluate (double elapsedSeconds) const {
-    const auto currentFrame = static_cast<float> (this->frameAt (elapsedSeconds));
+glm::vec4 AnimationTimeline::evaluate (const double elapsedSeconds) const {
+    return this->evaluateFrame (this->frameAt (elapsedSeconds), this->wrapAt ());
+}
+
+glm::vec4 AnimationTimeline::evaluateFrame (const double frame, const float wrapAt) const {
     glm::vec4 result (0.0f);
 
     for (size_t i = 0; i < this->channels.size () && i < 4; ++i) {
-        result[static_cast<glm::vec4::length_type> (i)] = evaluateChannel (this->channels[i], currentFrame, this->wrapLoop ? this->length : 0.0f);
+	result[static_cast<glm::vec4::length_type> (i)]
+	    = evaluateChannel (this->channels[i], static_cast<float> (frame), wrapAt);
     }
 
     if (this->relative) {
-        result += this->baseValue;
+	result += this->baseValue;
     }
 
     return result;
+}
+
+void AnimationPosition::jump (const double to) {
+    this->frame = to;
+    this->fresh = true;
+}
+
+// all of this was measured in the real program
+std::vector<AnimationEvent> AnimationPosition::advance (
+    double frames, const AnimationMode mode, const double length, const std::vector<AnimationEvent>& events
+) {
+    std::vector<AnimationEvent> passed;
+
+    if (!this->playing) {
+	return passed;
+    }
+    if (length <= 0.0) {
+	this->frame = 0.0;
+	this->playing = mode != AnimationMode::Single;
+	return passed;
+    }
+
+    // scripts can jump to places outside
+    if (mode == AnimationMode::Single) {
+	this->frame = std::clamp (this->frame, 0.0, length);
+    } else if (this->frame < 0.0 || this->frame > length) {
+	const double period = mode == AnimationMode::Mirror ? length * 2.0 : length;
+	this->frame = std::fmod (std::fmod (this->frame, period) + period, period);
+	if (this->frame > length) {
+	    this->frame = period - this->frame;
+	    this->reversed = !this->reversed;
+	    this->fresh = false;
+	}
+    }
+
+    bool forward = this->reversed ? frames < 0.0 : frames >= 0.0;
+    double left = std::abs (frames);
+
+    // nobody wants to hear about the same event again and again in a single frame
+    if (const double most = length * 16.0; left > most) {
+	left = most + std::fmod (left, length * 2.0);
+    }
+
+    while (true) {
+	const double target = forward ? this->frame + left : this->frame - left;
+	const double end = std::clamp (target, 0.0, length);
+	const bool turns = forward ? target >= length : target <= 0.0 && left > 0.0;
+	const auto isPassed = [&] (const AnimationEvent& event) {
+	    if (event.frame == this->frame) {
+		return this->fresh || (!forward && this->frame == 0.0 && turns);
+	    }
+	    return forward ? event.frame > this->frame && event.frame <= end
+			   : event.frame < this->frame && event.frame >= end;
+	};
+
+	const size_t before = passed.size ();
+	std::ranges::copy_if (events, std::back_inserter (passed), isPassed);
+	if (!forward) {
+	    std::ranges::stable_sort (
+		passed.begin () + static_cast<std::ptrdiff_t> (before), passed.end (), std::ranges::greater {},
+		&AnimationEvent::frame
+	    );
+	}
+
+	left -= std::abs (end - this->frame);
+	this->frame = end;
+	this->fresh = false;
+
+	if (!turns) {
+	    return passed;
+	}
+	if (mode == AnimationMode::Single) {
+	    this->playing = false;
+	    return passed;
+	}
+	if (mode == AnimationMode::Mirror) {
+	    this->reversed = !this->reversed;
+	    forward = !forward;
+	    if (left <= 0.0) {
+		return passed;
+	    }
+	} else {
+	    this->frame = forward ? 0.0 : length;
+	    this->fresh = true;
+	}
+    }
 }

@@ -109,8 +109,12 @@ void accessor (
     JS_FreeAtom (ctx, atom);
 }
 
-JSValue bound_get_animation (JSContext* ctx, JSValueConst, int argc, JSValueConst* argv, int, JSValueConst* bound) {
-    return WallpaperEngine::Scripting::Adapters::find_timeline (ctx, bound[BoundLayer], argc, argv);
+JSValue bound_get_animation (JSContext* ctx, JSValueConst, int argc, JSValueConst* argv, int isMaterial, JSValueConst* bound) {
+    return WallpaperEngine::Scripting::Adapters::find_timeline (
+	ctx, bound[BoundLayer], argc, argv,
+	{ .effect = JS_VALUE_GET_INT (bound[BoundEffect]),
+	  .material = isMaterial != 0 ? JS_VALUE_GET_INT (bound[BoundMaterial]) : -1 }
+    );
 }
 
 JSValue effect_get_material (JSContext* ctx, JSValueConst, int argc, JSValueConst* argv, int, JSValueConst* bound) {
@@ -221,6 +225,6 @@ JSValue WallpaperEngine::Scripting::Adapters::create_material (
 	}
     }
 
-    JS_SetPropertyStr (ctx, material, "getAnimation", JS_NewCFunctionData (ctx, bound_get_animation, 1, 0, 3, bound));
+    JS_SetPropertyStr (ctx, material, "getAnimation", JS_NewCFunctionData (ctx, bound_get_animation, 1, 1, 3, bound));
     return material;
 }

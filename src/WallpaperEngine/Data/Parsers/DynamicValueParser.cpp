@@ -164,6 +164,12 @@ AnimationTimeline DynamicValueParser::parseAnimation (const json& data, const gl
 	    timeline.name = nameIt->get<std::string> ();
 	}
 
+	if (const auto parentIt = optionsIt->optional ("parent"); parentIt.has_value () && parentIt->is_object ()) {
+	    if (const auto keyIt = parentIt->optional ("key"); keyIt.has_value () && keyIt->is_string ()) {
+		timeline.parent = keyIt->get<std::string> ();
+	    }
+	}
+
 	if (modeIt.has_value () && modeIt->is_string ()) {
 	    const std::string mode = modeIt->get<std::string> ();
 

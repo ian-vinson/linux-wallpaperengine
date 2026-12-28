@@ -560,6 +560,18 @@ void ScriptEngine::runEndedCallbacks () {
     }
 }
 
+JSValue ScriptEngine::getTimeline (
+    const ScriptableObject& object, const int id, const std::function<JSValue ()>& make
+) {
+    // no effect has the number -2
+    const auto [it, added] = this->m_parts.try_emplace ({ object.getId (), -2, id, -1 }, JS_UNDEFINED);
+
+    if (added) {
+	it->second = make ();
+    }
+    return it->second;
+}
+
 JSValue ScriptEngine::getPart (const Owner& owner) {
     const auto [it, added]
 	= this->m_parts.try_emplace (
@@ -629,13 +641,18 @@ void ScriptEngine::loadScript (const ScriptKey& key, const PendingScript& script
     this->m_scriptModules.emplace (key, module);
 }
 
-JSValue ScriptEngine::run (const ScriptKey& key, LoadedModule& module, const char* name, JSValue argument) {
+JSValue ScriptEngine::run (
+    const ScriptKey& key, LoadedModule& module, const char* name, const std::initializer_list<JSValue> arguments
+) {
     this->enterModule (key, module);
 
-    JSValue arguments[] = { argument };
-    const JSValue result = this->call (module.module, 1, arguments, name);
+    const JSValue result = this->call (
+	module.module, static_cast<int> (arguments.size ()), const_cast<JSValue*> (arguments.begin ()), name
+    );
 
-    JS_FreeValue (this->m_context, argument);
+    for (const JSValue argument : arguments) {
+	JS_FreeValue (this->m_context, argument);
+    }
     this->leaveModule ();
 
     if (JS_IsException (result)) {
@@ -647,8 +664,16 @@ JSValue ScriptEngine::run (const ScriptKey& key, LoadedModule& module, const cha
 }
 
 void ScriptEngine::runForValue (const ScriptKey& key, LoadedModule& module, const char* name) {
-    const JSValue result = this->run (key, module, name, this->dynamicToJs (module.value, module.kind));
+    this->setValue (module, this->run (key, module, name, { this->dynamicToJs (module.value, module.kind) }));
+}
 
+void ScriptEngine::runForValue (
+    const ScriptKey& key, LoadedModule& module, const char* name, const JSValue event
+) {
+    this->setValue (module, this->run (key, module, name, { event, this->dynamicToJs (module.value, module.kind) }));
+}
+
+void ScriptEngine::setValue (LoadedModule& module, const JSValue result) {
     this->jsToDynamic (result, module.value, module.kind);
     JS_FreeValue (this->m_context, result);
 }

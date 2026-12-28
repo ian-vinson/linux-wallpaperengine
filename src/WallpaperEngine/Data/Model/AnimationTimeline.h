@@ -20,11 +20,42 @@ struct AnimationKeyframe {
     AnimationTangent front;
 };
 
+/** A named place that scripts are told about when an animation passes it */
+struct AnimationEvent {
+    std::string name;
+    float frame = 0.0f;
+};
+
 enum class AnimationMode {
     Unknown,
     Single,
     Loop,
     Mirror,
+};
+
+/** Where something that plays is */
+struct AnimationPosition {
+    double frame = 0.0;
+    /** A mirrored animation on its way back */
+    bool reversed = false;
+    /** It was put there, so an event at this very frame is still to come */
+    bool fresh = true;
+    /** Cleared when an animation that plays once comes to its end */
+    bool playing = true;
+
+    /**
+     * Goes on by some frames, which can be negative
+     *
+     * @param length Number of the last frame
+     * @param events Sorted by frame
+     * @return The events on the way, in the order they were passed
+     */
+    std::vector<AnimationEvent> advance (
+	double frames, AnimationMode mode, double length, const std::vector<AnimationEvent>& events = {}
+    );
+
+    /** Jumps to a frame. A mirrored animation keeps its direction */
+    void jump (double to);
 };
 
 /**
@@ -44,6 +75,8 @@ struct AnimationTimeline {
     bool startPaused = false;
     /** Glides from the last keyframe back to the first one, which it reaches at the very end */
     bool wrapLoop = false;
+    /** The property next to this one whose timeline sets the pace for both, empty if it has its own */
+    std::string parent = {};
     /** The property's static "value" field, snapshotted at parse time -- added back in when
      * relative == true, so the animation composes onto the base value rather than replacing it. */
     glm::vec4 baseValue = {};
@@ -56,6 +89,9 @@ struct AnimationTimeline {
      * "hold final state forever" once elapsedSeconds exceeds the timeline's duration.
      */
     [[nodiscard]] glm::vec4 evaluate (double elapsedSeconds) const;
+    /** Same for a frame. Timelines that share the pace of another glide back like that one, at wrapAt if it isn't 0 */
+    [[nodiscard]] glm::vec4 evaluateFrame (double frame, float wrapAt) const;
+    [[nodiscard]] float wrapAt () const { return this->wrapLoop ? this->length : 0.0f; }
 
     /** Total timeline duration in seconds (length is in frames). */
     [[nodiscard]] double durationSeconds () const {

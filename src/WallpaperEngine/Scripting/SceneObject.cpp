@@ -319,17 +319,24 @@ JSValue scene_sort_layer (JSContext* ctx, JSValueConst this_val, int argc, JSVal
 JSValue scene_get_animation (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
     const auto* container = get_opaque (this_val);
 
-    for (auto* object : container->getScene ().getObjectsByRenderOrder ()) {
-	const JSValue layer = layer_or_null (*container, object);
-	const JSValue result
-	    = JS_IsNull (layer) ? JS_NULL : WallpaperEngine::Scripting::Adapters::find_timeline (ctx, layer, argc, argv);
-	JS_FreeValue (ctx, layer);
-	if (!JS_IsNull (result)) {
-	    return result;
-	}
+    if (argc < 1 || !JS_IsString (argv[0])) {
+	return JS_NULL;
     }
 
-    return JS_NULL;
+    const char* name = JS_ToCString (ctx, argv[0]);
+    auto* timeline = container->getMutableScene ().findTimeline (std::string (name != nullptr ? name : ""));
+    JS_FreeCString (ctx, name);
+
+    if (timeline == nullptr) {
+	return JS_NULL;
+    }
+
+    const JSValue layer = layer_or_null (*container, timeline->object);
+    const JSValue result = JS_IsNull (layer)
+	? JS_NULL
+	: WallpaperEngine::Scripting::Adapters::give_timeline (ctx, layer, *timeline);
+    JS_FreeValue (ctx, layer);
+    return result;
 }
 
 SceneObject::SceneObject (ScriptEngine& engine, Render::Wallpapers::CScene& scene) :

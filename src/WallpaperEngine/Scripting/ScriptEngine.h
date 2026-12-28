@@ -133,6 +133,8 @@ public:
 
     /** The effect, material or puppet animation scripts get, always the same one for the same place */
     JSValue getPart (const Owner& owner);
+    /** Same for a timeline of a layer, made by the given function the first time */
+    JSValue getTimeline (const ScriptableObject& object, int id, const std::function<JSValue ()>& make);
 
     /** Calls a function of the running script every time the animation of a puppet reaches its end */
     void addEndedCallback (const ScriptableObject& object, size_t animationLayer, JSValueConst callback);
@@ -158,10 +160,18 @@ private:
     void enterModule (const ScriptKey& key, LoadedModule& module);
     void leaveModule ();
 
-    /** Calls a function of the script with one argument, which it frees. @return What it gave, undefined for errors */
-    JSValue run (const ScriptKey& key, LoadedModule& module, const char* name, JSValue argument);
+    /** Calls a function of the script and frees its arguments. @return What it gave, undefined for errors */
+    JSValue run (
+	const ScriptKey& key, LoadedModule& module, const char* name, std::initializer_list<JSValue> arguments
+    );
+    JSValue run (const ScriptKey& key, LoadedModule& module, const char* name, JSValue argument) {
+	return this->run (key, module, name, { argument });
+    }
     /** Same for functions that give the value of the script a new one */
     void runForValue (const ScriptKey& key, LoadedModule& module, const char* name);
+    /** These get an event before the value */
+    void runForValue (const ScriptKey& key, LoadedModule& module, const char* name, JSValue event);
+    void setValue (LoadedModule& module, JSValue result);
 
     void installBuiltins ();
 

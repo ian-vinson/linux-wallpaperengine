@@ -41,17 +41,15 @@ public:
 	m_timeline (timeline), m_animation (*timeline.value->getAnimation ()) { }
 
     void play () override {
-	if (m_animation.mode == AnimationMode::Single && m_timeline.elapsed >= m_animation.durationSeconds ()) {
-	    this->setPosition (0.0);
+	if (m_animation.mode == AnimationMode::Single && m_timeline.position.frame >= m_animation.length) {
+	    m_timeline.position.jump (0.0);
 	}
-	m_timeline.playing = true;
+	m_timeline.position.playing = true;
     }
-    void pause () override { m_timeline.playing = false; }
-    [[nodiscard]] bool isPlaying () const override { return m_timeline.playing; }
-    [[nodiscard]] double getPosition () const override { return m_animation.frameAt (m_timeline.elapsed); }
-    void setPosition (const double position) override {
-	m_timeline.elapsed = m_animation.fps > 0.0f ? position / m_animation.fps : 0.0;
-    }
+    void pause () override { m_timeline.position.playing = false; }
+    [[nodiscard]] bool isPlaying () const override { return m_timeline.position.playing; }
+    [[nodiscard]] double getPosition () const override { return m_timeline.position.frame; }
+    void setPosition (const double position) override { m_timeline.position.jump (position); }
     [[nodiscard]] double getRate () const override { return m_timeline.rate; }
     void setRate (const double rate) override { m_timeline.rate = rate; }
     [[nodiscard]] double getDuration () const override { return m_animation.durationSeconds (); }
@@ -98,11 +96,9 @@ public:
 	return m_image.getImage ().animationLayers[m_index]->rate->value->getFloat ();
     }
     void setRate (const double rate) override {
-	const float frame = m_image.getAnimationLayerFrame (m_index);
 	m_image.getImage ().animationLayers[m_index]->rate->value->update (
 	    static_cast<float> (rate), DynamicValue::UpdateSource::Script
 	);
-	m_image.setAnimationLayerFrame (m_index, frame);
     }
     [[nodiscard]] double getDuration () const override {
 	const double fps = this->getFps ();
@@ -321,11 +317,15 @@ JSValue animation_layer_ended (JSContext* ctx, JSValueConst, int argc, JSValueCo
 }
 
 JSValue animation_layer_timeline (JSContext* ctx, JSValueConst, int argc, JSValueConst* argv, int, JSValueConst* bound) {
-    return find_timeline (ctx, bound[BoundLayer], argc, argv);
+    return find_timeline (
+	ctx, bound[BoundLayer], argc, argv, { .animationLayer = JS_VALUE_GET_INT (bound[BoundIndex]) }
+    );
 }
 }
 
-JSValue WallpaperEngine::Scripting::Adapters::find_timeline (JSContext* ctx, JSValueConst layer, int argc, JSValueConst* argv) {
+JSValue WallpaperEngine::Scripting::Adapters::find_timeline (
+    JSContext* ctx, JSValueConst layer, int argc, JSValueConst* argv, const Wallpapers::TimelinePlace& place
+) {
     const auto* object = ScriptableObjectAdapter::extract (layer);
 
     if (object == nullptr) {
@@ -333,11 +333,11 @@ JSValue WallpaperEngine::Scripting::Adapters::find_timeline (JSContext* ctx, JSV
     }
 
     auto& scene = object->getScene ();
-    const Wallpapers::CScene::Timeline* timeline = nullptr;
+    Wallpapers::CScene::Timeline* timeline = nullptr;
 
     if (argc > 0 && JS_IsString (argv[0])) {
 	const char* name = JS_ToCString (ctx, argv[0]);
-	timeline = scene.findTimeline (*object, name != nullptr ? name : "");
+	timeline = scene.findTimeline (*object, place, name != nullptr ? name : "");
 	JS_FreeCString (ctx, name);
     } else if (const auto* module = scene.getScriptEngine ().getRunningModule ();
 	       module != nullptr && module->owner.object == object) {
@@ -348,9 +348,21 @@ JSValue WallpaperEngine::Scripting::Adapters::find_timeline (JSContext* ctx, JSV
 	return JS_NULL;
     }
 
-    const JSValue result = create (ctx, layer, TimelineSource, timeline->id);
-    JS_SetPropertyStr (ctx, result, "name", JS_NewString (ctx, timeline->value->getAnimation ()->name.c_str ()));
-    return result;
+    return give_timeline (ctx, layer, *timeline);
+}
+
+JSValue WallpaperEngine::Scripting::Adapters::give_timeline (
+    JSContext* ctx, JSValueConst layer, Wallpapers::CScene::Timeline& timeline
+) {
+    const auto* object = ScriptableObjectAdapter::extract (layer);
+    // those that share their pace are one for scripts
+    const auto& leader = object->getScene ().getLeader (timeline);
+
+    return JS_DupValue (ctx, object->getScene ().getScriptEngine ().getTimeline (*object, leader.id, [&] {
+	const JSValue result = create (ctx, layer, TimelineSource, leader.id);
+	JS_SetPropertyStr (ctx, result, "name", JS_NewString (ctx, leader.value->getAnimation ()->name.c_str ()));
+	return result;
+    }));
 }
 
 JSValue WallpaperEngine::Scripting::Adapters::layer_get_animation (

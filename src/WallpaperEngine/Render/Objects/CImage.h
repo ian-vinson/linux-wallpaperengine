@@ -63,6 +63,8 @@ public:
     [[nodiscard]] bool isAnimationLayerPlaying (size_t layer) const;
     [[nodiscard]] float getAnimationLayerFrame (size_t layer) const;
     void setAnimationLayerFrame (size_t layer, float frame);
+    /** Lets the visible ones go on, called once per frame */
+    void advanceAnimationLayers (float seconds);
     /** How often it came to its end since it started */
     [[nodiscard]] int getAnimationLayerEnds (size_t layer) const;
     [[nodiscard]] const Data::Parsers::PuppetModel& getPuppet () const { return this->m_puppet; }
@@ -127,14 +129,13 @@ private:
     );
     [[nodiscard]] const std::string& getAlignment () const;
 
-    /** Where an animation layer is: it was there at some time, and plays since then or is paused */
     struct LayerPlayback {
-	float start = 0.0f;
 	/** In seconds of the animation, at its normal speed */
-	float position = 0.0f;
+	double position = 0.0;
 	bool playing = true;
+	/** The first frame shows where it begins, however long loading took */
+	bool started = false;
     };
-    [[nodiscard]] float getAnimationLayerPosition (size_t layer) const;
     std::vector<LayerPlayback> m_layerPlayback = {};
 
     GLuint m_sceneSpacePosition;
