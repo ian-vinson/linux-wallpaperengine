@@ -402,25 +402,33 @@ void CPass::setupRenderUniforms () {
 }
 
 void CPass::setupRenderableUniforms () const {
-    if (this->g_AlphaLocation != -1) {
-        glUniform1f (this->g_AlphaLocation, this->m_renderable.getAlpha ());
+    const auto& layer = this->m_renderable;
+    const bool always = this->m_layerColors == LayerColors::Always;
+    const bool used = this->m_layerColors != LayerColors::Never;
+    const auto isWanted = [&] (const GLint location, const char* name) {
+	return location != -1
+	    && (always || (!this->m_uniforms.contains (name) && !this->m_referenceUniforms.contains (name)));
+    };
+
+    if (isWanted (this->g_AlphaLocation, "g_Alpha")) {
+	glUniform1f (this->g_AlphaLocation, used ? layer.getAlpha () : 1.0f);
     }
 
-    if (this->g_ColorLocation != -1) {
-        glUniform3fv (this->g_ColorLocation, 1, glm::value_ptr (this->m_renderable.getColor ()));
+    if (isWanted (this->g_ColorLocation, "g_Color")) {
+	glUniform3fv (this->g_ColorLocation, 1, glm::value_ptr (used ? layer.getColor () : glm::vec3 (1.0f)));
     }
 
-    if (this->g_Color4Location != -1) {
-        const glm::vec4 color4 = this->m_renderable.getColor4 ();
-        glUniform4fv (this->g_Color4Location, 1, glm::value_ptr (color4));
+    if (isWanted (this->g_Color4Location, "g_Color4")) {
+	glUniform4fv (this->g_Color4Location, 1, glm::value_ptr (used ? layer.getColor4 () : glm::vec4 (1.0f)));
     }
 
-    if (this->g_BrightnessLocation != -1) {
-        glUniform1f (this->g_BrightnessLocation, this->m_renderable.getBrightness ());
+    // measured: image layers don't hand these two on
+    if (isWanted (this->g_BrightnessLocation, "g_Brightness")) {
+	glUniform1f (this->g_BrightnessLocation, always ? layer.getBrightness () : 1.0f);
     }
 
-    if (this->g_UserAlphaLocation != -1) {
-        glUniform1f (this->g_UserAlphaLocation, this->m_renderable.getUserAlpha ());
+    if (isWanted (this->g_UserAlphaLocation, "g_UserAlpha")) {
+	glUniform1f (this->g_UserAlphaLocation, always ? layer.getUserAlpha () : 1.0f);
     }
 }
 

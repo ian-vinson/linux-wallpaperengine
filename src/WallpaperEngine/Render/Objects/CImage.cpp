@@ -893,6 +893,12 @@ void CImage::setup () {
 	this->m_passes.push_back (this->m_colorBlendPass);
     }
 
+    for (auto* pass : this->m_passes) {
+	pass->setLayerColors (
+	    pass == this->m_colorBlendPass ? CPass::LayerColors::Never : CPass::LayerColors::UnlessSet
+	);
+    }
+
     // if there's more than one pass the blendmode has to be moved from the beginning to the end
     if (this->m_passes.size () > 1) {
 	const auto first = this->m_passes.begin ();

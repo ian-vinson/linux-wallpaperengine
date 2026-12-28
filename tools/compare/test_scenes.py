@@ -9,8 +9,8 @@ with the places measured in recordings of the real Wallpaper Engine, and "sized"
 has a zoom of its own and one of a camera, and "shaken" stands still where the camera shake starts. "particles" has
 systems with a start time, a color, children, a rope and a trail. "scripted" has scripts on the settings of the scene,
 "glowing" a glow that a script switches on, with the brightness measured in a recording, "started" dots that are there
-before a script changes their size, and "answering" a square for
-everything scripts have to find. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
+before a script changes their size, "answering" a square for
+everything scripts have to find, and "layered" the colors of layers with effects. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
 never touches the real desktop.
 """
 import argparse
@@ -679,6 +679,48 @@ export function init(value) {
     return expected
 
 
+def effect(name, shader):
+    """An effect with one pass"""
+    return [(f"effects/{name}/effect.json", {"name": name, "version": 1, "passes": [{"material": f"materials/effects/{name}.json"}]}),
+            (f"materials/effects/{name}.json", {"passes": [{"shader": f"effects/{name}", "blending": "normal", "cullmode": "nocull",
+                                                            "depthtest": "disabled", "depthwrite": "disabled"}]}),
+            (f"shaders/effects/{name}.vert", VERTEX), (f"shaders/effects/{name}.frag", shader)]
+
+
+# its setting has the same name as the opacity of the layer
+FADE = b"""
+varying vec2 v_TexCoord;
+uniform sampler2D g_Texture0; // {"hidden":true}
+uniform float g_UserAlpha; // {"material":"alpha","default":1.0}
+void main() {
+    vec4 color = texSample2D(g_Texture0, v_TexCoord);
+    color.a *= g_UserAlpha;
+    gl_FragColor = color;
+}
+"""
+
+
+def faded(alpha, identifier=100):
+    return [{"id": identifier, "name": "Fade", "file": "effects/fade/effect.json",
+             "passes": [{"id": identifier + 1, "constantshadervalues": {"alpha": alpha}}]}]
+
+
+def layered(folder):
+    """Color and opacity of the layer count once, and settings of effects are not mixed up with them"""
+    solid = {"image": "models/util/solidlayer.json", "size": "100 100", "parallaxDepth": "0 0"}
+    save(folder, {
+        "version": 1, "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [
+            {**solid, "id": 1, "name": "Effect", "color": "1 0 0", "origin": "200 360 0", "effects": faded(0.5)},
+            {**solid, "id": 2, "name": "Layer", "color": "1 0 0", "alpha": 0.5, "origin": "400 360 0", "effects": faded(1.0)},
+            {**solid, "id": 3, "name": "Both", "color": "1 0 0", "alpha": 0.5, "origin": "600 360 0", "effects": faded(0.5)},
+            {**solid, "id": 4, "name": "Added", "color": "0 0 1", "alpha": 0.5, "origin": "800 360 0", "colorBlendMode": 31},
+        ],
+    }, effect("fade", FADE))
+    return {(200, 360): (153, 26, 26), (400, 360): (153, 26, 26), (600, 360): (102, 38, 38), (800, 360): (51, 51, 179)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("engine", type=Path)
@@ -687,7 +729,8 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
-        scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, started, answering)
+        scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, started, answering,
+                  layered)
         expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
         subprocess.run([sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
                         f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "8", "--force", "--pointer", "320,360",

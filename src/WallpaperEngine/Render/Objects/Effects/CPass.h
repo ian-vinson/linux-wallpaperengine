@@ -43,6 +43,9 @@ public:
     void setModelViewProjectionMatrixInverse (const glm::mat4* projection);
     void setModelMatrix (const glm::mat4* model);
     void setViewProjectionMatrix (const glm::mat4* viewProjection);
+    /** When shaders get the color and alpha of the layer. Many have a setting of their own with the same name */
+    enum class LayerColors { Always, UnlessSet, Never };
+    void setLayerColors (const LayerColors colors) { this->m_layerColors = colors; }
     void setBlendingMode (BlendingMode blendingmode);
     [[nodiscard]] BlendingMode getBlendingMode () const;
     [[nodiscard]] std::shared_ptr<const CFBO> resolveFBO (const std::string& name) const;
@@ -245,6 +248,7 @@ private:
     // shader variables used temporary
     GLint g_Texture0Rotation;
     GLint g_Texture0Translation;
+    LayerColors m_layerColors = LayerColors::Always;
     GLint g_AlphaLocation;
     GLint g_ColorLocation;
     GLint g_Color4Location;
