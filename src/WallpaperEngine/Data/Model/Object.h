@@ -547,8 +547,11 @@ struct ParticleInstanceOverride {
     UserSettingUniquePtr rate;
     UserSettingUniquePtr speed;
     UserSettingUniquePtr count;
-    UserSettingUniquePtr color; // Replaces particle color
-    UserSettingUniquePtr colorn; // Multiplies particle color
+    UserSettingUniquePtr color; // Replaces particle color, 0-255
+    UserSettingUniquePtr colorn; // Replaces particle color, 0-1
+    /** Particles keep their own color unless the layer has one, even if that's white */
+    bool hasColor = false;
+    bool hasColorn = false;
 };
 
 struct ParticleData {

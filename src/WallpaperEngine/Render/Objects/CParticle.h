@@ -90,6 +90,27 @@ struct ControlPointData {
 };
 
 /**
+ * When an emitter makes new particles, and how many
+ */
+struct EmissionTimer {
+    explicit EmissionTimer (const ParticleEmitter& settings) : emitter (settings), delay (settings.delay) { }
+
+    /** @param countFactor how many more or fewer the layer wants. Doesn't count for those that come all at once */
+    uint32_t advance (std::mt19937& rng, float dt, float countFactor);
+
+    ParticleEmitter emitter;
+    float delay;
+    float running { 0.0f };
+    /** How many should have appeared by now, but haven't */
+    float due { 0.0f };
+    float periodic { 0.0f };
+    float periodicDuration { 0.0f };
+    float periodicDelay { 0.0f };
+    bool emitting { false };
+    bool burst { false };
+};
+
+/**
  * Particle emitter function
  */
 using EmitterFunc = std::function<void (std::vector<ParticleInstance>&, uint32_t&, float)>;
@@ -131,6 +152,9 @@ public:
     [[nodiscard]] const glm::mat4& getModelMatrix () const { return m_modelMatrix; }
 
 protected:
+    /** The color of new particles, before their own initializers */
+    [[nodiscard]] glm::vec3 spawnColor () const;
+
     void setupEmitters ();
     void setupInitializers ();
     void setupOperators ();
@@ -193,6 +217,9 @@ private:
     std::vector<uint32_t> m_indices;
 
     double m_time { 0.0 };
+    /** Time for the particles, which can pass faster or slower */
+    double m_clock { 0.0 };
+    bool m_started { false };
 
     // CPass-based rendering
     Effects::CPass* m_pass { nullptr };

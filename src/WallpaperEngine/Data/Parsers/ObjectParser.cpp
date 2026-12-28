@@ -971,6 +971,8 @@ ParticleInstanceOverride ObjectParser::parseParticleInstanceOverride (const JSON
 	.count = it.user ("count", properties, 1.0f),
 	.color = it.user ("color", properties, glm::vec3 (1.0f)),
 	.colorn = it.user ("colorn", properties, glm::vec3 (1.0f)),
+	.hasColor = it.contains ("color"),
+	.hasColorn = it.contains ("colorn"),
     };
 }
 

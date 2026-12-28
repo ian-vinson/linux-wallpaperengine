@@ -56,12 +56,9 @@ CParticle::CParticle (Wallpapers::CScene& scene, const Particle& particle) :
 	}
     }
 
-    // Apply count instance override to particle pool size
-    float countMultiplier = particle.instanceOverride.count->value->getFloat ();
-    uint32_t adjustedMaxCount = static_cast<uint32_t> (particle.maxCount * countMultiplier);
-
     // Use wallpaper's specified count, or default if maxCount is 0
-    m_maxParticles = (adjustedMaxCount > 0) ? adjustedMaxCount : DEFAULT_MAX_PARTICLES;
+    // The count of the layer changes how fast they appear, not how many there can be
+    m_maxParticles = (particle.maxCount > 0) ? particle.maxCount : DEFAULT_MAX_PARTICLES;
 
     m_particles.resize (m_maxParticles);
 
@@ -177,16 +174,9 @@ void CParticle::render () {
     }
 
     // Initialize time on first render to avoid huge dt spike
-    if (m_time == 0.0) {
+    if (!m_started) {
+	m_started = true;
 	m_time = g_Time;
-	// Skip update on first frame to avoid weird initial burst
-	// This ensures all particles start from a clean state
-	if (m_useRopeRenderer) {
-	    renderRope ();
-	} else {
-	    renderSprites ();
-	}
-	return;
     }
 
     // Update particles
@@ -197,7 +187,8 @@ void CParticle::render () {
 	// Cap dt to prevent simulation instability
 	// Also provides more consistent behavior across different FPS
 	dt = std::min (dt, 0.1f);
-	update (dt);
+	// the rate of the layer is how fast time passes for all of it
+	update (dt * std::max (0.0f, m_particle.instanceOverride.rate->value->getFloat ()));
     }
 
     // Render particles
@@ -210,7 +201,22 @@ void CParticle::render () {
     }
 }
 
+glm::vec3 CParticle::spawnColor () const {
+    const auto& layer = m_particle.instanceOverride;
+
+    if (!layer.hasColorn && !layer.hasColor) {
+	return glm::vec3 (1.0f);
+    }
+
+    const glm::vec3 color
+	= layer.hasColorn ? layer.colorn->value->getVec3 () : layer.color->value->getVec3 () / 255.0f;
+    // measured: it counts twice, see docs/origin
+    return color * color;
+}
+
 void CParticle::update (float dt) {
+    m_clock += dt;
+
     // The layer can move, and so can everything it belongs to
     float screenWidth = static_cast<float> (getScene ().getWidth ());
     float screenHeight = static_cast<float> (getScene ().getHeight ());
@@ -264,7 +270,7 @@ void CParticle::update (float dt) {
 
     // Apply operators to living particles (including alphafade)
     for (auto& op : m_operators) {
-	op (m_particles, m_particleCount, m_controlPoints, static_cast<float> (m_time), dt);
+	op (m_particles, m_particleCount, m_controlPoints, static_cast<float> (m_clock), dt);
     }
 
     // Update animation frames
@@ -363,8 +369,71 @@ void CParticle::setupEmitters () {
     }
 }
 
+uint32_t EmissionTimer::advance (std::mt19937& rng, const float dt, const float countFactor) {
+    // Handle delay
+    if (this->delay > 0.0f) {
+	this->delay -= dt;
+	return 0;
+    }
+
+    // Handle duration
+    if (this->emitter.duration > 0.0f) {
+	this->running += dt;
+	if (this->running >= this->emitter.duration) {
+	    return 0;
+	}
+    }
+
+    // Handle random periodic emission
+    if ((this->emitter.flags & 4) != 0) {
+	this->periodic += dt;
+
+	if (!this->emitting) {
+	    if (this->periodic < this->periodicDelay) {
+		return 0;
+	    }
+	    this->emitting = true;
+	    this->periodic = 0.0f;
+	    this->periodicDuration = WallpaperEngine::Maths::randomFloat (
+		rng, this->emitter.minPeriodicDuration, this->emitter.maxPeriodicDuration
+	    );
+	} else if (this->periodic >= this->periodicDuration) {
+	    this->emitting = false;
+	    this->periodic = 0.0f;
+	    this->periodicDelay = WallpaperEngine::Maths::randomFloat (
+		rng, this->emitter.minPeriodicDelay, this->emitter.maxPeriodicDelay
+	    );
+	    return 0;
+	}
+    }
+
+    // TODO: Audio processing (audioProcessingMode, audioProcessingBounds, etc.)
+
+    uint32_t amount = 0;
+
+    // Rate-based emission with optional cap at 1 per frame
+    if (this->emitter.rate > 0.0f) {
+	this->due += dt * this->emitter.rate * countFactor;
+	amount = static_cast<uint32_t> (std::max (0.0f, this->due));
+	this->due -= static_cast<float> (amount);
+	// limitOnePerFrame (flags bit 1): cap at 1 to prevent rope artifacts
+	if ((this->emitter.flags & 2) != 0) {
+	    amount = std::min (amount, 1u);
+	}
+    }
+
+    // All at once, and the next ones wait until this many would have appeared
+    if (!this->burst) {
+	this->burst = true;
+	this->due -= static_cast<float> (this->emitter.instantaneous);
+	amount += this->emitter.instantaneous;
+    }
+
+    return amount;
+}
+
 EmitterFunc CParticle::createBoxEmitter (const ParticleEmitter& emitter) {
-    float rate = emitter.rate * m_particle.instanceOverride.rate->value->getFloat ();
+    DynamicValue* countOverride = m_particle.instanceOverride.count->value.get ();
 
     glm::vec3 transformedEmitterOrigin = emitter.origin;
     transformedEmitterOrigin.y = -transformedEmitterOrigin.y;
@@ -380,78 +449,14 @@ EmitterFunc CParticle::createBoxEmitter (const ParticleEmitter& emitter) {
     glm::vec3 flippedDirections = emitter.directions;
     flippedDirections.y = -flippedDirections.y;
 
-    bool limitOnePerFrame = (emitter.flags & 2) != 0;
-    bool randomPeriodicEmission = (emitter.flags & 4) != 0;
-
     return
-	[this, emitter, transformedEmitterOrigin, controlPointIndex, rate, flippedDirections, limitOnePerFrame,
-	 randomPeriodicEmission, emissionTimer = 0.0f, delayTimer = emitter.delay, durationTimer = 0.0f,
-	 periodicTimer = 0.0f, periodicDuration = 0.0f, periodicDelay = 0.0f, emitting = false,
-	 instantaneousEmitted = false] (std::vector<ParticleInstance>& particles, uint32_t& count, float dt) mutable {
+	[this, emitter, transformedEmitterOrigin, controlPointIndex, countOverride, flippedDirections,
+	 timer = EmissionTimer (emitter)] (std::vector<ParticleInstance>& particles, uint32_t& count, float dt) mutable {
 	    if (count >= particles.size ()) {
 		return;
 	    }
 
-	    // Handle delay
-	    if (delayTimer > 0.0f) {
-		delayTimer -= dt;
-		return;
-	    }
-
-	    // Handle duration
-	    if (emitter.duration > 0.0f) {
-		durationTimer += dt;
-		if (durationTimer >= emitter.duration) {
-		    return;
-		}
-	    }
-
-	    // Handle random periodic emission
-	    if (randomPeriodicEmission) {
-		periodicTimer += dt;
-
-		if (!emitting) {
-		    if (periodicTimer >= periodicDelay) {
-			emitting = true;
-			periodicTimer = 0.0f;
-			periodicDuration = WallpaperEngine::Maths::randomFloat (
-			    m_rng, emitter.minPeriodicDuration, emitter.maxPeriodicDuration
-			);
-		    } else {
-			return;
-		    }
-		} else {
-		    if (periodicTimer >= periodicDuration) {
-			emitting = false;
-			periodicTimer = 0.0f;
-			periodicDelay = WallpaperEngine::Maths::randomFloat (
-			    m_rng, emitter.minPeriodicDelay, emitter.maxPeriodicDelay
-			);
-			return;
-		    }
-		}
-	    }
-
-	    // TODO: Audio processing (audioProcessingMode, audioProcessingBounds, etc.)
-
-	    // Handle instantaneous emission
-	    uint32_t toEmit = 0;
-	    if (emitter.instantaneous > 0 && !instantaneousEmitted) {
-		toEmit = emitter.instantaneous;
-		instantaneousEmitted = true;
-	    }
-
-	    // Rate-based emission with optional cap at 1 per frame
-	    if (emitter.rate > 0.0f) {
-		emissionTimer += dt * rate;
-		uint32_t rateEmit = static_cast<uint32_t> (emissionTimer);
-		emissionTimer -= static_cast<float> (rateEmit);
-		// limitOnePerFrame (flags bit 1): cap at 1 to prevent rope artifacts
-		if (limitOnePerFrame && rateEmit > 1) {
-		    rateEmit = 1;
-		}
-		toEmit += rateEmit;
-	    }
+	    const uint32_t toEmit = timer.advance (m_rng, dt, countOverride->getFloat ());
 
 	    // Emit particles
 	    for (uint32_t i = 0; i < toEmit && count < particles.size (); i++) {
@@ -487,7 +492,7 @@ EmitterFunc CParticle::createBoxEmitter (const ParticleEmitter& emitter) {
 		p.angularVelocity = glm::vec3 (0.0f);
 		p.angularAcceleration = glm::vec3 (0.0f);
 
-		p.color = glm::vec3 (1.0f) * m_particle.instanceOverride.colorn->value->getVec3 ();
+		p.color = this->spawnColor ();
 		p.alpha = 1.0f * m_particle.instanceOverride.alpha->value->getFloat ();
 		p.size = 20.0f * m_particle.instanceOverride.size->value->getFloat ();
 		p.lifetime = 1.0f * m_particle.instanceOverride.lifetime->value->getFloat ();
@@ -516,7 +521,7 @@ EmitterFunc CParticle::createBoxEmitter (const ParticleEmitter& emitter) {
 }
 
 EmitterFunc CParticle::createSphereEmitter (const ParticleEmitter& emitter) {
-    float rate = emitter.rate * m_particle.instanceOverride.rate->value->getFloat ();
+    DynamicValue* countOverride = m_particle.instanceOverride.count->value.get ();
     float lifetime = 1.0f * m_particle.instanceOverride.lifetime->value->getFloat ();
 
     // Convert emitter origin from screen space (Y down) to centered space (Y up)
@@ -533,29 +538,15 @@ EmitterFunc CParticle::createSphereEmitter (const ParticleEmitter& emitter) {
 	}
     }
 
-    bool limitOnePerFrame = (emitter.flags & 2) != 0;
-
-    return [this, emitter, transformedEmitterOrigin, controlPointIndex, rate, lifetime, limitOnePerFrame,
-	    emissionTimer = 0.0f,
-	    remaining
-	    = emitter.instantaneous] (std::vector<ParticleInstance>& particles, uint32_t& count, float dt) mutable {
+    return [this, emitter, transformedEmitterOrigin, controlPointIndex, countOverride, lifetime,
+	    timer = EmissionTimer (emitter)] (
+	       std::vector<ParticleInstance>& particles, uint32_t& count, float dt
+	   ) mutable {
 	if (count >= particles.size ()) {
 	    return;
 	}
 
-	// Rate-based emission with optional cap at 1 per frame
-	emissionTimer += dt * rate;
-	uint32_t toEmit = static_cast<uint32_t> (emissionTimer);
-	emissionTimer -= static_cast<float> (toEmit);
-	// limitOnePerFrame (flags bit 1): cap at 1 to prevent rope artifacts
-	if (limitOnePerFrame && toEmit > 1) {
-	    toEmit = 1;
-	}
-
-	if (remaining > 0) {
-	    toEmit = remaining;
-	    remaining = 0;
-	}
+	const uint32_t toEmit = timer.advance (m_rng, dt, countOverride->getFloat ());
 
 	for (uint32_t i = 0; i < toEmit && count < particles.size (); i++) {
 	    auto& p = particles[count];
@@ -636,7 +627,7 @@ EmitterFunc CParticle::createSphereEmitter (const ParticleEmitter& emitter) {
 	    p.angularVelocity = glm::vec3 (0.0f);
 	    p.angularAcceleration = glm::vec3 (0.0f);
 
-	    p.color = glm::vec3 (1.0f) * m_particle.instanceOverride.colorn->value->getVec3 ();
+	    p.color = this->spawnColor ();
 	    p.alpha = 1.0f * m_particle.instanceOverride.alpha->value->getFloat ();
 	    p.size = 20.0f * m_particle.instanceOverride.size->value->getFloat ();
 	    p.lifetime = lifetime;
@@ -708,13 +699,14 @@ void CParticle::setupInitializers () {
 InitializerFunc CParticle::createColorRandomInitializer (const ColorRandomInitializer& init) {
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
-    DynamicValue* colorOverride = m_particle.instanceOverride.colorn->value.get ();
 
-    return [this, minValue, maxValue, colorOverride] (ParticleInstance& p) {
-	p.color = Data::Builders::ColorBuilder::fromBytes (
-		      WallpaperEngine::Maths::randomVec3 (m_rng, minValue->getVec3 (), maxValue->getVec3 ())
-		  )
-	    * colorOverride->getVec3 ();
+    return [this, minValue, maxValue] (ParticleInstance& p) {
+	// the color of the layer replaces this one
+	if (!m_particle.instanceOverride.hasColorn && !m_particle.instanceOverride.hasColor) {
+	    p.color = Data::Builders::ColorBuilder::fromBytes (
+		WallpaperEngine::Maths::randomVec3 (m_rng, minValue->getVec3 (), maxValue->getVec3 ())
+	    );
+	}
 	p.initial.color = p.color;
     };
 }
@@ -857,7 +849,7 @@ InitializerFunc CParticle::createTurbulentVelocityRandomInitializer (const Turbu
 	// times get gradually changing directions (creates smooth evolving vapor stream).
 	// Position component provides spatial coherence for nearby particles.
 	glm::vec3 noisePos = p.position * 0.1f;
-	noisePos += glm::vec3 (static_cast<float> (m_time) * timeScale);
+	noisePos += glm::vec3 (static_cast<float> (m_clock) * timeScale);
 
 	// Phase adds per-particle randomization to noise position
 	float phase = WallpaperEngine::Maths::randomFloat (m_rng, phaseMin, phaseMax);
