@@ -140,6 +140,26 @@ void DBusMediaSource::parseMetadata (DBusMessageIter& variant) {
 		this->m_mediaInfo.album = albumStr;
 		albumUpdate = true;
 	    }
+	} else if (keyStr == "xesam:albumArtist" || keyStr == "xesam:genre") {
+	    std::string& target
+		= keyStr == "xesam:genre" ? this->m_mediaInfo.genres : this->m_mediaInfo.albumArtist;
+	    std::string names;
+	    DBusMessageIter arr;
+
+	    if (dbus_message_iter_get_arg_type (&value) == DBUS_TYPE_ARRAY) {
+		dbus_message_iter_recurse (&value, &arr);
+		while (dbus_message_iter_get_arg_type (&arr) == DBUS_TYPE_STRING) {
+		    const char* name = nullptr;
+		    dbus_message_iter_get_basic (&arr, &name);
+		    names += (names.empty () ? "" : ", ") + std::string (name ?: "");
+		    dbus_message_iter_next (&arr);
+		}
+	    }
+
+	    if (target != names) {
+		target = names;
+		metadataUpdate = true;
+	    }
 	} else if (keyStr == "mpris:artUrl") {
 	    const char* artUrl = nullptr;
 	    dbus_message_iter_get_basic (&value, &artUrl);

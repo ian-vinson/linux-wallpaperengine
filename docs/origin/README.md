@@ -99,3 +99,4 @@ Compared with Wallpaper Engine and left out because no wallpaper visibly improve
 | Timelines, puppets, videos, particles and animated textures in scripts | The public script documentation, and the same kind of scenes for timelines and particles. How puppet animations, videos and animated textures behave follows the documentation only |
 | Layers made by scripts | The public script documentation, and a scene of our own that makes, sorts and destroys layers in the running program |
 | Mouse events of layers | The same: only layers under the mouse get them, all of them, even hidden or covered ones, with the place in their own pixels |
+| Music in scripts | Wallpaper Engine's public script documentation: times are in seconds, and the events have more fields than we gave. Events only come when something changed |

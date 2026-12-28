@@ -191,6 +191,8 @@ private:
 
     bool m_builtinsInstalled = false;
     Media::MediaSource& m_mediaSource;
+    /** What scripts know about it */
+    std::optional<Media::MediaSource::MediaInfo> m_lastMedia = std::nullopt;
     std::function<void ()> m_unregisterMediaUpdateCallback;
     std::function<void ()> m_unregisterAlbumArtUpdateCallback;
 

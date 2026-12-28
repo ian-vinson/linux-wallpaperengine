@@ -681,6 +681,12 @@ void ScriptEngine::runPendingInits () {
 	    );
 	}
     }
+
+    // music that plays already. The real program is silent if there is none
+    if (const auto& media = this->m_mediaSource.getMediaInfo (); !this->m_lastMedia.has_value ()
+	&& (media.playbackState != Media::MediaSource::Stopped || !media.title.empty ())) {
+	this->notifyMediaUpdate (media);
+    }
 }
 
 void ScriptEngine::tick () {
@@ -767,7 +773,14 @@ void ScriptEngine::notifyMediaUpdate (const Media::MediaSource::MediaInfo& media
     // set properties
     JS_SetPropertyStr (ctx, propertiesEvent, "title", JS_NewString (ctx, media.title.c_str ()));
     JS_SetPropertyStr (ctx, propertiesEvent, "artist", JS_NewString (ctx, media.artist.c_str ()));
+    JS_SetPropertyStr (ctx, propertiesEvent, "subTitle", JS_NewString (ctx, ""));
     JS_SetPropertyStr (ctx, propertiesEvent, "albumTitle", JS_NewString (ctx, media.album.c_str ()));
+    JS_SetPropertyStr (
+	ctx, propertiesEvent, "albumArtist",
+	JS_NewString (ctx, (media.albumArtist.empty () ? media.artist : media.albumArtist).c_str ())
+    );
+    JS_SetPropertyStr (ctx, propertiesEvent, "genres", JS_NewString (ctx, media.genres.c_str ()));
+    JS_SetPropertyStr (ctx, propertiesEvent, "contentType", JS_NewString (ctx, "audio"));
 
     JSValue playbackEvent = JS_NewObject (ctx);
 
@@ -775,8 +788,8 @@ void ScriptEngine::notifyMediaUpdate (const Media::MediaSource::MediaInfo& media
 
     JSValue mediaTimelineEvent = JS_NewObject (ctx);
 
-    JS_SetPropertyStr (ctx, mediaTimelineEvent, "position", JS_NewFloat64 (ctx, media.position));
-    JS_SetPropertyStr (ctx, mediaTimelineEvent, "duration", JS_NewFloat64 (ctx, media.duration));
+    JS_SetPropertyStr (ctx, mediaTimelineEvent, "position", JS_NewFloat64 (ctx, media.position / 1e6));
+    JS_SetPropertyStr (ctx, mediaTimelineEvent, "duration", JS_NewFloat64 (ctx, media.duration / 1e6));
 
     JSValue mediaThumbnailEvent = JS_NewObject (ctx);
 
@@ -784,16 +797,31 @@ void ScriptEngine::notifyMediaUpdate (const Media::MediaSource::MediaInfo& media
     JS_SetPropertyStr (ctx, mediaThumbnailEvent, "primaryColor", primaryColor);
     JS_SetPropertyStr (ctx, mediaThumbnailEvent, "secondaryColor", secondaryColor);
     JS_SetPropertyStr (ctx, mediaThumbnailEvent, "tertiaryColor", tertiaryColor);
+    JS_SetPropertyStr (ctx, mediaThumbnailEvent, "textColor", JS_DupValue (ctx, highContrastColor));
     JS_SetPropertyStr (ctx, mediaThumbnailEvent, "highContrastColor", highContrastColor);
 
+    // only what changed, scripts start transitions when they get one of these
+    const auto& last = this->m_lastMedia;
+    const auto changed = [&] (auto... fields) {
+	return !last.has_value () || ((std::invoke (fields, *last) != std::invoke (fields, media)) || ...);
+    };
+    using Info = Media::MediaSource::MediaInfo;
+    const std::tuple<const char*, JSValue, bool> events[] = {
+	{ "mediaPropertiesChanged", propertiesEvent,
+	  changed (&Info::title, &Info::artist, &Info::album, &Info::albumArtist, &Info::genres) },
+	{ "mediaPlaybackChanged", playbackEvent, changed (&Info::playbackState) },
+	{ "mediaTimelineChanged", mediaTimelineEvent, changed (&Info::position, &Info::duration) },
+	{ "mediaThumbnailChanged", mediaThumbnailEvent, changed (&Info::url) },
+    };
+
     for (auto& [key, module] : this->m_scriptModules) {
-	for (const auto& [name, event] :
-	     { std::pair { "mediaPropertiesChanged", propertiesEvent }, std::pair { "mediaPlaybackChanged", playbackEvent },
-	       std::pair { "mediaTimelineChanged", mediaTimelineEvent },
-	       std::pair { "mediaThumbnailChanged", mediaThumbnailEvent } }) {
-	    JS_FreeValue (ctx, this->run (key, module, name, JS_DupValue (ctx, event)));
+	for (const auto& [name, event, wanted] : events) {
+	    if (wanted) {
+		JS_FreeValue (ctx, this->run (key, module, name, JS_DupValue (ctx, event)));
+	    }
 	}
     }
+    this->m_lastMedia = media;
 
     // free all created objects as we don't keep a ref to them anymore
     JS_FreeValue (ctx, propertiesEvent);

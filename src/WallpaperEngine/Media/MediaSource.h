@@ -19,10 +19,13 @@ public:
 	std::string title;
 	std::string artist;
 	std::string album;
+	std::string albumArtist;
+	/** Separated by commas */
+	std::string genres;
 	std::optional<std::string> url;
+	/** Both in microseconds, as players give them */
 	double duration;
 	double position;
-	bool available;
     };
 
     explicit MediaSource (std::chrono::milliseconds updateInterval);
