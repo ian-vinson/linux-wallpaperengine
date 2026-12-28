@@ -6,7 +6,7 @@ HOME, runtime folder, D-Bus and Xwayland (web wallpapers need an X display), so 
 
   capture.py --out DIR --engine NAME=/path/to/linux-wallpaperengine [--engine ...] ID [ID ...]
 
-Writes DIR/<id>/<name>-<seconds>.png, <name>.log and <name>.json. Existing results are kept
+Writes DIR/<id>/<name>-<seconds>.png (or <name>.mp4 with --clip), <name>.log and <name>.json. Existing results are kept
 unless --force is given, so an interrupted run can be resumed.
 """
 import argparse, json, os, shutil, signal, subprocess, sys, tempfile, threading, time
@@ -130,7 +130,10 @@ def inside(job):
                     break
                 time.sleep(0.1)
             origin = time.monotonic()
-            for at in job["times"]:
+            if job["clip"]:
+                nudge(pointer, job["pointer"])
+                record(bus, job, out, result, origin)
+            for at in job["times"] if not job["clip"] else ():
                 # KWin takes the title bar away shortly after the first frame, so once isn't enough
                 while (left := origin + at - time.monotonic()) > 0:
                     if time.monotonic() - origin < 1:
@@ -153,6 +156,23 @@ def inside(job):
     (out / f"{job['name']}.json").write_text(json.dumps(result))
 
 
+def record(bus, job, out, result, origin):
+    """A clip instead of stills, with the time every frame was taken"""
+    first, result["clock"] = screen(bus), []
+    clip = subprocess.Popen(
+        ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "{}x{}".format(*first.size),
+         "-r", str(job["fps"]), "-i", "-", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", str(out / f"{job['name']}.mp4")],
+        stdin=subprocess.PIPE)
+    result["size"] = first.size
+    for frame in range(int(job["clip"] * job["fps"])):
+        time.sleep(max(0, origin + frame / job["fps"] - time.monotonic()))
+        image = screen(bus)
+        result["clock"].append(round(time.monotonic() - origin, 4))
+        clip.stdin.write(image.tobytes())
+    clip.stdin.close()
+    clip.wait()
+
+
 def outside(args, name, binary, wallpaper):
     out = args.out / wallpaper
     out.mkdir(parents=True, exist_ok=True)
@@ -165,7 +185,7 @@ def outside(args, name, binary, wallpaper):
         (tmp / "bus.conf").write_text(BUS.format(run=tmp / "run"))
         width, height = args.size
         job = {
-            "name": name, "out": str(out), "times": args.times, "load_timeout": args.load_timeout,
+            "name": name, "out": str(out), "times": args.times, "clip": args.clip, "fps": args.fps, "load_timeout": args.load_timeout,
             "pointer": args.pointer or [width / 2, height / 2],
             "cmd": [binary, "--silent", "--noautomute", "--no-audio-processing", "--fps", str(args.fps),
                     "--assets-dir", str(ASSETS), "--window", f"0x0x{width}x{height}", *args.extra, str(WORKSHOP / wallpaper)],
@@ -177,7 +197,7 @@ def outside(args, name, binary, wallpaper):
         session.chmod(0o700)
         env = private.environment(tmp, NO_AT_BRIDGE="1", vblank_mode="0", QT_LOGGING_RULES="*=false",
                                   KWIN_SCREENSHOT_NO_PERMISSION_CHECKS="1")
-        limit = args.load_timeout + args.times[-1] + 20
+        limit = args.load_timeout + max(args.times[-1], args.clip) + 20
         process = private.session(
             ["dbus-run-session", "--config-file", str(tmp / "bus.conf"), "--", "kwin_wayland", "--virtual", "--xwayland",
              "--width", str(width), "--height", str(height), "--no-lockscreen", "--no-global-shortcuts",
@@ -206,6 +226,7 @@ def main():
     parser.add_argument("--size", type=lambda s: tuple(int(x) for x in s.split("x")), default=(1280, 720))
     parser.add_argument("--pointer", type=lambda s: [float(x) for x in s.split(",")], help="X,Y of the still mouse (default: centre)")
     parser.add_argument("--fps", type=int, default=30)
+    parser.add_argument("--clip", type=float, default=0, help="record this many seconds as NAME.mp4 instead of stills")
     parser.add_argument("--jobs", type=int, default=6)
     parser.add_argument("--load-timeout", type=float, default=15)
     parser.add_argument("--extra", action="append", default=[], help="extra engine argument, e.g. --extra=--set-property=x=1")

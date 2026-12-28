@@ -12,7 +12,7 @@ invisible KWin with a private HOME; the real home folder is mounted read-only. I
 running Steam client, as a normal start would. Nothing in the program is inspected or changed:
 it is started, told to open a wallpaper in a window, and that window is recorded.
 
-Writes DIR/<id>/ref-<seconds>.png, ref.mp4 and ref.json. Each run handles all IDs in one session;
+Writes DIR/<id>/ref-<seconds>.png, ref.mp4 and ref.json, which has the time of every frame of the clip. Each run handles all IDs in one session;
 finished ones are kept, so a crash only costs the wallpaper that was being recorded.
 """
 import argparse, json, os, shutil, signal, subprocess, sys, tempfile, threading, time
@@ -132,7 +132,7 @@ def inside(job):
                     ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{width}x{height}",
                      "-r", str(job["rate"]), "-i", "-", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", str(out / "ref.mp4")],
                     stdin=subprocess.PIPE)
-                stills, missed, moves = list(job["times"]), 0, list(job["moves"])
+                stills, missed, moves, clock = list(job["times"]), 0, list(job["moves"]), []
                 for frame in range(int(job["clip"] * job["rate"])):
                     time.sleep(max(0, origin + frame / job["rate"] - time.monotonic()))
                     if moves and time.monotonic() - origin >= moves[0][0]:
@@ -143,17 +143,18 @@ def inside(job):
                         missed += 1
                         continue
                     clip.stdin.write(image.tobytes())
+                    clock.append(round(time.monotonic() - origin, 4))
                     if stills and time.monotonic() - origin >= stills[0]:
                         image.save(out / f"ref-{stills[0]:g}.png")
                         result["times"].append(stills.pop(0))
                 clip.stdin.close()
                 clip.wait()
-                result["frames_missed"] = missed
+                result["frames_missed"], result["clock"] = missed, clock
             else:
                 result["error"] = "no picture"
                 capture.screen(bus).save(out / "ref-failed.png")
             (out / "ref.json").write_text(json.dumps(result))
-            print(wallpaper, project.get("type"), json.dumps(result), flush=True)
+            print(wallpaper, project.get("type"), json.dumps({k: v for k, v in result.items() if k != "clock"}), flush=True)
             pointer.move(ORIGIN[0] + width / 2, ORIGIN[1] + height / 2)
             send("runinprefix", "-control", "closeWallpaper", "-location", name)
             wait_for(lambda: (w := window(bus)) is None or w.size != (width, height), 5)
