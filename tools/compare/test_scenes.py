@@ -10,7 +10,8 @@ has a zoom of its own and one of a camera, and "shaken" stands still where the c
 systems with a start time, a color, children, a rope and a trail. "scripted" has scripts on the settings of the scene,
 "glowing" a glow that a script switches on, with the brightness measured in a recording, "started" dots that are there
 before a script changes their size, "answering" a square for
-everything scripts have to find, "layered" the colors of layers with effects and "written" those of texts. "paged" is a web page
+everything scripts have to find, "layered" the colors of layers with effects and "written" those of texts. "timed" has the events of
+animations and timelines that share their pace. "paged" is a web page
 with a square for everything pages are given. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
 never touches the real desktop.
 """
@@ -489,7 +490,7 @@ PUPPETS = [
 ]
 
 
-def puppet():
+def puppet(events=()):
     """A square on two bones. The second one is 10 pixels to the right and turns by a radian in a second"""
     def floats(*values):
         return struct.pack(f"<{len(values)}f", *values)
@@ -508,7 +509,8 @@ def puppet():
         for bone in (0, 1):
             data += ints(0, 11 * 36)
             data += b"".join(floats(10 * bone, 0, 0, 0, 0, bone * frame / 10, 1, 1, 1) for frame in range(11))
-        return data + bytes(36)
+        data += bytes(32) + ints(len(events))
+        return data + b"".join(floats(frame / 10) + text(json.dumps({"frame": frame, "name": name})) for name, frame in events)
 
     corners = [(-50, -50, 0), (50, -50, 0), (50, 50, 1), (-50, 50, 1)]
     vertices = b"".join(floats(x, y, 0, 0, 0, 1, 1, 0, 0, 1) + ints(bone, 0, 0, 0)
@@ -674,11 +676,15 @@ export function init(value) {
         "renderer": [{"id": 6, "name": "sprite"}], "maxcount": 100, "material": "materials/dot.json"}),
         ("materials/dot.json", {"passes": [{"shader": "genericparticle", "blending": "translucent", "cullmode": "nocull",
                                             "depthtest": "disabled", "depthwrite": "disabled", "textures": ["util/white"]}]}),
-        ("models/bent.json", {"width": 100, "height": 100, "material": "materials/bent.json", "puppet": "models/bent_puppet.mdl"}),
-        ("models/bent_puppet.mdl", puppet()),
-        ("materials/bent.json", {"passes": [{"shader": "genericimage4", "blending": "translucent", "cullmode": "nocull", "combos": {},
-                                             "depthtest": "disabled", "depthwrite": "disabled", "textures": ["util/white"]}]})])
+        *bent_files()])
     return expected
+
+
+def bent_files(events=()):
+    return [("models/bent.json", {"width": 100, "height": 100, "material": "materials/bent.json", "puppet": "models/bent_puppet.mdl"}),
+            ("models/bent_puppet.mdl", puppet(events)),
+            ("materials/bent.json", {"passes": [{"shader": "genericimage4", "blending": "translucent", "cullmode": "nocull", "combos": {},
+                                                 "depthtest": "disabled", "depthwrite": "disabled", "textures": ["util/white"]}]})]
 
 
 def effect(name, shader):
@@ -783,6 +789,93 @@ setTimeout(() => { open('frame.html'); alert('nobody answers'); location.href = 
 </script>"""
 
 
+def timed(folder):
+    """Events of timelines, effects and puppets, timelines that share their pace, and where scripts find them"""
+    key = {"back": {"enabled": False}, "front": {"enabled": False}}
+
+    def timeline(value, events="abc", mode="loop", channels=((0, 30), (0, 0), (0, 0)), **options):
+        places = {"a": 0, "b": 10, "c": 30}
+        return {"value": value, "animation": {
+            **{f"c{i}": [{"frame": frame, "value": channel[frame // 30], **key} for frame in (0, 30)]
+               for i, channel in enumerate(channels)},
+            "options": {"fps": 30, "length": 30, "mode": mode, "events": [{"name": n, "frame": places[n]} for n in events],
+                        **options}}}
+
+    def heard(name, more=""):
+        return "let time = 0, step = 0; const note = text => { shared['%s'] = (shared['%s'] || '') + text; };\n" \
+               "export function animationEvent(event) { note(event.name); }\n" \
+               "export function update() { time += engine.frametime; const mine = thisObject.getAnimation && thisObject.getAnimation(); %s }" \
+               % (name, name, more)
+
+    def solid(identifier, name, origin, **settings):
+        return {"id": identifier, "name": name, "image": "models/util/solidlayer.json", "size": "20 20", "origin": origin,
+                "color": "0 0 0", **settings}
+
+    def noting(identifier, name, more="", **options):
+        return solid(identifier, name, {**timeline("0 0 0", **options), "script": heard(name, more)})
+
+    who = lambda name, value: {"value": value, "script":
+                               f"export function animationEvent(event) {{ (shared.who = shared.who || []).push('{name}' + event.name); }}"}
+    fading = faded({**timeline(1.0, "b", "single", ((1, 0),), name="fading"), **who("setting", 1.0)})
+    fading[0]["visible"] = who("effect", True)
+    begin = "let first = true; export function update(value) { if (first) shared.begin = value.x === 0 && engine.frametime < 0.05; " \
+            "first = false; }"
+    given = "export function animationEvent(event, value) { shared.given = value.x > 9 && value.x < 12 && event.frame === 10; " \
+            "return new Vec3(500, 0, 0); }\n" \
+            "export function update(value) { if (value.x === 500) shared.kept = true; }"
+    pace = "let good = 0; export function update(value) { good = Math.abs(value.x - thisLayer.origin.x) < 0.01 ? good + 1 : -999; " \
+           "shared.pace = good > 20; }"
+    find = """export function update() {
+    const layer = thisScene.getLayer('Fading'), material = layer.getEffect(0).getMaterial(0);
+    shared.byName = !!material.getAnimation('fading') && !!material.getAnimation('alpha');
+    shared.elsewhere = layer.getAnimation('fading') === null && thisScene.getAnimation('fading').name === 'fading';
+    const paced = thisScene.getLayer('Paced');
+    shared.together = paced.getAnimation('scale') === paced.getAnimation('origin') && paced.getAnimation('scale').name === 'pace';
+}"""
+    puppets = lambda identifier, name, animation, visible=True, rate=1.0: {
+        "id": identifier, "name": name, "image": "models/bent.json", "origin": "-900 300 0", "size": "100 100",
+        "alpha": {"value": 1.0, "script": heard(name)},
+        "animationlayers": [{"id": 1, "animation": animation, "name": "one", "additive": False, "blend": 1.0, "rate": rate,
+                             "visible": {"value": visible, "script": heard(name + " part")}}]}
+    objects = [
+        noting(1, "loop"), noting(2, "mirror", mode="mirror"), noting(3, "single", mode="single"),
+        noting(4, "waiting", mode="single", startpaused=True),
+        noting(5, "onto", "if (time > 0.1 && !step++) mine.setFrame(10);", mode="single"),
+        noting(6, "over", "if (time > 0.1 && !step++) mine.setFrame(20);", mode="single"),
+        noting(7, "back", "mine.rate = -1;"),
+        noting(8, "again", "if (time > 1.1 && !step++) { note(' '); mine.play(); }", mode="single"),
+        noting(9, "end", "if (time > 0.1 && !step++) mine.setFrame(99);", mode="single"),
+        solid(10, "Fading", who("layer", "-500 0 0"), effects=fading),
+        solid(11, "Other", who("other", "-500 0 0")),
+        solid(12, "Begin", {**timeline("0 0 0"), "script": begin}),
+        solid(13, "Given", {**timeline("0 0 0", "b", "single"), "script": given}),
+        solid(14, "Paced", timeline("0 0 0", mode="mirror", name="pace", children=[{"key": "scale"}]),
+              scale={**timeline("1 1 1", length=7, parent={"key": "origin"}), "script": pace}),
+        solid(15, "Find", {"value": "-500 0 0", "script": find}),
+        puppets(20, "puppet", 1, rate=2.0), puppets(21, "still", 1, visible=False),
+    ]
+    starts = {"loop": "abcab", "mirror": "abcb", "back": "aacb", "puppet": "pqpq", "puppet part": "pqpq"}
+    whole = {"single": "abc", "onto": "abc", "over": "ac", "end": "ac"}
+    answers = [f"(shared['{name}'] || '').startsWith('{text}')" for name, text in {**starts, "again": "abc ab"}.items()]
+    answers += [f"shared['{name}'] === '{text}'" for name, text in whole.items()]
+    answers += [f"shared['{name}'] === undefined" for name in ("waiting", "still", "still part")]
+    answers += ["shared.who.join() === 'layerb,effectb,settingb'"]
+    answers += [f"shared.{name} === true" for name in ("begin", "given", "kept", "pace", "byName", "elsewhere", "together")]
+    expected = {}
+    for index, answer in enumerate(answers):
+        x = 30 + index * 30
+        objects.append(solid(100 + index, f"Answer {index}", f"{x} 600 0"))
+        objects[-1]["color"] = {"value": "0 0 1", "script": f"export function update() {{ return {answer} ? "
+                                                            "new Vec3(0, 1, 0) : new Vec3(1, 0, 0); }"}
+        expected[x, 120] = GREEN
+    save(folder, {
+        "version": 1,
+        "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}, "clearcolor": "0 0 0"},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"}, "objects": objects,
+    }, effect("fade", FADE) + bent_files([("q", 4), ("p", 0)]))
+    return expected
+
+
 def paged(folder):
     """A web page with a square for everything pages are given"""
     names = ["options", "general", "media", "utilities", "random", "space", "case", "letters", "sound", "frame", "place",
@@ -813,7 +906,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
         scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, started, answering,
-                  layered, written, paged)
+                  layered, written, paged, timed)
         expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
         subprocess.run([sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
                         f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "8", "--force", "--pointer", "320,360",

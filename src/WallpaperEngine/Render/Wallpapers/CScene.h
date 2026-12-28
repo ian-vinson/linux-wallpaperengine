@@ -133,6 +133,14 @@ public:
     /** @return The timeline that sets the pace for this one, which is the same one unless it shares it with another */
     [[nodiscard]] Timeline& getLeader (Timeline& timeline);
 
+    /** An event that an animation of a layer has passed */
+    struct PassedEvent {
+	const CObject* object = nullptr;
+	Data::Model::AnimationEvent event;
+    };
+    /** @return The events since the last call */
+    [[nodiscard]] std::vector<PassedEvent> takePassedEvents () { return std::exchange (this->m_passedEvents, {}); }
+
 protected:
     void renderFrame (const glm::ivec4& viewport) override;
     void updateMouse (const glm::ivec4& viewport);
@@ -181,6 +189,7 @@ private:
     std::vector<DynamicValue*> m_scriptedValues = {};
     std::vector<Timeline> m_timelines = {};
     int m_lastTimeline = 0;
+    std::vector<PassedEvent> m_passedEvents = {};
     /** What scripts gave for the layers they made */
     std::map<int, Data::JSON::JSON> m_dynamicDefinitions = {};
     glm::vec2 m_mousePosition = {};

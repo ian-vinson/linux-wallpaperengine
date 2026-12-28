@@ -8,6 +8,7 @@ globalThis.localStorage = globalThis.localStorage || {
   remove(key) { delete this.__data[String(key)]; },
   clear() { this.__data = Object.create(null); }
 };
+globalThis.AnimationEvent = globalThis.AnimationEvent || class AnimationEvent {};
 globalThis.MediaPlaybackEvent = globalThis.MediaPlaybackEvent || {
   PLAYBACK_STOPPED: 0,
   PLAYBACK_PLAYING: 1,

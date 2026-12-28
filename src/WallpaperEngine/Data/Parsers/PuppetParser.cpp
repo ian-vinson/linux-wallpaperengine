@@ -10,9 +10,12 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
+#include "DynamicValueParser.h"
+#include "WallpaperEngine/Data/JSON.h"
 #include "WallpaperEngine/Logging/Log.h"
 
 using namespace WallpaperEngine::Data::Parsers;
+using WallpaperEngine::Data::JSON::JSON;
 
 namespace {
 /** section names are 8 characters and a terminator, e.g. "MDLV0023" */
@@ -224,7 +227,32 @@ size_t findAnimation (const std::vector<char>& data, const size_t from) {
     return data.size ();
 }
 
+/** The events of an animation are texts in JSON, somewhere between its keyframes and the next animation */
+std::vector<WallpaperEngine::Data::Model::AnimationEvent>
+readEvents (const std::vector<char>& data, const size_t from, const size_t to) {
+    constexpr std::string_view Start = "{\"";
+    const std::string_view view (data.data (), to);
+    std::vector<WallpaperEngine::Data::Model::AnimationEvent> events;
+
+    for (size_t offset = view.find (Start, from); offset != std::string_view::npos; offset = view.find (Start, offset)) {
+	const auto text = view.substr (offset, view.substr (offset).find ('\0'));
+	offset += Start.size ();
+
+	if (const auto json = JSON::parse (text, nullptr, false); json.is_object ()) {
+	    if (auto event = DynamicValueParser::parseAnimationEvent (json); event.has_value ()) {
+		events.push_back (std::move (*event));
+		offset += text.size () - Start.size ();
+	    }
+	}
+    }
+
+    std::ranges::stable_sort (events, {}, &WallpaperEngine::Data::Model::AnimationEvent::frame);
+    return events;
+}
+
 void readAnimations (const std::vector<char>& data, Cursor& cursor, PuppetModel& model) {
+    // the section after this one can have texts of the same kind
+    const size_t end = findMarker (data, "MDLE", cursor.offset ());
     cursor.next<uint32_t> (); // offset of the next section
     const auto count = cursor.next<uint32_t> ();
 
@@ -263,6 +291,8 @@ void readAnimations (const std::vector<char>& data, Cursor& cursor, PuppetModel&
 	}
 
 	if (usable) {
+	    animation.events
+		= readEvents (data, cursor.offset (), std::min (end, findAnimation (data, cursor.offset ())));
 	    model.animations.push_back (std::move (animation));
 	}
     }

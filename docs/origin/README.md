@@ -113,3 +113,4 @@ Compared with Wallpaper Engine and left out because no wallpaper visibly improve
 | Web: data that is kept | Wallpaper Engine's public documentation: `localStorage` stays after a restart. Ours is kept for each wallpaper, not for each monitor |
 | Web: sound only after the options | 893418273 calculated with an option it did not have yet, and its circle never appeared. In the running program it does |
 | Timelines that share their pace, finding them by property, playing mirrored and backwards | Wallpaper Engine's public documentation, and scenes of our own in the running program whose scripts report every frame |
+| Events of timelines and puppet animations | Wallpaper Engine's public documentation for what scripts get. When they come, in which order and for which scripts: scenes of our own in the running program (loops, mirrored, once, backwards, jumps, pauses). Where puppet files have them: the files of 3463692991 and 3253330537 |

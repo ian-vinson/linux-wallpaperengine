@@ -11,6 +11,8 @@
 /**
  * Reads the .mdl file of a puppet warp layer and poses it. No rendering in here, so it can be tested alone.
  */
+#include "WallpaperEngine/Data/Model/AnimationTimeline.h"
+
 namespace WallpaperEngine::Data::Parsers {
 struct PuppetKeyframe {
     glm::vec3 position = {};
@@ -43,6 +45,8 @@ struct PuppetAnimation {
     float fps = 30.0f;
     /** keyframes indexed [bone][frame], every bone has the same (non-zero) number of frames */
     std::vector<std::vector<PuppetKeyframe>> tracks = {};
+    /** Sorted by frame */
+    std::vector<Data::Model::AnimationEvent> events = {};
 
     /**
      * @return The (fractional) keyframe shown after the given time in seconds

@@ -136,6 +136,21 @@ std::vector<AnimationKeyframe> parseChannel (const WallpaperEngine::Data::Parser
 }
 } // namespace
 
+std::optional<AnimationEvent> DynamicValueParser::parseAnimationEvent (const json& data) {
+    if (!data.is_object ()) {
+	return std::nullopt;
+    }
+
+    const auto nameIt = data.optional ("name");
+    const auto frameIt = data.optional ("frame");
+
+    if (!nameIt.has_value () || !nameIt->is_string () || !frameIt.has_value () || !frameIt->is_number ()) {
+	return std::nullopt;
+    }
+
+    return AnimationEvent { .name = nameIt->get<std::string> (), .frame = frameIt->get<float> () };
+}
+
 AnimationTimeline DynamicValueParser::parseAnimation (const json& data, const glm::vec4& baseValue) {
     AnimationTimeline timeline;
     timeline.baseValue = baseValue;
@@ -168,6 +183,15 @@ AnimationTimeline DynamicValueParser::parseAnimation (const json& data, const gl
 	    if (const auto keyIt = parentIt->optional ("key"); keyIt.has_value () && keyIt->is_string ()) {
 		timeline.parent = keyIt->get<std::string> ();
 	    }
+	}
+
+	if (const auto eventsIt = optionsIt->optional ("events"); eventsIt.has_value () && eventsIt->is_array ()) {
+	    for (const auto& event : *eventsIt) {
+		if (auto parsed = parseAnimationEvent (event); parsed.has_value ()) {
+		    timeline.events.push_back (std::move (*parsed));
+		}
+	    }
+	    std::ranges::stable_sort (timeline.events, {}, &AnimationEvent::frame);
 	}
 
 	if (modeIt.has_value () && modeIt->is_string ()) {

@@ -177,6 +177,8 @@ private:
 
     void notifyMediaUpdate (const Media::MediaSource::MediaInfo& media);
 
+    void sendAnimationEvents ();
+
     // Cursor event dispatch, called once per tick().
     void dispatchCursorEvents ();
 

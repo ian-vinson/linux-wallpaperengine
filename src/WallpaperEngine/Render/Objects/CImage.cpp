@@ -450,7 +450,9 @@ const PuppetAnimation* CImage::findAnimation (const size_t layer) const {
     return this->m_puppet.findAnimation (static_cast<uint32_t> (settings.animation->value->getInt ()));
 }
 
-void CImage::advanceAnimationLayers (const float seconds) {
+std::vector<AnimationEvent> CImage::advanceAnimationLayers (const float seconds) {
+    std::vector<AnimationEvent> events;
+
     for (size_t i = 0; i < this->m_layerPlayback.size (); i++) {
 	auto& state = this->m_layerPlayback[i];
 	const auto& layer = *this->getImage ().animationLayers[i];
@@ -462,7 +464,22 @@ void CImage::advanceAnimationLayers (const float seconds) {
 
 	const double passed = std::exchange (state.started, true) ? seconds * layer.rate->value->getFloat () : 0.0;
 	state.position += passed;
+
+	if (const auto* animation = this->findAnimation (i); animation != nullptr && !animation->events.empty ()) {
+	    const auto mode = animation->mode == PuppetPlayMode::Single ? AnimationMode::Single
+		: animation->mode == PuppetPlayMode::Mirror		? AnimationMode::Mirror
+									: AnimationMode::Loop;
+	    std::ranges::move (
+		state.passed.advance (
+		    passed * animation->fps, mode, static_cast<double> (animation->tracks.front ().size () - 1),
+		    animation->events
+		),
+		std::back_inserter (events)
+	    );
+	}
     }
+
+    return events;
 }
 
 bool CImage::isAnimationLayerPlaying (const size_t layer) const {
@@ -486,6 +503,7 @@ void CImage::playAnimationLayer (const size_t layer) {
     if (state.playing) {
 	// it came to its end
 	state.position = 0.0;
+	state.passed = {};
     }
     state.playing = true;
 }
@@ -519,6 +537,8 @@ void CImage::setAnimationLayerFrame (const size_t layer, const float frame) {
     if (const auto* animation = this->findAnimation (layer); animation != nullptr && animation->fps > 0.0f) {
 	auto& state = this->m_layerPlayback[layer];
 	state.position = frame / animation->fps;
+	state.passed.jump (frame);
+	state.passed.playing = true;
     }
 }
 

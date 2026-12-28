@@ -63,8 +63,8 @@ public:
     [[nodiscard]] bool isAnimationLayerPlaying (size_t layer) const;
     [[nodiscard]] float getAnimationLayerFrame (size_t layer) const;
     void setAnimationLayerFrame (size_t layer, float frame);
-    /** Lets the visible ones go on, called once per frame */
-    void advanceAnimationLayers (float seconds);
+    /** Lets the visible ones go on, called once per frame. @return The events they passed */
+    std::vector<Data::Model::AnimationEvent> advanceAnimationLayers (float seconds);
     /** How often it came to its end since it started */
     [[nodiscard]] int getAnimationLayerEnds (size_t layer) const;
     [[nodiscard]] const Data::Parsers::PuppetModel& getPuppet () const { return this->m_puppet; }
@@ -135,6 +135,8 @@ private:
 	bool playing = true;
 	/** The first frame shows where it begins, however long loading took */
 	bool started = false;
+	/** The same place, for the events on the way */
+	Data::Model::AnimationPosition passed = {};
     };
     std::vector<LayerPlayback> m_layerPlayback = {};
 

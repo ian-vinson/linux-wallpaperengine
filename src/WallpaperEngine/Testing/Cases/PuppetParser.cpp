@@ -207,6 +207,21 @@ TEST_CASE ("Additive animations put a puppet together only once") {
     CHECK (near (model.pose ({ { first, 0.0f, 1.0f, true }, { second, 0.0f, 1.0f, true } })[2], { 50, -20 }));
 }
 
+TEST_CASE ("The events of puppet animations are read") {
+    File file;
+    file.text ("MDLV0023").add<uint32_t> (0x180000f).mesh (0x180000f).skeleton ("{\"ik\":1}");
+    file.text ("MDLA0006").add<uint32_t> (0).add<uint32_t> (2).animation (7, "loop", 0.0f, 3).add (glm::vec4 (0.0f));
+    file.add<uint32_t> (2).add (0.2f).text ("{\"frame\":2,\"name\":\"end\"}").add (0.1f).text ("{\"frame\":1,\"name\":\"middle\"}");
+    file.animation (9, "mirror", 0.0f, 3).add (glm::vec4 (0.25f)).text ("MDLE0001").text ("{\"frame\":1,\"name\":\"other\"}");
+    const auto model = PuppetModel::parse (file.data);
+
+    REQUIRE (model.animations.size () == 2);
+    REQUIRE (model.findAnimation (7)->events.size () == 2);
+    CHECK (model.findAnimation (7)->events[0].name == "middle");
+    CHECK (model.findAnimation (7)->events[1].frame == 2.0f);
+    CHECK (model.findAnimation (9)->events.empty ());
+}
+
 TEST_CASE ("Puppet play modes") {
     PuppetAnimation animation { .fps = 10.0f, .tracks = { std::vector<PuppetKeyframe> (5) } };
     const auto at = [&animation] (const float time, const float rate = 1.0f) {

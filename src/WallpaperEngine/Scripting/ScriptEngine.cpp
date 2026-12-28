@@ -785,12 +785,30 @@ void ScriptEngine::tick () {
 
     this->m_engineObject->tick ();
     this->runEndedCallbacks ();
+    this->sendAnimationEvents ();
 
     for (auto& [key, module] : this->m_scriptModules) {
 	this->runForValue (key, module, "update");
     }
 
     this->dispatchCursorEvents ();
+}
+
+// measured in the real program: every script on the layer gets these, also those of its effects, whatever the animation
+// belongs to. What they return is the new value of theirs
+void ScriptEngine::sendAnimationEvents () {
+    for (const auto& [object, event] : this->m_scene.takePassedEvents ()) {
+	for (auto& [key, module] : this->m_scriptModules) {
+	    if (module.owner.object != object) {
+		continue;
+	    }
+
+	    const JSValue data = JS_NewObject (this->m_context);
+	    JS_SetPropertyStr (this->m_context, data, "frame", JS_NewFloat64 (this->m_context, event.frame));
+	    JS_SetPropertyStr (this->m_context, data, "name", JS_NewString (this->m_context, event.name.c_str ()));
+	    this->runForValue (key, module, "animationEvent", data);
+	}
+    }
 }
 
 void ScriptEngine::dispatchCursorEvents () {

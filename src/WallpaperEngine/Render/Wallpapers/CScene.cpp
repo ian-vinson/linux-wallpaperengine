@@ -648,12 +648,16 @@ void CScene::tickAnimations () {
 
 	const auto& animation = *timeline.value->getAnimation ();
 	const double frames = std::exchange (timeline.started, true) ? delta * timeline.rate * animation.fps : 0.0;
-	timeline.position.advance (frames, animation.mode, animation.length);
+	for (auto& event : timeline.position.advance (frames, animation.mode, animation.length, animation.events)) {
+	    this->m_passedEvents.push_back ({ .object = timeline.object, .event = std::move (event) });
+	}
     }
 
     for (const auto& [id, object] : this->m_objects) {
 	if (auto* image = dynamic_cast<Objects::CImage*> (object); image != nullptr) {
-	    image->advanceAnimationLayers (static_cast<float> (delta));
+	    for (auto& event : image->advanceAnimationLayers (static_cast<float> (delta))) {
+		this->m_passedEvents.push_back ({ .object = image, .event = std::move (event) });
+	    }
 	}
     }
 
@@ -695,6 +699,7 @@ void CScene::tickAnimations () {
 
 void CScene::forgetObjectAnimations (const CObject& object) {
     std::erase_if (this->m_timelines, [&object] (const Timeline& timeline) { return timeline.object == &object; });
+    std::erase_if (this->m_passedEvents, [&object] (const PassedEvent& passed) { return passed.object == &object; });
 }
 
 ScriptEngine& CScene::getScriptEngine () const { return *this->m_scriptEngine; }

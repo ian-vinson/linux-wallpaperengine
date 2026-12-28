@@ -82,3 +82,92 @@ TEST_CASE ("The handles of keys bend the way between them") {
     CHECK (curve (handle (1, 0), handle (-1, 0), true).evaluate (1.3).x == near (893.3));
     CHECK (curve (handle (.5f, 300), handle (-1, 0), true).evaluate (1.1).x == near (1044.7));
 }
+
+TEST_CASE ("The events of timelines are read") {
+    const JSON data = { { "options",
+			  { { "mode", "loop" },
+			    { "parent", { { "key", "origin" } } },
+			    { "events",
+			      { { { "frame", 20 }, { "name", "late" } },
+				{ { "frame", 10 }, { "name", "early" } },
+				{ { "frame", "x" }, { "name", "broken" } },
+				nullptr } } } } };
+    const auto result = DynamicValueParser::parseAnimation (data, glm::vec4 (0.0f));
+
+    REQUIRE (result.events.size () == 2);
+    CHECK (result.events[0].name == "early");
+    CHECK (result.events[1].frame == 20.0f);
+    CHECK (result.parent == "origin");
+}
+
+// what scripts in the real program were told, with events at both ends and in between
+TEST_CASE ("Animations tell which events they passed") {
+    const std::vector<AnimationEvent> events
+	= { { .name = "a", .frame = 0 }, { .name = "x", .frame = 10 }, { .name = "w", .frame = 10 }, { .name = "c", .frame = 30 } };
+    const auto go = [&events] (AnimationPosition& position, const double frames, const AnimationMode mode) {
+	std::string names;
+	for (const auto& event : position.advance (frames, mode, 30.0, events)) {
+	    names += event.name;
+	}
+	return names;
+    };
+
+    SECTION ("loop") {
+	AnimationPosition position;
+	CHECK (go (position, 0, AnimationMode::Loop) == "a");
+	CHECK (go (position, 0, AnimationMode::Loop).empty ());
+	CHECK (go (position, 9.5, AnimationMode::Loop).empty ());
+	CHECK (go (position, 0.5, AnimationMode::Loop) == "xw");
+	CHECK (go (position, 1, AnimationMode::Loop).empty ());
+	CHECK (go (position, 20, AnimationMode::Loop) == "ca");
+	CHECK (position.frame == Catch::Approx (1.0));
+	CHECK (go (position, 60, AnimationMode::Loop) == "xwcaxwca");
+	CHECK (go (position, -2, AnimationMode::Loop) == "ac");
+	CHECK (position.frame == Catch::Approx (29.0));
+    }
+    SECTION ("exactly the end of a loop is its beginning") {
+	AnimationPosition position;
+	CHECK (go (position, 30, AnimationMode::Loop) == "axwca");
+	CHECK (position.frame == 0.0);
+	CHECK (go (position, 1, AnimationMode::Loop).empty ());
+    }
+    SECTION ("mirror") {
+	AnimationPosition position;
+	CHECK (go (position, 31, AnimationMode::Mirror) == "axwc");
+	CHECK (position.reversed);
+	CHECK (go (position, 30, AnimationMode::Mirror) == "xwa");
+	CHECK (position.frame == Catch::Approx (1.0));
+	// it keeps its direction
+	CHECK (go (position, 31, AnimationMode::Mirror) == "xwc");
+	position.jump (5);
+	CHECK (go (position, 1, AnimationMode::Mirror).empty ());
+	CHECK (position.frame == Catch::Approx (4.0));
+    }
+    SECTION ("single") {
+	AnimationPosition position;
+	CHECK (go (position, 99, AnimationMode::Single) == "axwc");
+	CHECK (position.frame == 30.0);
+	CHECK_FALSE (position.playing);
+	CHECK (go (position, 1, AnimationMode::Single).empty ());
+    }
+    SECTION ("jumps") {
+	AnimationPosition position;
+	position.jump (10);
+	CHECK (go (position, 1, AnimationMode::Single) == "xw");
+	position.jump (20);
+	CHECK (go (position, 1, AnimationMode::Single).empty ());
+	position.jump (99);
+	CHECK (go (position, 1, AnimationMode::Single) == "c");
+	position = {};
+	position.jump (95);
+	CHECK (go (position, 6, AnimationMode::Loop) == "xw");
+	position.jump (-5);
+	CHECK (go (position, 6, AnimationMode::Loop) == "ca");
+    }
+    SECTION ("nothing to go through") {
+	AnimationPosition position;
+	CHECK (position.advance (5, AnimationMode::Loop, 0.0, events).empty ());
+	CHECK (position.playing);
+	CHECK (go (position, 1e9, AnimationMode::Loop).size () < 100);
+    }
+}

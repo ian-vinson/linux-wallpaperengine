@@ -75,6 +75,8 @@ struct AnimationTimeline {
     bool startPaused = false;
     /** Glides from the last keyframe back to the first one, which it reaches at the very end */
     bool wrapLoop = false;
+    /** Sorted by frame */
+    std::vector<AnimationEvent> events = {};
     /** The property next to this one whose timeline sets the pace for both, empty if it has its own */
     std::string parent = {};
     /** The property's static "value" field, snapshotted at parse time -- added back in when
