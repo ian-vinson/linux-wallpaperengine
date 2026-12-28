@@ -1,6 +1,7 @@
 #include "EffectParser.h"
 #include "MaterialParser.h"
 
+#include "WallpaperEngine/Data/Builders/VectorBuilder.h"
 #include "WallpaperEngine/Data/Model/DynamicValue.h"
 #include "WallpaperEngine/Data/Model/Effect.h"
 #include "WallpaperEngine/Data/Model/Material.h"
@@ -8,6 +9,7 @@
 #include "WallpaperEngine/FileSystem/Container.h"
 
 using namespace WallpaperEngine::Data::Parsers;
+using namespace WallpaperEngine::Data::Builders;
 using namespace WallpaperEngine::Data::Model;
 
 EffectUniquePtr EffectParser::load (const Project& project, const std::string& filename) {
@@ -104,12 +106,25 @@ std::vector<FBOUniquePtr> EffectParser::parseFBOs (const JSON& it) {
     }
 
     for (const auto& cur : it) {
+	const auto width = cur.optional ("width");
+	const auto height = cur.optional ("height");
+	const auto fit = cur.optional ("fit");
+	const auto clear = cur.optional ("clear");
+	const auto isNumber = [] (const auto& value) { return value.has_value () && value->is_number (); };
+
 	result.push_back (
 	    std::make_unique<FBO> (FBO {
 		.name = cur.require<std::string> ("name", "FBO must have a name"),
 		.format = cur.optional<std::string> ("format", "rgba8888"),
 		.scale = cur.optional ("scale", 1.0f),
 		.unique = cur.optional ("unique", false),
+		.fit = isNumber (fit) ? std::optional (fit->template get<float> ()) : std::nullopt,
+		.size = isNumber (width) && isNumber (height)
+		    ? std::optional (glm::vec2 (width->template get<float> (), height->template get<float> ()))
+		    : std::nullopt,
+		.repeats = cur.optional<std::string> ("uvs", "") == "repeat",
+		.clear = clear.has_value () && clear->is_string () ? VectorBuilder::parse<glm::vec4> (clear->template get<std::string> ())
+								   : glm::vec4 (0.0f),
 	    })
 	);
     }

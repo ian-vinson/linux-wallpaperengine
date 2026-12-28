@@ -11,7 +11,7 @@ systems with a start time, a color, children, a rope and a trail. "scripted" has
 "glowing" a glow that a script switches on, with the brightness measured in a recording, "started" dots that are there
 before a script changes their size, "answering" a square for
 everything scripts have to find, "layered" the colors of layers with effects, "switched" effects that come and go and lenient shaders, "placed" what
-shaders are told about settings and places, and "written" the colors of texts. "timed" has the events of
+shaders are told about settings and places, "buffered" effects with framebuffers of their own, and "written" the colors of texts. "timed" has the events of
 animations and timelines that share their pace. "paged" is a web page
 with a square for everything pages are given. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
 never touches the real desktop.
@@ -493,6 +493,7 @@ PUPPETS = [
 
 def puppet(events=()):
     """A square on two bones. The second one is 10 pixels to the right and turns by a radian in a second"""
+
     def floats(*values):
         return struct.pack(f"<{len(values)}f", *values)
 
@@ -890,6 +891,46 @@ def placed(folder):
             (200, 620): BLUE, (400, 620): RED, (600, 620): GREEN}
 
 
+COUNTER = b"""
+varying vec2 v_TexCoord;
+uniform sampler2D g_Texture0; // {"hidden":true}
+void main() { gl_FragColor = texSample2D(g_Texture0, v_TexCoord) + vec4(0.1, -0.1, 0.0, 0.0); }
+"""
+BUFFER = b"""
+varying vec2 v_TexCoord;
+uniform sampler2D g_Texture0; // {"hidden":true}
+uniform vec4 g_Texture0Resolution;
+void main() { gl_FragColor = vec4(step(1.5, texSample2D(g_Texture0, v_TexCoord).SHOWN), g_Texture0Resolution.xy / 256.0, 1.0); }
+"""
+
+
+def buffered(folder):
+    """Effects that count in framebuffers of their own, which are exchanged after every frame"""
+    def counting(name, shown, swapped=True, **settings):
+        buffers = [{"name": f"_rt_{name}{i}", "format": "rg1616f", "unique": True, **settings} for i in (1, 2)]
+        first, second = (buffer["name"] for buffer in buffers)
+        swap = [{"command": "swap", "source": first, "target": second}] if swapped else []
+        return [(f"effects/{name}/effect.json", {"name": name, "version": 1, "fbos": buffers, "passes": [
+                    {"material": "materials/effects/counter.json", "target": second, "bind": [{"name": first, "index": 0}]},
+                    {"material": f"materials/effects/{name}.json", "bind": [{"name": second, "index": 0}]}, *swap]}),
+                *effect(name, BUFFER.replace(b"SHOWN", shown))[1:]]
+
+    kinds = {"plain": (b"r", {}), "negative": (b"g * -1.0", {}), "kept": (b"r", {"swapped": False}), "bits": (b"r", {"format": "rg88"}),
+             "fitted": (b"r", {"fit": 128}), "fixed": (b"r", {"width": 64, "height": 256}), "cleared": (b"b", {"format": "rgba8888"})}
+    save(folder, {
+        "version": 1, "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [{"id": 10 * i, "name": name, "image": "models/util/solidlayer.json", "size": "256 128", "scale": "0.5 0.5 1",
+                     "origin": f"{160 * i} 360 0", "parallaxDepth": "0 0", "color": "1 1 1",
+                     "effects": [{"id": 10 * i + 1, "name": name, "file": f"effects/{name}/effect.json",
+                                  "passes": [{"id": 10 * i + 2}, {"id": 10 * i + 3}]}]} for i, name in enumerate(kinds, 1)],
+    }, [*(file for name, (shown, settings) in kinds.items() for file in counting(name, shown, **settings)),
+        *effect("counter", COUNTER)[1:]])
+    whole = (255, 128)
+    return {(160 * i, 360): color for i, color in enumerate(
+        ((255, *whole), (255, *whole), (0, *whole), (0, *whole), (255, 128, 64), (255, 64, 255), (0, *whole)), 1)}
+
+
 def written(folder):
     """Letters are mixed with what's behind them before the effects, so their opacity counts three times"""
     letter = {"text": {"value": "I"}, "font": "systemfont_arial", "pointsize": 72.0, "horizontalalign": "center",
@@ -1067,7 +1108,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
         scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, started, answering,
-                  layered, switched, placed, written, paged, timed)
+                  layered, switched, placed, buffered, written, paged, timed)
         expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
         subprocess.run([sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
                         f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "8", "--force", "--pointer", "320,360",

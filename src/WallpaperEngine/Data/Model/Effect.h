@@ -1,5 +1,7 @@
 #pragma once
 
+#include <glm/vec4.hpp>
+#include <glm/vec2.hpp>
 #include <optional>
 #include <string>
 
@@ -13,6 +15,14 @@ struct FBO {
     std::string format;
     float scale;
     bool unique;
+    /** The longer side isn't longer than this */
+    std::optional<float> fit = std::nullopt;
+    /** Set if the size doesn't depend on the layer */
+    std::optional<glm::vec2> size = std::nullopt;
+    /** Whether what's outside of the picture is a repetition of it */
+    bool repeats = false;
+    /** What's in there before anything is drawn */
+    glm::vec4 clear = glm::vec4 (0.0f);
 };
 
 struct EffectPass {

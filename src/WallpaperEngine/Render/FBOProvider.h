@@ -12,7 +12,9 @@ class FBOProvider {
 public:
     explicit FBOProvider (const FBOProvider* parent);
 
-    std::shared_ptr<CFBO> create (const FBO& base, uint32_t flags, glm::vec2 size);
+    std::shared_ptr<CFBO> create (const FBO& base, uint32_t flags, glm::vec2 layer);
+    /** How big the framebuffer of an effect is for a layer of this size */
+    [[nodiscard]] static glm::vec2 sizeOf (const FBO& base, glm::vec2 layer);
     std::shared_ptr<CFBO> create (
 	const std::string& name, TextureFormat format, uint32_t flags, float scale, glm::vec2 realSize,
 	glm::vec2 textureSize

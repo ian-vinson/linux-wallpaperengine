@@ -212,8 +212,15 @@ private:
     std::unique_ptr<Backdrop> m_backdrop = nullptr;
     glm::vec4 m_backColor = {};
     static constexpr int BLEND_ADDITIVE = 31;
-    /** The framebuffers of the effects, and what part of the layer's size they have */
-    std::vector<std::pair<std::shared_ptr<CFBO>, float>> m_effectFBOs = {};
+    /** The framebuffers of the effects, and their descriptions */
+    std::vector<std::pair<std::shared_ptr<CFBO>, const FBO*>> m_effectFBOs = {};
+    /** Framebuffers of effects that are exchanged after a pass */
+    struct Exchange {
+	const Effects::CPass* after;
+	std::shared_ptr<CFBO> first;
+	std::shared_ptr<CFBO> second;
+    };
+    std::vector<Exchange> m_exchanges = {};
 
     /** Everything that was built, including the passes of hidden effects */
     std::vector<Effects::CPass*> m_ownedPasses = {};

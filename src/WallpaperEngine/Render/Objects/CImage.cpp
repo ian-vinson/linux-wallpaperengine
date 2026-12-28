@@ -849,7 +849,7 @@ void CImage::buildEffect (EffectPasses& built) {
 	// create all the fbos for this effect
 	for (const auto& fbo : cur->effect->fbos) {
 	    this->m_effectFBOs.emplace_back (
-		fboProvider->create (*fbo, this->m_texture->getFlags (), this->getSize ()), fbo->scale
+		fboProvider->create (*fbo, this->m_texture->getFlags (), this->getSize ()), fbo.get ()
 	    );
 	}
 
@@ -877,8 +877,15 @@ void CImage::buildEffect (EffectPasses& built) {
 		    continue;
 		}
 
-		if ((*curEffect)->command != Command_Copy) {
-		    sLog.error ("Only copy command is supported for pass without material");
+		if ((*curEffect)->command == Command_Swap) {
+		    const auto first = fboProvider->find (*(*curEffect)->source);
+		    const auto second = fboProvider->find (*(*curEffect)->target);
+
+		    if (first == nullptr || second == nullptr || passes.empty ()) {
+			sLog.error ("Cannot swap ", *(*curEffect)->source, " and ", *(*curEffect)->target);
+		    } else {
+			this->m_exchanges.push_back ({ .after = passes.back (), .first = first, .second = second });
+		    }
 		    continue;
 		}
 
@@ -1331,6 +1338,12 @@ void CImage::render () {
 	} else {
 	    (*cur)->render ();
 	}
+
+	for (const auto& [after, first, second] : this->m_exchanges) {
+	    if (after == *cur) {
+		first->swap (*second);
+	    }
+	}
     }
 
 #if !NDEBUG
@@ -1495,8 +1508,8 @@ CImage::ResolvedTransform CImage::updateGeometryBuffers () {
 	// stale-size FBO.
 	const_cast<CFBO&> (*this->m_mainFBO).resize (size.x, size.y, size.x, size.y);
 	const_cast<CFBO&> (*this->m_subFBO).resize (size.x, size.y, size.x, size.y);
-	for (const auto& [fbo, scale] : this->m_effectFBOs) {
-	    const auto part = glm::max (size / scale, 1.0f);
+	for (const auto& [fbo, description] : this->m_effectFBOs) {
+	    const auto part = FBOProvider::sizeOf (*description, size);
 	    fbo->resize (part.x, part.y, part.x, part.y);
 	}
     }

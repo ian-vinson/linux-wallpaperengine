@@ -11,7 +11,7 @@ class CFBO final : public TextureProvider {
 public:
     CFBO (
 	std::string name, const TextureFormat format, const uint32_t flags, const float scale, uint32_t realWidth,
-	uint32_t realHeight, uint32_t textureWidth, uint32_t textureHeight
+	uint32_t realHeight, uint32_t textureWidth, uint32_t textureHeight, const glm::vec4& clearColor = glm::vec4 (0.0f)
     );
     ~CFBO () override;
 
@@ -46,6 +46,9 @@ public:
      */
     void resize (uint32_t realWidth, uint32_t realHeight, uint32_t textureWidth, uint32_t textureHeight);
 
+    /** Exchanges the pictures of both, everyone who uses one of them gets the other picture */
+    void swap (CFBO& other);
+
     /** Adds a depth buffer, so near things hide the ones behind them. Only 3D scenes need it. */
     void addDepthbuffer ();
 
@@ -58,6 +61,7 @@ private:
     std::string m_name = "";
     TextureFormat m_format = TextureFormat_UNKNOWN;
     uint32_t m_flags = TextureFlags_NoFlags;
+    glm::vec4 m_clearColor = glm::vec4 (0.0f);
     /** Placeholder for frames, FBOs only have ONE */
     std::vector<FrameSharedPtr> m_frames = {};
 };

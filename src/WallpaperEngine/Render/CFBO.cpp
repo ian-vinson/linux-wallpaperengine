@@ -1,12 +1,33 @@
 #include "CFBO.h"
 #include "WallpaperEngine/Logging/Log.h"
+#include <utility>
 
 using namespace WallpaperEngine::Render;
 
+namespace {
+GLint internalFormat (const TextureFormat format) {
+    switch (format) {
+	case TextureFormat_R8:
+	    return GL_R8;
+	case TextureFormat_RG88:
+	    return GL_RG8;
+	case TextureFormat_R16f:
+	    return GL_R16F;
+	case TextureFormat_RG1616f:
+	    return GL_RG16F;
+	case TextureFormat_RGB161616f:
+	case TextureFormat_RGBA16161616f:
+	    return GL_RGBA16F;
+	default:
+	    return GL_RGBA8;
+    }
+}
+} // namespace
+
 CFBO::CFBO (
     std::string name, const TextureFormat format, const uint32_t flags, const float scale, uint32_t realWidth,
-    uint32_t realHeight, uint32_t textureWidth, uint32_t textureHeight
-) : m_scale (scale), m_name (std::move (name)), m_format (format), m_flags (flags) {
+    uint32_t realHeight, uint32_t textureWidth, uint32_t textureHeight, const glm::vec4& clearColor
+) : m_scale (scale), m_name (std::move (name)), m_format (format), m_flags (flags), m_clearColor (clearColor) {
     // Unlike resize(), this used to leave its own new FBO/texture permanently bound with
     // nothing restoring whatever was bound before -- across many CFBOs built back-to-back
     // during one wallpaper's construction that self-corrects (each ctor rebinds immediately),
@@ -27,7 +48,9 @@ CFBO::CFBO (
     // bind the new texture to set settings on it
     glBindTexture (GL_TEXTURE_2D, this->m_texture);
     // give OpenGL an empty image
-    glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA8, textureWidth, textureHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexImage2D (
+	GL_TEXTURE_2D, 0, internalFormat (this->m_format), textureWidth, textureHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr
+    );
     // label stuff for debugging
 #if !NDEBUG
     glObjectLabel (GL_TEXTURE, this->m_texture, -1, this->m_name.c_str ());
@@ -68,7 +91,7 @@ CFBO::CFBO (
     // and using it here makes empty layer areas render as solid rectangles.
     GLfloat previousClearColor[4] = {};
     glGetFloatv (GL_COLOR_CLEAR_VALUE, previousClearColor);
-    glClearColor (0.0f, 0.0f, 0.0f, 0.0f);
+    glClearColor (this->m_clearColor.r, this->m_clearColor.g, this->m_clearColor.b, this->m_clearColor.a);
     glClear (GL_COLOR_BUFFER_BIT);
     glClearColor (previousClearColor[0], previousClearColor[1], previousClearColor[2], previousClearColor[3]);
 
@@ -97,6 +120,16 @@ CFBO::~CFBO () {
     glDeleteTextures (1, &this->m_texture);
     glDeleteFramebuffers (1, &this->m_framebuffer);
     glDeleteRenderbuffers (1, &this->m_depthbuffer);
+}
+
+void CFBO::swap (CFBO& other) {
+    std::swap (this->m_framebuffer, other.m_framebuffer);
+    std::swap (this->m_texture, other.m_texture);
+    std::swap (this->m_depthbuffer, other.m_depthbuffer);
+    std::swap (this->m_resolution, other.m_resolution);
+    std::swap (this->m_format, other.m_format);
+    std::swap (this->m_flags, other.m_flags);
+    std::swap (this->m_frames, other.m_frames);
 }
 
 void CFBO::addDepthbuffer () {
@@ -176,7 +209,9 @@ void CFBO::resize (uint32_t realWidth, uint32_t realHeight, uint32_t textureWidt
     // reallocate the existing texture's storage; the texture/framebuffer IDs stay the same, so
     // anyone already holding a shared_ptr<const CFBO> to this object sees the new size/contents
     glBindTexture (GL_TEXTURE_2D, this->m_texture);
-    glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA8, textureWidth, textureHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexImage2D (
+	GL_TEXTURE_2D, 0, internalFormat (this->m_format), textureWidth, textureHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr
+    );
 
     GLint previousFramebuffer = 0;
     glGetIntegerv (GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
@@ -185,7 +220,7 @@ void CFBO::resize (uint32_t realWidth, uint32_t realHeight, uint32_t textureWidt
     // Layer framebuffers must start transparent, same as on construction.
     GLfloat previousClearColor[4] = {};
     glGetFloatv (GL_COLOR_CLEAR_VALUE, previousClearColor);
-    glClearColor (0.0f, 0.0f, 0.0f, 0.0f);
+    glClearColor (this->m_clearColor.r, this->m_clearColor.g, this->m_clearColor.b, this->m_clearColor.a);
     glClear (GL_COLOR_BUFFER_BIT);
     glClearColor (previousClearColor[0], previousClearColor[1], previousClearColor[2], previousClearColor[3]);
 
