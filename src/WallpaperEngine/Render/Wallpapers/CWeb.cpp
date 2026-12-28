@@ -324,12 +324,10 @@ void CWeb::updateMouse (const glm::ivec4& viewport) {
 
     evt.x = std::clamp (static_cast<int> (std::lround (page.x * viewport.z)), 0, viewport.z);
     evt.y = std::clamp (static_cast<int> (std::lround (page.y * viewport.w)), 0, viewport.w);
-    // pages draw something where the mouse moves, so a mouse that rests must stay silent
-    if (const glm::ivec2 mouse (evt.x, evt.y); mouse != this->m_mousePosition) {
-	// where it is when the wallpaper starts isn't a movement
-	if (this->m_mousePosition.has_value ()) {
-	    this->m_browser->GetHost ()->SendMouseMoveEvent (evt, false);
-	}
+    // pages draw something where the mouse moves, so one that rests must stay silent. Once the page is there it's told
+    // where the mouse is
+    if (const glm::ivec2 mouse (evt.x, evt.y); this->isPageLoaded () && mouse != this->m_mousePosition) {
+	this->m_browser->GetHost ()->SendMouseMoveEvent (evt, false);
 	this->m_mousePosition = mouse;
     }
 
