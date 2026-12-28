@@ -1,6 +1,7 @@
 #include "ShaderUnit.h"
 
 #include "WallpaperEngine/Logging/Log.h"
+#include <algorithm>
 #include <exception>
 #include <regex>
 #include <set>
@@ -10,6 +11,7 @@
 #include <vector>
 
 #include "GLSLContext.h"
+#include "HlslTranslator.h"
 #include "WallpaperEngine/Assets/AssetLoadException.h"
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariable.h"
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariableFloat.h"
@@ -48,11 +50,14 @@
 	  "#define saturate(x) (clamp(x, 0.0, 1.0))\n"                                                                 \
 	  "#define texSample2D texture\n"                                                                              \
 	  "#define texSample2DLod textureLod\n"                                                                        \
+	  "// glslang takes these for types\n"                                                                         \
+	  "#define texture2D texture\n"                                                                                \
+	  "#define textureCube texture\n"                                                                              \
 	  "#define log10(x) (log2(x) * 0.301029995663981)\n"                                                           \
 	  "#define atan2 atan\n"                                                                                       \
 	  "#define fmod(x, y) ((x)-(y)*trunc((x)/(y)))\n"                                                              \
 	  "#define ddx dFdx\n"                                                                                         \
-	  "#define ddy(x) dFdy(-(x))\n"                                                                                \
+	  "#define ddy dFdy\n"                                                                                         \
 	  "#define GLSL 1\n\n";
 #define FRAGMENT_SHADER_DEFINES                                                                                        \
     "out vec4 out_FragColor;\n"                                                                                        \
@@ -84,7 +89,7 @@ void ShaderUnit::preprocess () {
     this->preprocessIncludes ();
     this->preprocessRequires ();
     this->preprocessVariables ();
-    this->stripOrphanedEndifs ();
+    this->m_preprocessed = HlslTranslator::cleanDirectives (this->m_preprocessed);
 
     // replace gl_FragColor with the equivalent
     const std::string from = "gl_FragColor";
@@ -909,40 +914,6 @@ std::string ShaderUnit::applyTextureResolutionSwizzleCompatibility (std::string 
     return patched;
 }
 
-void ShaderUnit::stripOrphanedEndifs () {
-    // Workshop shaders (authored for HLSL's lenient preprocessor) sometimes emit one extra
-    // #endif that has no matching #if.  GLSL's preprocessor rejects these.  Walk the shader
-    // line-by-line, track depth, and blank-out any #endif whose depth would underflow.
-    int depth = 0;
-    size_t pos = 0;
-
-    while (pos < this->m_preprocessed.size ()) {
-        const size_t lineEnd = this->m_preprocessed.find ('\n', pos);
-        const size_t end = (lineEnd == std::string::npos) ? this->m_preprocessed.size () : lineEnd;
-
-        // Trim leading whitespace for the directive check only
-        size_t tok = pos;
-        while (tok < end && (this->m_preprocessed [tok] == ' ' || this->m_preprocessed [tok] == '\t')) {
-            tok++;
-        }
-
-        const size_t remaining = end - tok;
-        if (remaining >= 3 && this->m_preprocessed.substr (tok, 3) == "#if") {
-            depth++;
-        } else if (remaining >= 6 && this->m_preprocessed.substr (tok, 6) == "#endif") {
-            if (depth == 0) {
-                // orphaned #endif — comment it out
-                this->m_preprocessed [tok] = '/';
-                this->m_preprocessed [tok + 1] = '/';
-            } else {
-                depth--;
-            }
-        }
-
-        pos = (lineEnd == std::string::npos) ? this->m_preprocessed.size () : lineEnd + 1;
-    }
-}
-
 const ComboMap& ShaderUnit::getCombos () const { return this->m_combos; }
 
 const ComboMap& ShaderUnit::getDiscoveredCombos () const { return this->m_discoveredCombos; }
@@ -950,6 +921,38 @@ const ComboMap& ShaderUnit::getDiscoveredCombos () const { return this->m_discov
 void ShaderUnit::linkToUnit (const ShaderUnit* unit) { this->m_link = unit; }
 
 const ShaderUnit* ShaderUnit::getLinkedUnit () const { return this->m_link; }
+
+std::string ShaderUnit::defineCombos () const {
+    std::string result;
+    std::set<std::string> added;
+
+    const auto add = [&] (const ComboMap& combos) {
+	for (const auto& [name, value] : combos) {
+	    std::string uppercase;
+	    std::ranges::transform (name, std::back_inserter (uppercase), ::toupper);
+
+	    // some shaders use the name as it's written in the combo
+	    for (const auto& cur : { uppercase, name }) {
+		if (added.insert (cur).second) {
+		    result += DEFINE_COMBO (cur, value);
+		}
+	    }
+	}
+    };
+
+    add (this->m_overrideCombos);
+    add (this->m_combos);
+    add (this->m_discoveredCombos);
+
+    if (this->m_link != nullptr) {
+	add (this->m_link->getCombos ());
+	add (this->m_link->getDiscoveredCombos ());
+    }
+
+    return result;
+}
+
+std::string ShaderUnit::getSource () const { return this->defineCombos () + this->m_preprocessed; }
 
 const std::string& ShaderUnit::compile () {
     if (!this->m_final.empty ()) {
@@ -964,60 +967,7 @@ const std::string& ShaderUnit::compile () {
 	this->m_final += VERTEX_SHADER_DEFINES;
     }
 
-    std::map<std::string, bool> addedCombos;
-
-    for (const auto& [name, value] : this->m_overrideCombos) {
-	std::string uppercase;
-	std::ranges::transform (name, std::back_inserter (uppercase), ::toupper);
-
-	if (!addedCombos.contains (uppercase)) {
-	    this->m_final += DEFINE_COMBO (uppercase, value);
-	    addedCombos.emplace (uppercase, true);
-	}
-    }
-
-    // now add all the combos to the source
-    for (const auto& [name, value] : this->m_combos) {
-	std::string uppercase;
-	std::ranges::transform (name, std::back_inserter (uppercase), ::toupper);
-
-	if (!addedCombos.contains (uppercase)) {
-	    this->m_final += DEFINE_COMBO (uppercase, value);
-	    addedCombos.emplace (uppercase, true);
-	}
-    }
-
-    for (const auto& [name, value] : this->m_discoveredCombos) {
-	std::string uppercase;
-	std::ranges::transform (name, std::back_inserter (uppercase), ::toupper);
-
-	if (!addedCombos.contains (uppercase)) {
-	    this->m_final += DEFINE_COMBO (uppercase, value);
-	    addedCombos.emplace (uppercase, true);
-	}
-    }
-
-    if (this->m_link != nullptr) {
-	for (const auto& [name, value] : this->m_link->getCombos ()) {
-	    std::string uppercase;
-	    std::ranges::transform (name, std::back_inserter (uppercase), ::toupper);
-
-	    if (!addedCombos.contains (uppercase)) {
-		this->m_final += DEFINE_COMBO (uppercase, value);
-		addedCombos.emplace (uppercase, true);
-	    }
-	}
-
-	for (const auto& [name, value] : this->m_link->getDiscoveredCombos ()) {
-	    std::string uppercase;
-	    std::ranges::transform (name, std::back_inserter (uppercase), ::toupper);
-
-	    if (!addedCombos.contains (uppercase)) {
-		this->m_final += DEFINE_COMBO (uppercase, value);
-		addedCombos.emplace (uppercase, true);
-	    }
-	}
-    }
+    this->m_final += this->defineCombos ();
 
     // this should be the rest of the shader
     this->m_final

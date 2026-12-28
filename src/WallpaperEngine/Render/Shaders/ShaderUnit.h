@@ -44,6 +44,10 @@ public:
      * @return The unit's source code already compiled and ready to be used by OpenGL
      */
     [[nodiscard]] const std::string& compile ();
+    /**
+     * @return The unit's source code with its includes and combos, without anything done to make it GLSL
+     */
+    [[nodiscard]] std::string getSource () const;
 
     /**
      * @return The parameters the shader unit has as input
@@ -128,10 +132,9 @@ private:
      */
     [[nodiscard]] std::string applyTextureResolutionSwizzleCompatibility (std::string source) const;
     /**
-     * Removes unmatched #endif directives (workshop shaders sometimes emit one extra #endif
-     * that HLSL's preprocessor silently ignores but GLSL's does not).
+     * @return The definitions of all combos of this unit and the one it's linked to
      */
-    void stripOrphanedEndifs ();
+    [[nodiscard]] std::string defineCombos () const;
 
     /**
      * Parses a COMBO value to add the proper define to the code

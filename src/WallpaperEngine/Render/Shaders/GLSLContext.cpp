@@ -1,4 +1,5 @@
 #include "GLSLContext.h"
+#include "HlslTranslator.h"
 #include "WallpaperEngine/Logging/Log.h"
 
 #include <cassert>
@@ -155,6 +156,34 @@ std::string fixHlslLeniency (const std::string& source, const std::string& log) 
     return "";
 }
 
+/** for compatibility work: LWE_DUMP_FAILED_SHADERS=<folder> keeps the source of shaders that failed */
+void dumpFailedShader (EShLanguage stage, const std::string& source) {
+    const char* folder = std::getenv ("LWE_DUMP_FAILED_SHADERS");
+    if (folder == nullptr || *folder == 0) {
+	return;
+    }
+    const auto name = std::string (folder) + "/" + std::to_string (std::hash<std::string> {}(source))
+	+ (stage == EShLangVertex ? ".vert" : ".frag");
+    std::ofstream (name) << source;
+    sLog.error ("Failed shader saved to ", name);
+}
+
+/** Varyings the vertex shader doesn't write are 0 in Wallpaper Engine, and anything in OpenGL */
+std::string clearVaryings (std::string vertex) {
+    static const std::regex varying (R"((?:^|\n)(?:layout\([^)]*\) )?out (\w+) (\w+);)");
+    static const std::string main = "void main()\n{\n";
+    const size_t start = vertex.find (main);
+    if (start == std::string::npos) {
+	return vertex;
+    }
+
+    std::string values;
+    for (auto it = std::sregex_iterator (vertex.begin (), vertex.end (), varying); it != std::sregex_iterator (); ++it) {
+	values += "    " + (*it)[2].str () + " = " + (*it)[1].str () + "(0);\n";
+    }
+    return vertex.insert (start + main.size (), values);
+}
+
 std::unique_ptr<glslang::TShader>
 parseStage (EShLanguage stage, std::string source, const TBuiltInResource& resources) {
     // a shader can contain several of these spots; each retry fixes one
@@ -177,13 +206,6 @@ parseStage (EShLanguage stage, std::string source, const TBuiltInResource& resou
 	    sLog.error (
 		"GLSL ", stage == EShLangVertex ? "vertex" : "fragment", " unit parsing Failed: ", shader->getInfoLog ()
 	    );
-	    // for compatibility work: LWE_DUMP_FAILED_SHADERS=<folder> keeps the source that failed
-	    if (const char* folder = std::getenv ("LWE_DUMP_FAILED_SHADERS"); folder != nullptr && *folder != 0) {
-		const auto name = std::string (folder) + "/" + std::to_string (std::hash<std::string> {}(source))
-		    + (stage == EShLangVertex ? ".vert" : ".frag");
-		std::ofstream (name) << source;
-		sLog.error ("Failed shader saved to ", name);
-	    }
 	    return nullptr;
 	}
 	source = std::move (fixed);
@@ -313,7 +335,35 @@ GLSLContext& GLSLContext::get () {
     return *sInstance;
 }
 
-std::pair<std::string, std::string> GLSLContext::toGlsl (const std::string& vertex, const std::string& fragment) {
+std::pair<std::string, std::string> GLSLContext::toGlsl (
+    const std::string& vertex, const std::string& fragment, const std::string& vertexSource,
+    const std::string& fragmentSource
+) {
+    // the vertex shader decides about the types of the varyings, GLSL can't express that
+    const bool different = HlslTranslator::haveDifferentVaryings (vertexSource, fragmentSource);
+    std::pair<std::string, std::string> result;
+
+    if (!different) {
+	result = compileGlsl (vertex, fragment);
+    }
+    if (result.first.empty () || result.second.empty ()) {
+	result = HlslTranslator::translate (vertexSource, fragmentSource);
+	if (!result.first.empty ()) {
+	    sLog.out ("Shader compiled as HLSL");
+	}
+    }
+    if (different && result.first.empty ()) {
+	result = compileGlsl (vertex, fragment);
+    }
+    if (result.first.empty ()) {
+	dumpFailedShader (EShLangVertex, vertexSource);
+	dumpFailedShader (EShLangFragment, fragmentSource);
+    }
+    return result;
+}
+
+std::pair<std::string, std::string>
+GLSLContext::compileGlsl (const std::string& vertex, const std::string& fragment) {
     // the shaders must outlive the program that links them
     const auto vertexShader = parseStage (EShLangVertex, vertex, BuiltInResource);
     if (vertexShader == nullptr) {
@@ -349,7 +399,7 @@ std::pair<std::string, std::string> GLSLContext::toGlsl (const std::string& vert
     options.es = false;
     fragmentCompiler.set_common_options (options);
 
-    return { vertexCompiler.compile () + "#if 0\n" + vertex + "\n#endif",
+    return { clearVaryings (vertexCompiler.compile ()) + "#if 0\n" + vertex + "\n#endif",
 	     fragmentCompiler.compile () + "#if 0\n" + fragment + "\n#endif" };
 }
 

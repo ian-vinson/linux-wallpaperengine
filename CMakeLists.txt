@@ -155,6 +155,7 @@ set(CMAKE_BUILD_RPATH "${TARGET_OUTPUT_DIRECTORY}")
 
 add_subdirectory(${CEF_LIBCEF_DLL_WRAPPER_PATH} libcef_dll_wrapper)
 add_subdirectory(src/External/glslang-WallpaperEngine glslang)
+include(CMakeModules/CorrectGlslang.cmake)
 add_subdirectory(src/External/SPIRV-Cross-WallpaperEngine spirv-cross)
 add_subdirectory(src/External/kissfft kissfft)
 add_subdirectory(src/External/argparse argparse)
@@ -400,6 +401,8 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Render/Shaders/ShaderUnit.h
     src/WallpaperEngine/Render/Shaders/GLSLContext.cpp
     src/WallpaperEngine/Render/Shaders/GLSLContext.h
+    src/WallpaperEngine/Render/Shaders/HlslTranslator.cpp
+    src/WallpaperEngine/Render/Shaders/HlslTranslator.h
 
     src/WallpaperEngine/Render/Helpers/ContextAware.cpp
     src/WallpaperEngine/Render/Helpers/ContextAware.h
@@ -636,6 +639,7 @@ if(BUILD_TESTING)
         src/WallpaperEngine/Testing/Cases/PulseAudioPlayingDetector.cpp
         src/WallpaperEngine/Testing/Cases/TextureParser.cpp
         src/WallpaperEngine/Testing/Cases/TextLayout.cpp
+        src/WallpaperEngine/Testing/Cases/Shaders.cpp
         src/WallpaperEngine/Testing/Cases/Timelines.cpp
         src/WallpaperEngine/Testing/Cases/WaylandOutputSelection.cpp
         src/WallpaperEngine/Testing/Cases/WebPage.cpp

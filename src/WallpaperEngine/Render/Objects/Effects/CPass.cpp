@@ -13,6 +13,7 @@
 #include "WallpaperEngine/Scripting/ScriptEngine.h"
 #include "WallpaperEngine/Scripting/ScriptableObject.h"
 
+#include "WallpaperEngine/Render/Shaders/HlslTranslator.h"
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariable.h"
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariableFloat.h"
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariableInteger.h"
@@ -635,6 +636,7 @@ GLuint CPass::compileShader (const char* shader, GLuint type) {
 	delete[] logBuffer;
 
 	if (result == GL_FALSE) {
+	    glDeleteShader (shaderID);
 	    // shader compilation failed completely, throw an exception
 	    sLog.exception (buffer.str ());
 	} else {
@@ -721,12 +723,35 @@ void CPass::setupShaders () {
 	this->m_override.textures, this->m_override.constants
     );
 
-    const auto [vertex, fragment]
-	= Shaders::GLSLContext::get ().toGlsl (this->m_shader->vertex (), this->m_shader->fragment ());
+    const std::string vertexSource = this->m_shader->getVertex ().getSource ();
+    const std::string fragmentSource = this->m_shader->getFragment ().getSource ();
+    const auto [vertex, fragment] = Shaders::GLSLContext::get ().toGlsl (
+	this->m_shader->vertex (), this->m_shader->fragment (), vertexSource, fragmentSource
+    );
 
     // compile the shaders
-    const GLuint vertexShaderID = compileShader (vertex.c_str (), GL_VERTEX_SHADER);
-    const GLuint fragmentShaderID = compileShader (fragment.c_str (), GL_FRAGMENT_SHADER);
+    const auto compile = [] (const std::string& vertexCode, const std::string& fragmentCode) {
+	const GLuint first = compileShader (vertexCode.c_str (), GL_VERTEX_SHADER);
+	try {
+	    return std::pair { first, compileShader (fragmentCode.c_str (), GL_FRAGMENT_SHADER) };
+	} catch (const std::exception&) {
+	    glDeleteShader (first);
+	    throw;
+	}
+    };
+
+    std::pair<GLuint, GLuint> shaders;
+    try {
+	shaders = compile (vertex, fragment);
+    } catch (const std::exception&) {
+	// drivers don't accept everything glslang does, for example a number with decimals as an index
+	const auto [otherVertex, otherFragment] = Shaders::HlslTranslator::translate (vertexSource, fragmentSource);
+	if (otherVertex.empty () || otherFragment.empty () || otherFragment == fragment) {
+	    throw;
+	}
+	shaders = compile (otherVertex, otherFragment);
+    }
+    const auto [vertexShaderID, fragmentShaderID] = shaders;
     // create the final program
     this->m_programID = glCreateProgram ();
     // link the shaders together
