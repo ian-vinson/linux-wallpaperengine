@@ -34,6 +34,8 @@ void BrowserApp::OnBeforeCommandLineProcessing (const CefString& process_type, C
     command_line->AppendSwitch ("--disable-test-root-certs");
     command_line->AppendSwitch ("--disable-bundled-ppapi-flash");
     command_line->AppendSwitch ("--disable-breakpad");
+    // wallpapers have no passwords, so the system's wallet must not be asked for
+    command_line->AppendSwitchWithValue ("--password-store", "basic");
     command_line->AppendSwitch ("--disable-field-trial-config");
     command_line->AppendSwitch ("--no-experiments");
     // TODO: ACTIVATE THIS IF WE EVER SUPPORT MACOS OFFICIALLY

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -73,8 +74,7 @@ private:
     WallpaperEngine::Input::MouseClickStatus m_leftClick = Input::Released;
     WallpaperEngine::Input::MouseClickStatus m_rightClick = Input::Released;
 
-    glm::vec2 m_mousePosition = {};
-    glm::vec2 m_mousePositionLast = {};
+    std::optional<glm::ivec2> m_mousePosition;
     bool m_propertiesInjected = false;
     bool m_muted = false;
     int m_audioFrameCount = 0;

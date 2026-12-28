@@ -25,6 +25,24 @@ void BrowserClient::OnLoadEnd (CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame
 
 CefRefPtr<CefRequestHandler> BrowserClient::GetRequestHandler () { return this; }
 
+bool BrowserClient::OnBeforeBrowse (
+    CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request, bool user_gesture,
+    bool is_redirect
+) {
+    const std::string url = request->GetURL ();
+
+    if (!frame->IsMain ()) {
+	// measured in the real program: frames stay empty, no matter where their page is
+	return !url.starts_with ("about:");
+    }
+    if (this->m_page.empty ()) {
+	this->m_page = url;
+    }
+
+    // it can load itself again
+    return url.substr (0, url.find ('#')) != this->m_page;
+}
+
 CefRefPtr<CefResourceRequestHandler> BrowserClient::GetResourceRequestHandler (
     CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request, bool is_navigation,
     bool is_download, const CefString& request_initiator, bool& disable_default_handling
