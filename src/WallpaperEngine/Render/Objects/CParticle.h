@@ -339,10 +339,10 @@ private:
     glm::mat4 m_mvpMatrix { 1.0f };
     glm::mat4 m_mvpMatrixInverse { 1.0f };
     glm::mat4 m_viewProjectionMatrix { 1.0f };
-    glm::vec3 m_orientationUp { 0.0f, 1.0f, 0.0f };
+    glm::vec3 m_orientationUp { 0.0f, -1.0f, 0.0f };
     glm::vec3 m_orientationRight { 1.0f, 0.0f, 0.0f };
     glm::vec3 m_orientationForward { 0.0f, 0.0f, 1.0f };
-    glm::vec3 m_viewUp { 0.0f, 1.0f, 0.0f };
+    glm::vec3 m_viewUp { 0.0f, -1.0f, 0.0f };
     glm::vec3 m_viewRight { 1.0f, 0.0f, 0.0f };
     glm::vec3 m_eyePosition { 0.0f, 0.0f, 1000.0f };
     glm::vec4 m_renderVar0 { 0.0f };

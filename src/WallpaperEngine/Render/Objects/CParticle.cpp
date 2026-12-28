@@ -2058,10 +2058,11 @@ void CParticle::updateMatrices () {
     m_mvpMatrix = m_viewProjectionMatrix * m_modelMatrix;
     m_mvpMatrixInverse = glm::inverse (m_mvpMatrix);
 
-    m_orientationUp = glm::vec3 (0.0f, 1.0f, 0.0f);
+    // particles have their y axis downwards, and turned sprites would be mirrored otherwise
+    m_orientationUp = glm::vec3 (0.0f, -1.0f, 0.0f);
     m_orientationRight = glm::vec3 (1.0f, 0.0f, 0.0f);
     m_orientationForward = glm::vec3 (0.0f, 0.0f, 1.0f);
-    m_viewUp = glm::vec3 (0.0f, 1.0f, 0.0f);
+    m_viewUp = glm::vec3 (0.0f, -1.0f, 0.0f);
     m_viewRight = glm::vec3 (1.0f, 0.0f, 0.0f);
 
     this->updateParticleRenderVars ();
