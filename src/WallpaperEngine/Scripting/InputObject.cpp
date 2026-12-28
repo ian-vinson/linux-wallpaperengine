@@ -13,7 +13,7 @@ JSValue get_cursor_world_position (JSContext* ctx, JSValueConst this_val, int ar
     auto* input = static_cast<InputObject*> (JS_GetAnyOpaque (this_val, &classId));
 
     DynamicValue value (input->getScene ().getCursorWorldPosition ());
-    return input->getScene ().getScriptEngine ().getAdapters ().vec3->instantiate (value, true);
+    return input->getScene ().getScriptEngine ().getAdapters ().vec3->instantiate (value);
 }
 
 JSValue get_cursor_screen_position (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
@@ -21,7 +21,7 @@ JSValue get_cursor_screen_position (JSContext* ctx, JSValueConst this_val, int a
     auto* input = static_cast<InputObject*> (JS_GetAnyOpaque (this_val, &classId));
 
     DynamicValue value (input->getScene ().getCursorScreenPosition ());
-    return input->getScene ().getScriptEngine ().getAdapters ().vec2->instantiate (value, true);
+    return input->getScene ().getScriptEngine ().getAdapters ().vec2->instantiate (value);
 }
 
 JSValue get_cursor_left_down (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {

@@ -334,7 +334,7 @@ JSValue scene_get_camera_transforms (JSContext* ctx, JSValueConst this_val, int 
 
     const auto vector = [&] (const char* name, const glm::vec3& value) {
 	DynamicValue copy (value);
-	JS_SetPropertyStr (ctx, result, name, container->getEngine ().getAdapters ().vec3->instantiate (copy, true));
+	JS_SetPropertyStr (ctx, result, name, container->getEngine ().getAdapters ().vec3->instantiate (copy));
     };
     vector ("eye", view.eye);
     vector ("center", view.center);

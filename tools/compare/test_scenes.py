@@ -347,6 +347,25 @@ ANSWERS = [
     "shared.text === 'string Hello' && shared.others === 'Text'",
     "thisScene.getLayer('Text').text === '12.5'",
 ]
+VECTORS = [
+    "'' + new Vec3(1, 2, 3) === '1 2 3' && JSON.stringify(new Vec2(1, 2)) === '{\"x\":1,\"y\":2}'",
+    "'' + new Vec3() === '0 0 0' && '' + new Vec3(2) === '2 2 2' && '' + new Vec3(1, 2) === '1 2 0'",
+    "'' + new Vec3('1 2 3') === '1 2 3' && '' + new Vec3(new Vec2(4, 5)) === '4 5 0' && new Vec3('a').x !== 0",
+    "'' + new Vec3(1, 2, 3).add(new Vec2(1, 1)) === '2 3 3' && '' + new Vec2(1, 2).multiply(2) === '2 4'",
+    "'' + new Vec3(1, 2, 3).mix(new Vec3(3, 4, 5), new Vec3(0, 1, 0.5)) === '1 4 4'",
+    "'' + new Vec3(5, -5, 7).mod(3) === '2 1 1' && '' + new Vec3(1.5, 2.5, -1.5).round() === '2 3 -1'",
+    "'' + new Vec3(1, 2, 3).step(2) === '0 1 1' && new Vec3(1, 2, 3).smoothStep(0, 4).y === 0.5",
+    "'' + new Vec3(1, 2, 3).clamp(1.5, 2.5) === '1.5 2 2.5' && '' + new Vec3(1, 2, 3).reflect(new Vec3(0, 1, 0)) === '1 -2 3'",
+    "'' + new Vec2(3, 4).perpendicular() === '4 -3' && Math.round(new Vec2(3, 4).angleBetween(new Vec2(1, 0))) === -53",
+    "'' + new Vec2(3, 4).rotate(90).round() === '-4 3' && new Vec3(1, 2, 3).equals(new Vec3(1, 2, 3))",
+    "'' + new Vec3(1, 2, 3).toSpherical().round() === '4 58 72' && Vec3.fromSpherical(1, 0, 0).y === 1",
+    "(() => { const v = new Vec2(1, 2); v.z = 9; return v.z === 9 && 'x' in v && v instanceof Vec2; })()",
+    "(() => { const kept = thisScene.getLayer('Text').origin; kept.x = 5; return thisScene.getLayer('Text').origin.x === 0; })()",
+    # vectors of a layer can do the same as those a script makes
+    "(() => { const v = thisScene.getLayer('Text').origin; return '' + v.add(1) === '1 1 1' && '' + v.mix(new Vec3(2), 0.5) "
+    "=== '1 1 1' && v.length() === 0 && '' + v.copy().round() === '0 0 0' && v instanceof Vec3; })()",
+]
+
 
 def answering(folder):
     """One small square for every answer, green if it is right"""
@@ -357,7 +376,7 @@ def answering(folder):
     objects = [{"id": 1, "name": "Text", "text": {"value": "Hello", "script": text}, "font": "systemfont_arial",
                 "pointsize": 20.0, "origin": "0 0 0", "size": "300 80", "color": "0 0 0", "visible": False}]
     expected = {}
-    for index, answer in enumerate(ANSWERS):
+    for index, answer in enumerate(ANSWERS + VECTORS):
         x, y = 30 + index % 40 * 30, 30 + index // 40 * 30
         objects.append({"id": 100 + index, "name": f"Answer {index}", "image": "models/util/solidlayer.json",
                         "size": "20 20", "origin": f"{x} {720 - y} 0",

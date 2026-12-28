@@ -514,7 +514,7 @@ JSValue scriptableobject_property_get (JSContext* ctx, JSValueConst obj_val, JSA
 	    const auto* image = self->as<WallpaperEngine::Render::Objects::CImage> ();
 	    DynamicValue value (image->getSize ());
 
-	    return container->adapter.getEngine ().getAdapters ().vec2->instantiate (value, true);
+	    return container->adapter.getEngine ().getAdapters ().vec2->instantiate (value);
 	}
 
 	return JS_UNDEFINED;

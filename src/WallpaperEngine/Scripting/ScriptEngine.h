@@ -34,6 +34,7 @@ class CScene;
 }
 
 namespace WallpaperEngine::Scripting {
+class ScriptableObject;
 class ScriptPropertiesObject;
 namespace Adapters {
     class ScriptableObjectAdapter;

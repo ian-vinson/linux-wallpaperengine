@@ -269,6 +269,9 @@ ScriptEngine::ScriptEngine (Wallpapers::CScene& scene, Media::MediaSource& media
     JS_SetModuleLoaderFunc (this->m_runtime, nullptr, scriptengine_module_loader, this);
     // setup scene objects and other things
     this->installBuiltins ();
+    this->m_adapters.vec4->loadClass ();
+    this->m_adapters.vec3->loadClass ();
+    this->m_adapters.vec2->loadClass ();
     // add engine to the global
     JS_DefinePropertyValueStr (
 	this->m_context, this->m_globalThis, "engine", this->m_engineObject->getInstance (), JS_PROP_ENUMERABLE
@@ -716,10 +719,10 @@ JSValue ScriptEngine::buildCursorEvent (const glm::vec3& worldPosition, const gl
 
     JSValue event = JS_NewObject (this->m_context);
     JS_SetPropertyStr (
-	this->m_context, event, "worldPosition", this->m_adapters.vec3->instantiate (worldValue, true)
+	this->m_context, event, "worldPosition", this->m_adapters.vec3->instantiate (worldValue)
     );
     JS_SetPropertyStr (
-	this->m_context, event, "screenPosition", this->m_adapters.vec2->instantiate (screenValue, true)
+	this->m_context, event, "screenPosition", this->m_adapters.vec2->instantiate (screenValue)
     );
     JS_SetPropertyStr (this->m_context, event, "leftDown", JS_NewBool (this->m_context, leftDown));
 
@@ -787,10 +790,10 @@ void ScriptEngine::notifyMediaUpdate (const Media::MediaSource::MediaInfo& media
     DynamicValue highContrastColorValue (glm::vec3 (1.0f, 1.0f, 1.0f));
 
     // TODO: PROCESS THESE COLORS INSTEAD OF HARDCODING THEM
-    JSValue primaryColor = this->m_adapters.vec3->instantiate (primaryColorValue, true);
-    JSValue secondaryColor = this->m_adapters.vec3->instantiate (secondaryColorValue, true);
-    JSValue tertiaryColor = this->m_adapters.vec3->instantiate (tertiaryColorValue, true);
-    JSValue highContrastColor = this->m_adapters.vec3->instantiate (highContrastColorValue, true);
+    JSValue primaryColor = this->m_adapters.vec3->instantiate (primaryColorValue);
+    JSValue secondaryColor = this->m_adapters.vec3->instantiate (secondaryColorValue);
+    JSValue tertiaryColor = this->m_adapters.vec3->instantiate (tertiaryColorValue);
+    JSValue highContrastColor = this->m_adapters.vec3->instantiate (highContrastColorValue);
 
     JSValue propertiesEvent = JS_NewObject (ctx);
 

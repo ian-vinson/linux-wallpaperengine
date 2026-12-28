@@ -51,7 +51,7 @@ JSValue engine_get_screen_resolution (JSContext* ctx, JSValueConst this_val, int
     const auto& scene = engine->getScene ();
     DynamicValue value (glm::vec2 (scene.getWidth (), scene.getHeight ()));
 
-    return engine->getEngine ().getAdapters ().vec2->instantiate (value, true);
+    return engine->getEngine ().getAdapters ().vec2->instantiate (value);
 }
 
 // canvasSize is documented as 2D-scenes-only (WE_DOCS_REFERENCE.md:242, lib.sceneScript.d.ts:2477).
@@ -74,7 +74,7 @@ JSValue engine_get_canvas_size (JSContext* ctx, JSValueConst this_val, int argc,
 
     DynamicValue value (glm::vec2 (scene.getWidth (), scene.getHeight ()));
 
-    return engine->getEngine ().getAdapters ().vec2->instantiate (value, true);
+    return engine->getEngine ().getAdapters ().vec2->instantiate (value);
 }
 
 JSValue engine_stop_interval (
