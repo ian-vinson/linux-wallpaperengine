@@ -2254,15 +2254,28 @@ void CParticle::appendRopeQuad (
 ) {
     const auto first = static_cast<uint32_t> (m_vertices.size () / ROPE_FLOATS_PER_VERTEX);
 
+    // Without a geometry shader, genericropeparticle draws all of the line on one side of the points, and one unit off.
+    // Move them by half the width, and the neighbors so that the shader still gets the same directions
+    const glm::vec3 eye = glm::mat3 (m_modelMatrixInverse) * m_orientationForward;
+    const auto middle = [&eye] (const glm::vec3& point, const glm::vec3& direction, const float size) {
+	const glm::vec3 right = glm::cross (eye, direction);
+	const float length = glm::length (right);
+	return point + 1.0f - (length > 0.0f ? right / length * size : glm::vec3 (0.0f));
+    };
+    const glm::vec3 from = middle (start.position, end.position - before.position, start.size);
+    const glm::vec3 to = middle (end.position, after.position - start.position, end.size);
+    const glm::vec3 previous = to - (end.position - before.position);
+    const glm::vec3 next = from + (after.position - start.position);
+
     // left and right at the start, then right and left at the end
     for (const auto& [u, v] : { std::pair (0.0f, 0.0f), { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f } }) {
 	m_vertices.insert (
 	    m_vertices.end (),
 	    {
-		start.position.x,	   start.position.y,	start.position.z,	    start.size, // a_PositionVec4
-		end.position.x,	       end.position.y,	    end.position.z,	trailLength, // a_TexCoordVec4
-		before.position.x,    before.position.y,	before.position.z, trailPosition, // a_TexCoordVec4C1
-		after.position.x,	   after.position.y,	after.position.z,	    end.size, // a_TexCoordVec4C2
+		from.x,	   from.y,	from.z,	    start.size, // a_PositionVec4
+		to.x,	       to.y,	    to.z,	trailLength, // a_TexCoordVec4
+		previous.x,    previous.y,	previous.z, trailPosition, // a_TexCoordVec4C1
+		next.x,	   next.y,	next.z,	    end.size, // a_TexCoordVec4C2
 		end.color.r,	   end.color.g,	      end.color.b,	 end.color.a, // a_TexCoordVec4C3
 		u,		   v, // a_TexCoordC4
 		start.color.r,	   start.color.g,     start.color.b,	 start.color.a, // a_Color
