@@ -7,9 +7,10 @@
 layers that start hidden, are used by another layer or have no size. "moved" has the mouse a quarter from the left,
 with the places measured in recordings of the real Wallpaper Engine, and "sized" takes its size from its layer, "zoomed"
 has a zoom of its own and one of a camera, and "shaken" stands still where the camera shake starts. "particles" has
-systems with a start time, a color, children, a rope and a trail. "scripted" has scripts on the settings of the scene
-and "glowing" a glow that a script switches on, with the brightness measured in a recording. Like capture.py this needs KWin and the files of an
-installed Wallpaper Engine, and never touches the real desktop.
+systems with a start time, a color, children, a rope and a trail. "scripted" has scripts on the settings of the scene,
+"glowing" a glow that a script switches on, with the brightness measured in a recording, and "answering" a square for
+everything scripts have to find. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
+never touches the real desktop.
 """
 import argparse
 import json
@@ -341,6 +342,36 @@ def glowing(folder):
     return {(400, 360): (255, 255, 255), (465, 360): (98, 98, 98), (480, 360): (36, 36, 36), (640, 360): (0, 0, 0)}
 
 
+# what scripts have to find, as measured in the real program. "text" is a text layer with a script of its own
+ANSWERS = [
+    "shared.text === 'string Hello' && shared.others === 'Text'",
+    "thisScene.getLayer('Text').text === '12.5'",
+]
+
+def answering(folder):
+    """One small square for every answer, green if it is right"""
+    script = "export function update() {{ let good; try {{ good = {}; }} catch (e) {{ console.log(e); }} return good === true " \
+             "? new Vec3(0, 1, 0) : new Vec3(1, 0, 0); }}"
+    text = "export function init(value) { shared.text = typeof value + ' ' + value; }\n" \
+           "export function update() { shared.others = thisScene.getLayer('Text').name; return 12.5; }"
+    objects = [{"id": 1, "name": "Text", "text": {"value": "Hello", "script": text}, "font": "systemfont_arial",
+                "pointsize": 20.0, "origin": "0 0 0", "size": "300 80", "color": "0 0 0", "visible": False}]
+    expected = {}
+    for index, answer in enumerate(ANSWERS):
+        x, y = 30 + index % 40 * 30, 30 + index // 40 * 30
+        objects.append({"id": 100 + index, "name": f"Answer {index}", "image": "models/util/solidlayer.json",
+                        "size": "20 20", "origin": f"{x} {720 - y} 0",
+                        "color": {"value": "0 0 1", "script": script.format(answer)}})
+        expected[x, y] = GREEN
+    save(folder, {
+        "version": 1,
+        "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}, "clearcolor": "0 0 0"},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": objects,
+    })
+    return expected
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("engine", type=Path)
@@ -349,7 +380,7 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
-        scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing)
+        scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, answering)
         expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
         subprocess.run([sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
                         f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "8", "--force", "--pointer", "320,360",

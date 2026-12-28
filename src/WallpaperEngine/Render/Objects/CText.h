@@ -54,16 +54,15 @@ private:
     void uploadQuadVertices ();
 
     // setup() helpers (kept small to keep the setup flow linear).
+    void prepare ();
     bool initFreeType ();
     bool loadEmbeddedFont ();
     bool loadSystemFont ();
     unsigned int computeEffectivePixelSize () const;
-    void initScriptLayer ();
 
     const Text& m_text;
     std::string m_lastRenderedText;
     unsigned int m_lastPixelSize = 0;
-    Scripting::ScriptLayerHandle m_layerHandle = Scripting::kInvalidLayerHandle;
 
     FT_Library m_ftLibrary = nullptr;
     FT_Face m_ftFace = nullptr;
@@ -82,5 +81,7 @@ private:
     glm::vec2 m_quadSize = { 0.0f, 0.0f };
 
     bool m_valid = false;
+    /** Whether the font and everything else was set up already, also when that failed */
+    bool m_prepared = false;
 };
 } // namespace WallpaperEngine::Render::Objects
