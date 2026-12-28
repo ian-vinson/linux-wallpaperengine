@@ -2,6 +2,7 @@
 
 #include "WallpaperEngine/Logging/Log.h"
 #include <algorithm>
+#include <cstdlib>
 #include <exception>
 #include <regex>
 #include <set>
@@ -70,6 +71,35 @@
 using namespace WallpaperEngine::Render;
 using namespace WallpaperEngine::Data::Builders;
 using namespace WallpaperEngine::Render::Shaders;
+
+namespace {
+/**
+ * measured: numbers can be written as text, a vector takes as many as there are, the rest and everything else is 0
+ */
+glm::vec4 readDefault (const JSON& value) {
+    glm::vec4 result (0.0f);
+
+    if (value.is_number ()) {
+	result.x = value.get<float> ();
+    } else if (value.is_string ()) {
+	std::string text = value.get<std::string> ();
+	std::ranges::replace (text, ',', ' ');
+	const char* position = text.c_str ();
+
+	for (int i = 0; i < 4; i++) {
+	    char* end = nullptr;
+	    const float number = std::strtof (position, &end);
+	    if (end == position) {
+		break;
+	    }
+	    result[i] = number;
+	    position = end;
+	}
+    }
+
+    return result;
+}
+} // namespace
 
 ShaderUnit::ShaderUnit (
     const GLSLContext::UnitType type, std::string file, std::string content, const AssetLocator& assetLocator,
@@ -732,40 +762,19 @@ void ShaderUnit::parseParameterConfiguration (
     // auto range = data.find ("range");
     const auto combo = data.find ("combo");
 
-    // this is not a real parameter
-    auto constant = this->m_constants.end ();
-
-    if (material.has_value ()) {
-	constant = this->m_constants.find (*material);
-    }
-
-    if (constant == this->m_constants.end () && !defvalue.has_value ()) {
-	if (type != "sampler2D") {
-	    sLog.exception ("Cannot parse parameter data for ", name, " in shader ", this->m_file);
-	}
-    }
-
     std::unique_ptr<Variables::ShaderVariable> parameter;
+    const glm::vec4 numbers = defvalue.has_value () ? readDefault (*defvalue) : glm::vec4 (0.0f);
 
     if (type == "vec4") {
-	parameter
-	    = std::make_unique<Variables::ShaderVariableVector4> (VectorBuilder::parse<glm::vec4> (defvalue->get<std::string> ()));
+	parameter = std::make_unique<Variables::ShaderVariableVector4> (numbers);
     } else if (type == "vec3") {
-	parameter = std::make_unique<Variables::ShaderVariableVector3> (VectorBuilder::parse<glm::vec3> (*defvalue));
+	parameter = std::make_unique<Variables::ShaderVariableVector3> (glm::vec3 (numbers));
     } else if (type == "vec2") {
-	parameter = std::make_unique<Variables::ShaderVariableVector2> (VectorBuilder::parse<glm::vec2> (*defvalue));
+	parameter = std::make_unique<Variables::ShaderVariableVector2> (glm::vec2 (numbers));
     } else if (type == "float") {
-	if (defvalue->is_string ()) {
-	    parameter = std::make_unique<Variables::ShaderVariableFloat> (std::stoi (defvalue->get<std::string> ()));
-	} else {
-	    parameter = std::make_unique<Variables::ShaderVariableFloat> (defvalue->get<float> ());
-	}
+	parameter = std::make_unique<Variables::ShaderVariableFloat> (numbers.x);
     } else if (type == "int") {
-	if (defvalue->is_string ()) {
-	    parameter = std::make_unique<Variables::ShaderVariableInteger> (std::stoi (defvalue->get<std::string> ()));
-	} else {
-	    parameter = std::make_unique<Variables::ShaderVariableInteger> (defvalue->get<int> ());
-	}
+	parameter = std::make_unique<Variables::ShaderVariableInteger> (static_cast<int> (numbers.x));
     } else if (type == "sampler2D" || type == "sampler2DComparison") {
 	// samplers can have special requirements, check what sampler we're working with and create definitions
 	// if needed
@@ -919,6 +928,26 @@ const ComboMap& ShaderUnit::getCombos () const { return this->m_combos; }
 const ComboMap& ShaderUnit::getDiscoveredCombos () const { return this->m_discoveredCombos; }
 
 void ShaderUnit::linkToUnit (const ShaderUnit* unit) { this->m_link = unit; }
+
+void ShaderUnit::separateParameters (const ShaderUnit& fragment) {
+    for (const auto& own : this->m_parameters) {
+	for (const auto& other : fragment.m_parameters) {
+	    const bool sameSetting = own->getIdentifierName () == other->getIdentifierName ();
+
+	    // measured: there's one value for both, the default of the fragment shader
+	    if (sameSetting && own->getType () == other->getType ()) {
+		own->update (*other, Data::Model::DynamicValue::UpdateSource::Initialization);
+	    }
+
+	    if (own->getName () == other->getName () && (!sameSetting || own->getType () != other->getType ())) {
+		const std::string name = own->getName () + "_vertex";
+		this->m_preprocessed
+		    = std::regex_replace (this->m_preprocessed, std::regex ("\\b" + own->getName () + "\\b"), name);
+		own->setName (name);
+	    }
+	}
+    }
+}
 
 const ShaderUnit* ShaderUnit::getLinkedUnit () const { return this->m_link; }
 

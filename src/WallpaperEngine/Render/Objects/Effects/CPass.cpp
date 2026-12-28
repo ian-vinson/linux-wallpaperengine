@@ -1095,8 +1095,12 @@ void CPass::setupShaderVariables () {
 	    continue;
 	}
 
-	ShaderVariable* var = vertex == nullptr ? fragment : vertex;
-	this->addUniform (var, value->value.get ());
+	for (const auto* variable : { vertex, fragment }) {
+	    if (variable != nullptr) {
+		this->addUniform (variable, value->value.get ());
+	    }
+	}
+
 	if (!this->m_override.constants.contains (name)) {
 	    this->registerScriptedConstant (name, *value->value);
 	}
@@ -1110,8 +1114,11 @@ void CPass::setupShaderVariables () {
 	    continue;
 	}
 
-	ShaderVariable* var = vertex == nullptr ? fragment : vertex;
-	this->addUniform (var, value->value.get ());
+	for (const auto* variable : { vertex, fragment }) {
+	    if (variable != nullptr) {
+		this->addUniform (variable, value->value.get ());
+	    }
+	}
 	this->registerScriptedConstant (name, *value->value);
     }
 }

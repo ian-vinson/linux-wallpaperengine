@@ -32,6 +32,7 @@ Shader::Shader (
     // link shaders between them
     this->m_vertex.linkToUnit (&this->m_fragment);
     this->m_fragment.linkToUnit (&this->m_vertex);
+    this->m_vertex.separateParameters (this->m_fragment);
 }
 
 const std::string& Shader::vertex () { return this->m_vertex.compile (); }

@@ -36,6 +36,11 @@ public:
      */
     void linkToUnit (const ShaderUnit* unit);
     /**
+     * Both units can have uniforms with the same name for different settings. OpenGL only has one of them for the whole
+     * program, so the ones of this unit (the vertex shader) get other names
+     */
+    void separateParameters (const ShaderUnit& fragment);
+    /**
      * @return The shader unit linked to this unit (if any)
      */
     [[nodiscard]] const ShaderUnit* getLinkedUnit () const;
