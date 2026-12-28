@@ -112,6 +112,32 @@ JSValue get_camerashakeroughness (JSContext* ctx, JSValueConst this_val, int arg
     return JS_NewFloat64 (ctx, container->getScene ().getScene ().camera.shake.roughness->value->getFloat ());
 }
 
+using ShakeSettings = decltype (SceneData::Camera::shake);
+
+template <UserSettingUniquePtr ShakeSettings::* setting>
+JSValue set_shake (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
+    const auto& value = (get_opaque (this_val)->getScene ().getScene ().camera.shake.*setting)->value;
+
+    if (argc < 1) {
+	return JS_UNDEFINED;
+    }
+    if (JS_IsBool (argv[0])) {
+	value->update (JS_ToBool (ctx, argv[0]) != 0, DynamicValue::UpdateSource::Script);
+	return JS_UNDEFINED;
+    }
+
+    double number = 0.0;
+
+    if (JS_ToFloat64 (ctx, &number, argv[0]) != 0) {
+	return JS_EXCEPTION;
+    }
+    if (std::isfinite (number)) {
+	value->update (static_cast<float> (number), DynamicValue::UpdateSource::Script);
+    }
+
+    return JS_UNDEFINED;
+}
+
 JSValue get_cameraparallax (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
     auto* container = get_opaque (this_val);
 
@@ -526,24 +552,24 @@ SceneObject::SceneObject (ScriptEngine& engine, Render::Wallpapers::CScene& scen
     JS_DefinePropertyGetSet (
 	this->m_engine.getContext (), this->m_instance, JS_NewAtom (this->m_engine.getContext (), "camerashake"),
 	JS_NewCFunction (this->m_engine.getContext (), get_camerashake, "get", 0),
-	JS_NewCFunction (this->m_engine.getContext (), scene_set_value, "set", 1), JS_PROP_ENUMERABLE
+	JS_NewCFunction (this->m_engine.getContext (), set_shake<&ShakeSettings::enabled>, "set", 1), JS_PROP_ENUMERABLE
     );
     JS_DefinePropertyGetSet (
 	this->m_engine.getContext (), this->m_instance, JS_NewAtom (this->m_engine.getContext (), "camerashakespeed"),
 	JS_NewCFunction (this->m_engine.getContext (), get_camerashakespeed, "get", 0),
-	JS_NewCFunction (this->m_engine.getContext (), scene_set_value, "set", 1), JS_PROP_ENUMERABLE
+	JS_NewCFunction (this->m_engine.getContext (), set_shake<&ShakeSettings::speed>, "set", 1), JS_PROP_ENUMERABLE
     );
     JS_DefinePropertyGetSet (
 	this->m_engine.getContext (), this->m_instance,
 	JS_NewAtom (this->m_engine.getContext (), "camerashakeamplitude"),
 	JS_NewCFunction (this->m_engine.getContext (), get_camerashakeamplitude, "get", 0),
-	JS_NewCFunction (this->m_engine.getContext (), scene_set_value, "set", 1), JS_PROP_ENUMERABLE
+	JS_NewCFunction (this->m_engine.getContext (), set_shake<&ShakeSettings::amplitude>, "set", 1), JS_PROP_ENUMERABLE
     );
     JS_DefinePropertyGetSet (
 	this->m_engine.getContext (), this->m_instance,
 	JS_NewAtom (this->m_engine.getContext (), "camerashakeroughness"),
 	JS_NewCFunction (this->m_engine.getContext (), get_camerashakeroughness, "get", 0),
-	JS_NewCFunction (this->m_engine.getContext (), scene_set_value, "set", 1), JS_PROP_ENUMERABLE
+	JS_NewCFunction (this->m_engine.getContext (), set_shake<&ShakeSettings::roughness>, "set", 1), JS_PROP_ENUMERABLE
     );
     JS_DefinePropertyGetSet (
 	this->m_engine.getContext (), this->m_instance, JS_NewAtom (this->m_engine.getContext (), "cameraparallax"),

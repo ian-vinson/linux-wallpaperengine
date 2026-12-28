@@ -600,6 +600,7 @@ if(BUILD_TESTING)
 
         ${COMMON_SOURCES}
 
+        src/WallpaperEngine/Testing/Cases/CameraShake.cpp
         src/WallpaperEngine/Testing/Cases/ControlSocket.cpp
         src/WallpaperEngine/Testing/Cases/DisplaySettings.cpp
         src/WallpaperEngine/Testing/Cases/Example.cpp

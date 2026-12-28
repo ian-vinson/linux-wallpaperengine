@@ -5,9 +5,8 @@
 
 "flat" has a camera that two scripts move, "deep" is a 3D scene with things in front of each other and "hidden" has
 layers that start hidden, are used by another layer or have no size. "moved" has the mouse a quarter from the left,
-with the places measured in recordings of the real Wallpaper Engine, and "sized" takes its size from its layer, and "zoomed" has a zoom of its own and one of a
-camera. Like capture.py
-this needs KWin and the files of an installed Wallpaper Engine, and never touches the real desktop.
+with the places measured in recordings of the real Wallpaper Engine, and "sized" takes its size from its layer, "zoomed" has a zoom of its own and one of a camera, and "shaken" stands still where the
+camera shake starts. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and never touches the real desktop.
 """
 import argparse
 import json
@@ -227,6 +226,23 @@ def zoomed(folder):
     return {(172, 234): RED, (640, 360): GREEN, (674, 360): GREEN, (680, 360): GREY, (440, 260): GREY}
 
 
+def shaken(folder):
+    """At speed 0 the camera stays 1% of the height, times the amplitude, to the right. It takes the parallax with it"""
+    solid = {"image": "models/util/solidlayer.json", "size": "40 40"}
+    save(folder, {
+        "version": 1,
+        "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}, "camerashake": True,
+                    "camerashakeamplitude": 10.0, "camerashakespeed": 0.0, "camerashakeroughness": 1.0, "cameraparallax": True,
+                    "cameraparallaxamount": 1.0, "cameraparallaxdelay": 0.0, "cameraparallaxmouseinfluence": 0.0},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [
+            {**solid, "id": 1, "name": "Middle", "color": "1 0 0", "origin": "640 360 0", "parallaxDepth": "0 0"},
+            {**solid, "id": 2, "name": "Deep", "color": "0 1 0", "origin": "640 560 0", "parallaxDepth": "0.5 0"},
+        ],
+    })
+    return {(568, 360): RED, (640, 360): GREY, (532, 160): GREEN, (568, 160): GREY}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("engine", type=Path)
@@ -235,9 +251,9 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
-        expected = {scene.__name__: scene(root / scene.__name__) for scene in (flat, deep, hidden, moved, sized, zoomed)}
+        expected = {scene.__name__: scene(root / scene.__name__) for scene in (flat, deep, hidden, moved, sized, zoomed, shaken)}
         subprocess.run([sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
-                        f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "6", "--force", "--pointer", "320,360",
+                        f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "7", "--force", "--pointer", "320,360",
                         *(root / name for name in expected)], check=True, stdout=subprocess.DEVNULL)
         wrong = 0
         for name, colors in expected.items():

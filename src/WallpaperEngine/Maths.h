@@ -8,4 +8,14 @@ float randomFloat (std::mt19937& rng, float min, float max);
 glm::vec3 randomVec3 (std::mt19937& rng, const glm::vec3& min, const glm::vec3& max);
 float lerp (float t, float a, float b);
 float fadeValue (float life, float startTime, float endTime, float startValue, float endValue);
+
+/**
+ * Where the camera shake is at the given time, y up. Measured with scenes of our own, see docs/origin.
+ *
+ * It follows slow sine curves, at the square of the speed. The roughness, to the third power, says how much stronger
+ * or weaker it is the further away it gets: at 1 that's nothing, and up to 0.1 it doesn't count.
+ *
+ * @param flat Flat scenes have no depth to move in, and it doesn't count for the distance either
+ */
+glm::vec3 cameraShake (float time, float speed, float roughness, bool flat);
 }

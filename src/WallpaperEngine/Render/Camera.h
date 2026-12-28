@@ -36,10 +36,12 @@ public:
     void setView (const glm::vec2& offset, float zoom);
     /** Looks from another place in a 3D scene, along the negative Z axis of the given matrix */
     void setView (const glm::mat4& world, float fov);
+    /** Moves the camera away from wherever it is, y up. In flat scenes only x and y count. Used by the next setView */
+    void setShake (const glm::vec3& shake);
     /** Back to how the scene is seen without a camera placed in it */
     void resetView ();
 
-    /** How far a camera layer is from the middle of a flat scene, y up */
+    /** How far the camera is from the middle of a flat scene, y up */
     [[nodiscard]] const glm::vec2& getOffset () const;
     [[nodiscard]] const SceneView& getSceneView () const;
     void setSceneView (const SceneView& view);
@@ -61,6 +63,7 @@ private:
     float m_width;
     float m_height;
     glm::vec2 m_offset = {};
+    glm::vec3 m_shake = {};
     bool m_isOrthogonal = false;
     glm::vec3 m_eye = {};
     SceneView m_sceneView = {};

@@ -76,12 +76,12 @@ void Camera::setView (const glm::vec2& offset, float zoom) {
 	zoom *= sceneZoom;
     }
 
-    this->m_offset = offset;
+    this->m_offset = offset + glm::vec2 (this->m_shake);
     const glm::vec2 half = glm::vec2 (this->m_width, this->m_height) / (2.0f * zoom);
 
     // the scene is drawn upside down, so up is negative here
     this->m_projection = glm::ortho<float> (-half.x, half.x, -half.y, half.y, 0.0f, this->getFarZ ());
-    this->m_projection = glm::translate (this->m_projection, this->getEye () - glm::vec3 (offset.x, -offset.y, 0.0f));
+    this->m_projection = glm::translate (this->m_projection, this->getEye () - glm::vec3 (this->m_offset.x, -this->m_offset.y, 0.0f));
 }
 
 void Camera::setView (const glm::mat4& world, const float fov) {
@@ -94,12 +94,14 @@ void Camera::setView (const glm::mat4& world, const float fov) {
     for (int axis = 0; axis < 3; axis++) {
 	view[axis] = glm::vec4 (glm::normalize (glm::vec3 (world[axis])), 0.0f);
     }
-    view[3] = world[3];
+    view[3] = world[3] + glm::vec4 (this->m_shake, 0.0f);
 
-    this->m_eye = glm::vec3 (world[3]);
+    this->m_eye = glm::vec3 (view[3]);
     this->m_lookat = glm::inverse (view);
     this->setPerspectiveProjection (this->m_width, this->m_height, fov, this->getNearZ (), this->getFarZ ());
 }
+
+void Camera::setShake (const glm::vec3& shake) { this->m_shake = shake; }
 
 void Camera::resetView () {
     const auto& [eye, center, up, zoom] = this->m_sceneView;

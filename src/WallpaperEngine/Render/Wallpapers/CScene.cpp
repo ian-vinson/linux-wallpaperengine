@@ -9,6 +9,7 @@
 
 #include "CScene.h"
 #include "WallpaperEngine/Logging/Log.h"
+#include "WallpaperEngine/Maths.h"
 
 #include "WallpaperEngine/Data/Model/Wallpaper.h"
 #include "WallpaperEngine/Data/Parsers/ObjectParser.h"
@@ -699,6 +700,20 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 }
 
 void CScene::updateCamera () {
+    const auto& shake = this->getScene ().camera.shake;
+    if (shake.enabled->value->getBool ()) {
+	const bool flat = this->m_camera->isOrthogonal ();
+	const glm::vec3 direction = Maths::cameraShake (
+	    g_Time, shake.speed->value->getFloat (), shake.roughness->value->getFloat (), flat
+	);
+	// a percent of the height of a flat scene, a tenth of a unit in a 3D one
+	this->m_camera->setShake (
+	    direction * shake.amplitude->value->getFloat () * (flat ? 0.01f * this->m_camera->getHeight () : 0.1f)
+	);
+    } else {
+	this->m_camera->setShake (glm::vec3 (0.0f));
+    }
+
     // the last visible one counts, so a camera that's switched on goes before one that's always there
     for (const auto* object : this->m_objectsByRenderOrder | std::views::reverse) {
 	const auto* camera = object->is<Objects::CCamera> () ? object->as<Objects::CCamera> () : nullptr;
