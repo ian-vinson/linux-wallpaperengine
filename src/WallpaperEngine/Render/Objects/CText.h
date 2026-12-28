@@ -1,5 +1,7 @@
 #pragma once
 
+#include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -8,14 +10,9 @@
 #include <glm/vec4.hpp>
 
 #include "WallpaperEngine/Render/CObject.h"
+#include "WallpaperEngine/Render/TextLayout.h"
 #include "WallpaperEngine/Scripting/ScriptEngine.h"
 #include "WallpaperEngine/Scripting/ScriptableObject.h"
-
-// Forward-declare FreeType types to avoid leaking the header into users.
-struct FT_LibraryRec_;
-struct FT_FaceRec_;
-typedef struct FT_LibraryRec_* FT_Library;
-typedef struct FT_FaceRec_* FT_Face;
 
 namespace WallpaperEngine::Render::Wallpapers {
 class CScene;
@@ -24,19 +21,7 @@ class CScene;
 namespace WallpaperEngine::Render::Objects {
 using namespace WallpaperEngine::Data::Model;
 
-/**
- * Phase 1 text renderer.
- *
- * Renders static text objects as a single FreeType-rasterized RGBA texture
- * drawn on a textured quad with its own minimal GLSL shader. Does NOT go
- * through CRenderable / materials / passes — Phase 1 does not need effects.
- *
- * Phase 2 (scripted/dynamic text, alignment from properties, effect passes)
- * is intentionally not implemented here. When the scene provides a dynamic
- * `text: { script: "..." }` object this class captures the script source in
- * the data model but renders an empty string — the Wallpaper Engine JS
- * runtime required to evaluate it is out of scope for Phase 1.
- */
+/** A layer with text, drawn as one picture. TODO: its effects */
 class CText final : virtual public CObject, public Scripting::ScriptableObject {
 public:
     CText (Wallpapers::CScene& scene, const Text& text);
@@ -45,32 +30,30 @@ public:
     void setup () override;
     void render () override;
     [[nodiscard]] std::optional<glm::vec2> findSize () override;
+    [[nodiscard]] glm::vec2 findMiddle () override;
 
 private:
-    /** Sets everything up again if the text or its size changed. @return Whether there is something to draw */
+    /** Draws the text again if something about it changed. @return Whether there is something to see */
     bool refresh ();
-
-    // Rebuilds the glyph texture (and matching quad VBO) from the given string.
-    // Reuses existing GL handles if already allocated, so this is safe to call
-    // every time the rendered text changes.
-    void rebuildTextureFrom (const std::string& text);
+    void loadFont (const std::string& font);
+    [[nodiscard]] TextStyle readStyle () const;
+    [[nodiscard]] std::string readText () const;
+    void upload (const TextPicture& picture);
     void buildShader ();
-    void uploadQuadVertices ();
-
-    // setup() helpers (kept small to keep the setup flow linear).
-    void prepare ();
-    bool initFreeType ();
-    bool loadEmbeddedFont ();
-    bool loadSystemFont ();
-    unsigned int computeEffectivePixelSize () const;
+    /** The part of the layer from one corner to the other, seen from its origin (y down) */
+    void drawQuad (const glm::vec2& from, const glm::vec2& to, const glm::vec4& color, bool background) const;
+    /** The top left corner of the text, seen from its origin (y down) */
+    [[nodiscard]] glm::vec2 findCorner () const;
 
     const Text& m_text;
-    std::string m_lastRenderedText;
-    unsigned int m_lastPixelSize = 0;
+    std::unique_ptr<TextLayout> m_layout = nullptr;
+    /** What the picture was made of */
+    std::optional<std::string> m_font = std::nullopt;
+    std::optional<std::string> m_lastText = std::nullopt;
+    TextStyle m_lastStyle = {};
 
-    FT_Library m_ftLibrary = nullptr;
-    FT_Face m_ftFace = nullptr;
-    std::vector<uint8_t> m_fontData;
+    glm::vec2 m_size = {};
+    float m_below = 0.0f;
 
     GLuint m_texture = 0;
     GLuint m_program = 0;
@@ -80,12 +63,6 @@ private:
     GLint m_uMVP = -1;
     GLint m_uColor = -1;
     GLint m_uTexture = -1;
-
-    glm::ivec2 m_textureSize = { 0, 0 };
-    glm::vec2 m_quadSize = { 0.0f, 0.0f };
-
-    bool m_valid = false;
-    /** Whether the font and everything else was set up already, also when that failed */
-    bool m_prepared = false;
+    GLint m_uBackground = -1;
 };
 } // namespace WallpaperEngine::Render::Objects

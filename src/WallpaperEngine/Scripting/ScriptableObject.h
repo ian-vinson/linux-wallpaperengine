@@ -84,6 +84,8 @@ protected:
 private:
     /** From the origin to the middle, before scale and rotation, y up */
     [[nodiscard]] glm::vec2 getAlignmentOffset () const;
+    /** Where the middle of the layer is, seen from its origin (y up) */
+    [[nodiscard]] virtual glm::vec2 findMiddle () { return this->getAlignmentOffset (); }
 
     std::vector<DynamicValueUniquePtr> m_ownValues;
     std::map<std::string, PropertyEntry> m_properties;

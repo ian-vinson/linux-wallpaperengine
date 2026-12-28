@@ -1,10 +1,7 @@
 #include "CText.h"
 
-#include <filesystem>
+#include <map>
 #include <vector>
-
-#include <ft2build.h>
-#include FT_FREETYPE_H
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -20,12 +17,14 @@
 using namespace WallpaperEngine::Render::Objects;
 
 namespace {
-const std::vector<std::string> kFontCandidates = {
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    "/usr/share/fonts/TTF/DejaVuSans.ttf",
-    "/usr/share/fonts/dejavu/DejaVuSans.ttf",
-    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+/** The names behind the fonts of the system that the editor offers */
+const std::map<std::string, std::string> SYSTEM_FONTS = {
+    { "arial", "Arial" },       { "calibri", "Calibri" },
+    { "cambria", "Cambria" },   { "comicsans", "Comic Sans MS" },
+    { "consolas", "Consolas" }, { "sansserif", "Microsoft Sans Serif" },
+    { "segoe", "Segoe UI" },    { "verdana", "Verdana" },
 };
+const std::string SYSTEM_FONT = "systemfont_";
 
 const char* kVertexShader = R"glsl(
 #version 330 core
@@ -44,45 +43,13 @@ const char* kFragmentShader = R"glsl(
 in vec2 vUV;
 uniform sampler2D uTexture;
 uniform vec4 uColor;
+uniform bool uBackground;
 out vec4 FragColor;
 void main() {
-    float coverage = texture(uTexture, vUV).r;
+    float coverage = uBackground ? 1.0 : texture(uTexture, vUV).r;
     FragColor = vec4(uColor.rgb, uColor.a * coverage);
 }
 )glsl";
-
-// Decode a UTF-8 string into Unicode codepoints for FT_Load_Char.
-// Iterating raw bytes passes individual continuation bytes (0x80–0xBF) as
-// codepoints, producing garbage for any multi-byte character (CJK, custom
-// stylized glyphs, etc.).
-std::vector<FT_ULong> utf8ToCodepoints (const std::string& s) {
-    std::vector<FT_ULong> cps;
-    cps.reserve (s.size ());
-    for (size_t i = 0; i < s.size ();) {
-        const auto c = static_cast<unsigned char> (s[i]);
-        FT_ULong cp;
-        int bytes;
-        if (c < 0x80) {
-            cp = c;
-            bytes = 1;
-        } else if (c < 0xE0) {
-            cp = c & 0x1F;
-            bytes = 2;
-        } else if (c < 0xF0) {
-            cp = c & 0x0F;
-            bytes = 3;
-        } else {
-            cp = c & 0x07;
-            bytes = 4;
-        }
-        for (int j = 1; j < bytes && i + static_cast<size_t> (j) < s.size (); ++j) {
-            cp = (cp << 6) | (static_cast<unsigned char> (s[i + j]) & 0x3F);
-        }
-        cps.push_back (cp);
-        i += static_cast<size_t> (bytes);
-    }
-    return cps;
-}
 
 GLuint compileShader (GLenum type, const char* source) {
     GLuint shader = glCreateShader (type);
@@ -129,7 +96,10 @@ CText::CText (Wallpapers::CScene& scene, const Text& text) :
     this->addProperty ("horizontalalign", text.alignment);
     this->addProperty ("verticalalign", text.verticalalign);
     this->addProperty ("anchor", std::string ("none"));
-    this->addProperty ("padding", glm::vec2 (static_cast<float> (text.padding)));
+    this->registerProperty ("padding", *text.padding->value);
+    this->registerProperty ("spacing", *text.spacing->value);
+    this->registerProperty ("limituseellipsis", *text.ellipsis->value);
+    this->registerProperty ("blockalign", *text.blockAlign->value);
 }
 
 CText::~CText () {
@@ -145,197 +115,85 @@ CText::~CText () {
     if (m_texture != 0) {
 	glDeleteTextures (1, &m_texture);
     }
-    if (m_ftFace != nullptr) {
-	FT_Done_Face (m_ftFace);
-    }
-    if (m_ftLibrary != nullptr) {
-	FT_Done_FreeType (m_ftLibrary);
-    }
 }
 
-void CText::setup () {
-    // an empty one can get its text from a script of another layer later
-    if (!m_text.text->value->getString ().empty () || m_text.text->value->getScriptSource ().has_value ()) {
-	this->prepare ();
-    }
-}
+void CText::setup () { this->refresh (); }
 
-void CText::prepare () {
-    m_prepared = true;
+void CText::loadFont (const std::string& font) {
+    m_font = font;
+    m_layout = nullptr;
 
-    const auto& text = m_text.text->value->getString ();
-
-    if (!initFreeType ()) {
-	return;
-    }
-
-    if (!loadEmbeddedFont () && !loadSystemFont ()) {
-	return;
+    if (!font.empty () && !font.starts_with (SYSTEM_FONT)) {
+	try {
+	    const auto stream = getAssetLocator ().read (font);
+	    m_layout = std::make_unique<TextLayout> (
+		std::vector<uint8_t> (std::istreambuf_iterator<char> (*stream), std::istreambuf_iterator<char> ())
+	    );
+	    return;
+	} catch (const std::exception& e) {
+	    sLog.error ("Cannot use font '", font, "', taking one of the system: ", e.what ());
+	}
     }
 
-    m_lastPixelSize = computeEffectivePixelSize ();
-    FT_Set_Pixel_Sizes (m_ftFace, 0, static_cast<FT_UInt> (m_lastPixelSize));
-
-    buildShader ();
-    // Scripted text may have an empty placeholder; use a single space so the
-    // glyph texture has non-zero dimensions until the script produces a value.
-    rebuildTextureFrom (text.empty () ? std::string (" ") : text);
-
-    m_valid = m_texture != 0 && m_program != 0 && m_vao != 0;
-}
-
-bool CText::initFreeType () {
-    if (FT_Init_FreeType (&m_ftLibrary) == 0) {
-	return true;
-    }
-    sLog.error ("CText: FT_Init_FreeType failed for object ", m_text.name);
-    return false;
-}
-
-bool CText::loadEmbeddedFont () {
-    // Wallpapers packed in .pkg don't expose physical paths, so we read the font
-    // into memory and use FT_New_Memory_Face. m_fontData must outlive the face.
-    // `systemfont_*` references signal "use a system font"; let the fallback handle them.
-    if (m_text.font.empty () || m_text.font.rfind ("systemfont_", 0) == 0) {
-	return false;
-    }
-
+    // measured: the real program takes Arial for fonts it can't find
+    const auto name = font.starts_with (SYSTEM_FONT) ? SYSTEM_FONTS.find (font.substr (SYSTEM_FONT.size ())) : SYSTEM_FONTS.end ();
     try {
-	auto stream = getAssetLocator ().read (m_text.font);
-	stream->seekg (0, std::ios::end);
-	const auto size = stream->tellg ();
-	stream->seekg (0, std::ios::beg);
-	m_fontData.resize (static_cast<size_t> (size));
-	stream->read (reinterpret_cast<char*> (m_fontData.data ()), size);
-
-	if (FT_New_Memory_Face (
-		m_ftLibrary, m_fontData.data (), static_cast<FT_Long> (m_fontData.size ()), 0, &m_ftFace
-	    )
-	    == 0) {
-	    FT_Select_Charmap (m_ftFace, FT_ENCODING_UNICODE);
-	    return true;
-	}
-
-	sLog.error ("CText: FT_New_Memory_Face failed for '", m_text.font, "', falling back to system font");
+	m_layout = std::make_unique<TextLayout> (name != SYSTEM_FONTS.end () ? name->second : "Arial");
     } catch (const std::exception& e) {
-	sLog.error ("CText: cannot read font '", m_text.font, "': ", e.what (), ", falling back to system font");
+	sLog.error ("No font for text ", m_text.name, ": ", e.what ());
     }
-
-    m_fontData.clear ();
-    return false;
 }
 
-bool CText::loadSystemFont () {
-    std::string fontPath;
-    for (const auto& candidate : kFontCandidates) {
-	if (std::filesystem::exists (candidate)) {
-	    fontPath = candidate;
-	    break;
-	}
-    }
-    if (fontPath.empty ()) {
-	sLog.error ("CText: no usable system font found");
-	return false;
-    }
-    if (FT_New_Face (m_ftLibrary, fontPath.c_str (), 0, &m_ftFace) != 0) {
-	sLog.error ("CText: FT_New_Face failed for ", fontPath);
-	return false;
-    }
-    FT_Select_Charmap (m_ftFace, FT_ENCODING_UNICODE);
-    return true;
+std::string CText::readText () const {
+    const auto& value = *m_text.text->value;
+    return value.getType () == DynamicValue::String ? value.getString () : value.getSourceText ().value_or (value.getString ());
 }
 
-unsigned int CText::computeEffectivePixelSize () const {
-    // WE pointsize is in scene units relative to a 540-unit reference height.
-    // Scale by scene_h/540 so the glyph is rasterised at the right pixel density
-    // for the current scene resolution (1080p → ×2, 4K → ×4, etc.).
-    const float sceneH = static_cast<float> (getScene ().getCamera ().getHeight ());
-    const float scaleH = (sceneH > 0.0f) ? sceneH / 540.0f : 1.0f;
-    const float pt = m_text.pointSize->value->getFloat ();
-    return std::max<unsigned int> (1u, static_cast<unsigned int> (std::min (pt * scaleH, 4096.0f)));
+TextStyle CText::readStyle () const {
+    return {
+	.pointSize = m_text.pointSize->value->getFloat (),
+	.align = this->findProperty ("horizontalalign")->getString (),
+	.spacing = m_text.spacing->value->getVec2 (),
+	.maxWidth = m_text.limitWidth->value->getBool () ? m_text.maxWidth->value->getFloat () : 0.0f,
+	.maxRows = m_text.limitRows->value->getBool () ? m_text.maxRows->value->getInt () : 0,
+	.ellipsis = m_text.ellipsis->value->getBool (),
+	.justify = m_text.blockAlign->value->getBool (),
+    };
 }
 
-void CText::rebuildTextureFrom (const std::string& text) {
-    // Two-pass rasterization: first measure the bounding box, then rasterize
-    // every glyph into a single grayscale bitmap. Phase 1 renders one line —
-    // multi-line wrapping, alignment, and padding come with Phase 2.
-    //
-    // Safe to call repeatedly: GL handles (texture, VAO, VBO) are reused when
-    // already allocated, so dynamic/scripted text can regenerate the glyph
-    // bitmap every time the rendered string changes without leaking.
-    FT_GlyphSlot slot = m_ftFace->glyph;
-
-    const auto codepoints = utf8ToCodepoints (text);
-
-    int penX = 0;
-    int maxAscent = 0;
-    int maxDescent = 0;
-    int inkRight = 0; // rightmost ink pixel (may exceed advance for the last glyph)
-
-    for (const FT_ULong cp : codepoints) {
-	if (FT_Load_Char (m_ftFace, cp, FT_LOAD_RENDER) != 0) {
-	    continue;
-	}
-	inkRight = std::max (inkRight, penX + slot->bitmap_left + static_cast<int> (slot->bitmap.width));
-	penX += slot->advance.x >> 6;
-	maxAscent = std::max (maxAscent, slot->bitmap_top);
-	maxDescent = std::max (maxDescent, static_cast<int> (slot->bitmap.rows) - slot->bitmap_top);
+void CText::upload (const TextPicture& picture) {
+    m_size = { picture.width, picture.height };
+    m_below = static_cast<float> (picture.below);
+    if (picture.pixels.empty ()) {
+	return;
     }
 
-    const int width = std::max (1, std::max (penX, inkRight));
-    const int height = std::max (1, maxAscent + maxDescent);
-    std::vector<uint8_t> pixels (static_cast<size_t> (width) * height, 0);
-
-    penX = 0;
-    for (const FT_ULong cp : codepoints) {
-	if (FT_Load_Char (m_ftFace, cp, FT_LOAD_RENDER) != 0) {
-	    continue;
-	}
-
-	const auto& bmp = slot->bitmap;
-	const int originX = penX + slot->bitmap_left;
-	const int originY = maxAscent - slot->bitmap_top;
-
-	for (unsigned int row = 0; row < bmp.rows; ++row) {
-	    for (unsigned int col = 0; col < bmp.width; ++col) {
-		const int dstX = originX + static_cast<int> (col);
-		const int dstY = originY + static_cast<int> (row);
-		if (dstX < 0 || dstX >= width || dstY < 0 || dstY >= height) {
-		    continue;
-		}
-		pixels[static_cast<size_t> (dstY) * width + dstX] = bmp.buffer[row * bmp.pitch + col];
-	    }
-	}
-
-	penX += slot->advance.x >> 6;
-    }
-
-    const bool firstUpload = (m_texture == 0);
-    if (firstUpload) {
+    if (m_texture == 0) {
 	glGenTextures (1, &m_texture);
-    }
-    glBindTexture (GL_TEXTURE_2D, m_texture);
-    glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D (GL_TEXTURE_2D, 0, GL_RED, width, height, 0, GL_RED, GL_UNSIGNED_BYTE, pixels.data ());
-    if (firstUpload) {
+	glBindTexture (GL_TEXTURE_2D, m_texture);
 	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
-
-    m_textureSize = { width, height };
-
-    // Each FT pixel maps 1:1 to one scene unit. The font was rasterised at
-    // pointsize × (scene_h/540) pixels = the natural scene-unit size at this DPI.
-    m_quadSize = { static_cast<float> (width), static_cast<float> (height) };
-
-    m_lastRenderedText = text;
-
-    uploadQuadVertices ();
+    glBindTexture (GL_TEXTURE_2D, m_texture);
+    glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D (
+	GL_TEXTURE_2D, 0, GL_R8, picture.width, picture.height, 0, GL_RED, GL_UNSIGNED_BYTE, picture.pixels.data ()
+    );
 }
 
 void CText::buildShader () {
+    glGenVertexArrays (1, &m_vao);
+    glGenBuffers (1, &m_vbo);
+    glBindVertexArray (m_vao);
+    glBindBuffer (GL_ARRAY_BUFFER, m_vbo);
+    glEnableVertexAttribArray (0);
+    glVertexAttribPointer (0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof (float), nullptr);
+    glEnableVertexAttribArray (1);
+    glVertexAttribPointer (1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof (float), reinterpret_cast<void*> (2 * sizeof (float)));
+    glBindVertexArray (0);
+
     GLuint vs = compileShader (GL_VERTEX_SHADER, kVertexShader);
     GLuint fs = compileShader (GL_FRAGMENT_SHADER, kFragmentShader);
     if (vs == 0 || fs == 0) {
@@ -369,78 +227,72 @@ void CText::buildShader () {
     m_uMVP = glGetUniformLocation (m_program, "uMVP");
     m_uColor = glGetUniformLocation (m_program, "uColor");
     m_uTexture = glGetUniformLocation (m_program, "uTexture");
+    m_uBackground = glGetUniformLocation (m_program, "uBackground");
 }
 
-void CText::uploadQuadVertices () {
-    // Quad centered at the origin, sized in pixels. Scene-space placement is
-    // done via the model matrix using the object's origin/scale. VBO contents
-    // are re-uploaded whenever the glyph bitmap is rebuilt so the quad always
-    // matches the current texture dimensions.
-    const float hx = m_quadSize.x * 0.5f;
-    const float hy = m_quadSize.y * 0.5f;
-    // With vflip=true (Wayland/GLFW), GL y- = screen top. So the quad bottom (y=-hy,
-    // lower GL y) appears at screen top. UV.v=0 here = FT glyph top → shows at screen top ✓
-    const float verts[] = {
-	// pos        // uv
-	-hx, -hy, 0.0f, 0.0f, hx, -hy, 1.0f, 0.0f, hx,  hy, 1.0f, 1.0f,
-	-hx, -hy, 0.0f, 0.0f, hx, hy,  1.0f, 1.0f, -hx, hy, 0.0f, 1.0f,
+void CText::drawQuad (const glm::vec2& from, const glm::vec2& to, const glm::vec4& color, const bool background) const {
+    const float vertices[] = {
+	from.x, from.y, 0.0f, 0.0f, to.x, from.y, 1.0f, 0.0f, to.x,   to.y, 1.0f, 1.0f,
+	from.x, from.y, 0.0f, 0.0f, to.x, to.y,   1.0f, 1.0f, from.x, to.y, 0.0f, 1.0f,
     };
 
-    const bool firstUpload = (m_vao == 0);
-    if (firstUpload) {
-	glGenVertexArrays (1, &m_vao);
-	glGenBuffers (1, &m_vbo);
-    }
-    glBindVertexArray (m_vao);
-    glBindBuffer (GL_ARRAY_BUFFER, m_vbo);
-    glBufferData (GL_ARRAY_BUFFER, sizeof (verts), verts, GL_DYNAMIC_DRAW);
-    if (firstUpload) {
-	glEnableVertexAttribArray (0);
-	glVertexAttribPointer (0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof (float), reinterpret_cast<void*> (0));
-	glEnableVertexAttribArray (1);
-	glVertexAttribPointer (
-	    1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof (float), reinterpret_cast<void*> (2 * sizeof (float))
-	);
-    }
-    glBindVertexArray (0);
+    glUniform4f (m_uColor, color.r, color.g, color.b, color.a);
+    glUniform1i (m_uBackground, background ? 1 : 0);
+    glBufferData (GL_ARRAY_BUFFER, sizeof (vertices), vertices, GL_DYNAMIC_DRAW);
+    glDrawArrays (GL_TRIANGLES, 0, 6);
 }
 
 bool CText::refresh () {
-    if (!m_prepared && !m_text.text->value->getString ().empty ()) {
-	this->prepare ();
+    if (const auto& font = this->findProperty ("font")->getString (); m_font != font) {
+	this->loadFont (font);
+	m_lastText = std::nullopt;
     }
-    if (!m_valid) {
+    if (m_layout == nullptr) {
 	return false;
     }
 
-    std::string renderedText = m_lastRenderedText;
-    if (m_text.text->value->getType () == DynamicValue::String) {
-	const std::string& current = m_text.text->value->getString ();
-	renderedText = current.empty () ? std::string (" ") : current;
+    auto text = this->readText ();
+    auto style = this->readStyle ();
+    if (m_lastText != text || m_lastStyle != style) {
+	this->upload (m_layout->draw (text, style));
+	m_lastText = std::move (text);
+	m_lastStyle = std::move (style);
     }
 
-    const unsigned int pixelSize = computeEffectivePixelSize ();
-    if (pixelSize != m_lastPixelSize) {
-	m_lastPixelSize = pixelSize;
-	FT_Set_Pixel_Sizes (m_ftFace, 0, static_cast<FT_UInt> (m_lastPixelSize));
-	rebuildTextureFrom (renderedText);
-    } else if (renderedText != m_lastRenderedText) {
-	rebuildTextureFrom (renderedText);
-    }
-
-    return true;
+    return m_size.x > 0.0f;
 }
 
 std::optional<glm::vec2> CText::findSize () {
     // measured in the real program: it's never nothing
-    if (m_text.text->value->getString ().empty () || !this->refresh ()) {
-	return glm::vec2 (2.0f);
+    return this->refresh () ? m_size : glm::vec2 (2.0f);
+}
+
+glm::vec2 CText::findMiddle () {
+    if (!this->refresh ()) {
+	return {};
     }
-    return m_quadSize;
+    const auto middle = this->findCorner () + m_size / 2.0f;
+    return { middle.x, -middle.y };
+}
+
+glm::vec2 CText::findCorner () const {
+    const auto& horizontal = this->findProperty ("horizontalalign")->getString ();
+    const auto& vertical = this->findProperty ("verticalalign")->getString ();
+    // measured: what is below the last baseline doesn't count for the middle
+    return {
+	horizontal == "left" ? 0.0f : horizontal == "right" ? -m_size.x : m_size.x / -2.0f,
+	vertical == "top" ? 0.0f : vertical == "bottom" ? -m_size.y : (m_size.y - m_below) / -2.0f,
+    };
 }
 
 void CText::render () {
     if (!m_text.visible->value->getBool () || !this->ancestorsVisible (m_text) || !this->refresh ()) {
+	return;
+    }
+    if (m_vao == 0) {
+	this->buildShader ();
+    }
+    if (m_program == 0) {
 	return;
     }
 
@@ -481,14 +333,22 @@ void CText::render () {
 
     glUseProgram (m_program);
     glUniformMatrix4fv (m_uMVP, 1, GL_FALSE, glm::value_ptr (mvp));
-    glUniform4f (m_uColor, color.r, color.g, color.b, color.a * alpha);
-
     glActiveTexture (GL_TEXTURE0);
     glBindTexture (GL_TEXTURE_2D, m_texture);
     glUniform1i (m_uTexture, 0);
 
     glBindVertexArray (m_vao);
-    glDrawArrays (GL_TRIANGLES, 0, 6);
+    glBindBuffer (GL_ARRAY_BUFFER, m_vbo);
+
+    const auto from = this->findCorner ();
+    const auto to = from + m_size;
+    if (m_text.opaqueBackground->value->getBool ()) {
+	const auto& value = *m_text.padding->value;
+	const bool single = value.getType () == DynamicValue::Float || value.getType () == DynamicValue::Int;
+	const auto padding = single ? glm::vec2 (value.getFloat ()) : value.getVec2 ();
+	this->drawQuad (from - padding, to + padding, glm::vec4 (m_text.backgroundColor->value->getVec3 (), alpha), true);
+    }
+    this->drawQuad (from, to, glm::vec4 (glm::vec3 (color), color.a * alpha), false);
     glBindVertexArray (0);
 #if !NDEBUG
     glPopDebugGroup ();

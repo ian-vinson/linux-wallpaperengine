@@ -629,17 +629,24 @@ struct TextData {
     std::string alignment;
     /** Vertical alignment: "top", "center", "bottom" */
     std::string verticalalign;
-    /** Padding inside the bounding box */
-    int padding;
+    /** Room around the text, for its background and effects */
+    UserSettingUniquePtr padding;
+    /** Between letters and rows */
+    UserSettingUniquePtr spacing;
     // TODO: these only matter for scripts so far
     UserSettingUniquePtr solid;
     UserSettingUniquePtr perspective;
+    /** Whether there is a background of backgroundColor */
     UserSettingUniquePtr opaqueBackground;
     UserSettingUniquePtr backgroundColor;
     UserSettingUniquePtr limitRows;
     UserSettingUniquePtr maxRows;
     UserSettingUniquePtr limitWidth;
     UserSettingUniquePtr maxWidth;
+    /** Rows that were cut off end with an ellipsis */
+    UserSettingUniquePtr ellipsis;
+    /** Words are spread over maxWidth */
+    UserSettingUniquePtr blockAlign;
 };
 
 class Text : public Object, public TextData {

@@ -163,6 +163,10 @@ add_subdirectory(src/External/quickjs quickjs)
 if(BUILD_TESTING)
     add_subdirectory(src/External/Catch2)
 endif()
+# shaping of text, and the fonts of the system
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(TEXT REQUIRED IMPORTED_TARGET harfbuzz fontconfig)
+
 # try to enable wayland builds when possible
 pkg_check_modules(WAYLAND_SUPPORT wayland-cursor wayland-protocols egl wayland-egl)
 
@@ -446,6 +450,8 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Render/CObject.cpp
     src/WallpaperEngine/Render/CTexture.cpp
     src/WallpaperEngine/Render/CTexture.h
+    src/WallpaperEngine/Render/TextLayout.cpp
+    src/WallpaperEngine/Render/TextLayout.h
     src/WallpaperEngine/Render/AlbumTexture.h
     src/WallpaperEngine/Render/AlbumTexture.cpp
     src/WallpaperEngine/Render/TextureProvider.h
@@ -621,6 +627,7 @@ if(BUILD_TESTING)
         src/WallpaperEngine/Testing/Cases/RenderContextMissingViewport.cpp
         src/WallpaperEngine/Testing/Cases/PulseAudioPlayingDetector.cpp
         src/WallpaperEngine/Testing/Cases/TextureParser.cpp
+        src/WallpaperEngine/Testing/Cases/TextLayout.cpp
         src/WallpaperEngine/Testing/Cases/Timelines.cpp
         src/WallpaperEngine/Testing/Cases/WaylandOutputSelection.cpp)
 endif()
@@ -637,6 +644,7 @@ target_link_libraries (linux-wallpaperengine-lib PUBLIC
     ${OPENGL_LIBRARIES}
     GLEW::GLEW
     Freetype::Freetype
+    PkgConfig::TEXT
     ${GLUT_LIBRARIES}
     ${ZLIB_LIBRARIES}
     ${LZ4_LIBRARY}
@@ -664,6 +672,7 @@ if (BUILD_TESTING)
         ${OPENGL_LIBRARIES}
         GLEW::GLEW
         Freetype::Freetype
+        PkgConfig::TEXT
         ${GLUT_LIBRARIES}
         ${ZLIB_LIBRARIES}
         ${LZ4_LIBRARY}

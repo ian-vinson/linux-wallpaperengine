@@ -156,7 +156,7 @@ std::optional<glm::vec2> ScriptableObject::findLocalPosition (const glm::vec2& p
     const float cos = std::cos (transform.angle);
     const float sin = std::sin (transform.angle);
     const glm::vec2 turned = glm::vec2 (away.x * cos + away.y * sin, away.y * cos - away.x * sin) / glm::vec2 (transform.scale)
-	- this->getAlignmentOffset ();
+	- this->findMiddle ();
     const glm::vec2 result (turned.x + size->x / 2.0f, size->y / 2.0f - turned.y);
 
     if (result.x < 0.0f || result.y < 0.0f || result.x > size->x || result.y > size->y) {

@@ -29,15 +29,6 @@ using namespace WallpaperEngine::Data::Model;
     return defaultVal;
 }
 
-static int safeGetInt (const JSON& j, int defaultVal = 0) {
-    if (j.is_number ()) return j.get<int> ();
-    if (j.is_string ()) {
-        try { return std::stoi (j.get<std::string> ()); }
-        catch (...) { return defaultVal; }
-    }
-    return defaultVal;
-}
-
 ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
     const auto imageIt = it.find ("image");
     const auto soundIt = it.find ("sound");
@@ -199,12 +190,6 @@ SoundUniquePtr ObjectParser::parseSound (const JSON& it, const Project& project,
 
 TextUniquePtr ObjectParser::parseText (const JSON& it, const Project& project, ObjectData base) {
     try {
-	// Use untyped optional + safeGetInt to avoid type_error.302 when padding is stored as "0" string.
-	// The typed optional<int>(key, default) overload is noexcept but can still throw inside, causing
-	// std::terminate() instead of a catchable exception.
-	const auto paddingRaw = it.optional ("padding");
-	const int padding = paddingRaw.has_value () ? safeGetInt (*paddingRaw, 0) : 8;
-
 	return std::make_unique<Text> (
 	    std::move (base),
 	    TextData {
@@ -218,7 +203,8 @@ TextUniquePtr ObjectParser::parseText (const JSON& it, const Project& project, O
 		.visible = it.user ("visible", project.properties, true),
 		.alignment = it.optional ("horizontalalign", it.optional ("alignment", std::string ("center"))),
 		.verticalalign = it.optional ("verticalalign", std::string ("center")),
-		.padding = padding,
+		.padding = it.user ("padding", project.properties, glm::vec2 (8.0f)),
+		.spacing = it.user ("spacing", project.properties, glm::vec2 (0.0f)),
 		.solid = it.user ("solid", project.properties, true),
 		.perspective = it.user ("perspective", project.properties, false),
 		.opaqueBackground = it.user ("opaquebackground", project.properties, false),
@@ -227,6 +213,8 @@ TextUniquePtr ObjectParser::parseText (const JSON& it, const Project& project, O
 		.maxRows = it.user ("maxrows", project.properties, 1),
 		.limitWidth = it.user ("limitwidth", project.properties, false),
 		.maxWidth = it.user ("maxwidth", project.properties, 500.0f),
+		.ellipsis = it.user ("limituseellipsis", project.properties, false),
+		.blockAlign = it.user ("blockalign", project.properties, false),
 	    }
 	);
     } catch (const nlohmann::json::exception& e) {
