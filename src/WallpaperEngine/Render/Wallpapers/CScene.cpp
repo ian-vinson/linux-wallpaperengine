@@ -78,8 +78,6 @@ CScene::CScene (
 	}
     }
 
-    this->m_parallaxDisplacement = { 0, 0 };
-
     // TODO: CONVERSION
     if (scene->camera.projection.hasOrthogonal) {
         this->m_camera->setOrthogonalProjection (width, height);
@@ -626,19 +624,7 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
     // ensure the virtual mouse position is up to date
     this->updateMouse (viewport);
 
-    // update the parallax position if required
-    if (this->getScene ().camera.parallax.enabled->value->getBool ()
-	&& !this->getContext ().getApp ().getContext ().settings.mouse.disableparallax) {
-	const float influence = this->getScene ().camera.parallax.mouseInfluence->value->getFloat ();
-	const float amount = this->getScene ().camera.parallax.amount->value->getFloat ();
-	const float delay = glm::clamp (
-	    this->getScene ().camera.parallax.delay->value->getFloat () * (g_Time - g_TimeLast), 0.0f, 1.0f
-	);
-
-	const glm::vec2 centeredMouse = this->m_mousePosition - glm::vec2 (0.5f, 0.5f);
-	this->m_parallaxDisplacement
-	    = glm::mix (this->m_parallaxDisplacement, (centeredMouse * amount) * influence, delay);
-    }
+    this->updateParallax ();
 
     // run a tick in the javascript logic
     this->getScriptEngine ().tick ();
@@ -749,6 +735,11 @@ void CScene::updateMouse (const glm::ivec4& viewport) {
     // Invert previous normalization of Y to match what the shader expects
     double mouseY = 1.0 - normalizedMouseY;
 
+    // the parallax goes by the screen, also when only a part of the scene fits on it
+    this->m_mouseFromMiddle = this->getContext ().getApp ().getContext ().settings.mouse.enabled
+	? glm::vec2 (mouseX - 0.5, mouseY - 0.5)
+	: glm::vec2 (0.0f);
+
     this->m_mousePosition.x = this->m_mousePositionNormalized.x;
     this->m_mousePosition.y = uvs.vstart + mouseY * (uvs.vend - uvs.vstart);
     this->m_mousePositionNormalized.y = 1.0f - this->m_mousePosition.y;
@@ -793,7 +784,31 @@ const glm::vec2* CScene::getMousePositionLast () const { return &this->m_mousePo
 
 const glm::vec2* CScene::getMousePositionNormalized () const { return &this->m_mousePositionNormalized; }
 
-const glm::vec2* CScene::getParallaxDisplacement () const { return &this->m_parallaxDisplacement; }
+bool CScene::isParallaxEnabled () const {
+    return this->m_camera->isOrthogonal () && this->getScene ().camera.parallax.enabled->value->getBool ()
+	&& !this->getContext ().getApp ().getContext ().settings.mouse.disableparallax;
+}
+
+const glm::vec2& CScene::getParallaxMouse () const { return this->m_parallaxMouse; }
+
+const glm::vec2* CScene::getParallaxPosition () const { return &this->m_parallaxPosition; }
+
+void CScene::updateParallax () {
+    if (!this->isParallaxEnabled ()) {
+	this->m_parallaxPosition = glm::vec2 (0.5f);
+	return;
+    }
+
+    // measured with scenes of our own, see docs/origin. At 0 there's no delay at all, at 3 it never gets there
+    const auto& parallax = this->getScene ().camera.parallax;
+    const float delay = parallax.delay->value->getFloat ();
+    const float step
+	= delay <= 0.0f ? 1.0f : glm::clamp (10.0f * (1.0f - delay / 3.0f) * (g_Time - g_TimeLast), 0.0f, 1.0f);
+
+    this->m_parallaxMouse = glm::mix (this->m_parallaxMouse, this->m_mouseFromMiddle, step);
+    this->m_parallaxPosition
+	= glm::vec2 (0.5f) + parallax.mouseInfluence->value->getFloat () * this->m_parallaxMouse * glm::vec2 (1.0f, -1.0f);
+}
 
 const std::vector<CObject*>& CScene::getObjectsByRenderOrder () const { return this->m_objectsByRenderOrder; }
 

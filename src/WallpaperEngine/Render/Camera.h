@@ -39,6 +39,8 @@ public:
     /** Back to how the scene is seen without a camera placed in it */
     void resetView ();
 
+    /** How far a camera layer is from the middle of a flat scene, y up */
+    [[nodiscard]] const glm::vec2& getOffset () const;
     [[nodiscard]] const SceneView& getSceneView () const;
     void setSceneView (const SceneView& view);
 
@@ -58,6 +60,7 @@ public:
 private:
     float m_width;
     float m_height;
+    glm::vec2 m_offset = {};
     bool m_isOrthogonal = false;
     glm::vec3 m_eye = {};
     SceneView m_sceneView = {};

@@ -35,6 +35,12 @@ protected:
     };
 
     /**
+     * How far the camera parallax moves the object, in the space things are drawn in (from the middle, y down).
+     * An object moves as one with everything it belongs to, so this goes by the topmost parent.
+     */
+    [[nodiscard]] glm::vec2 parallaxShift (const Object& object) const;
+
+    /**
      * Walks the object's parent chain (if any) and folds each ancestor's local transform onto
      * its parent's, so a child's own origin/scale/angle compose relative to a
      * scaled/rotated/repositioned parent instead of being read as absolute scene coordinates.

@@ -31,6 +31,8 @@ struct ObjectData {
     UserSettingUniquePtr groupScale;
     UserSettingUniquePtr groupAngles;
     UserSettingUniquePtr groupVisible;
+    /** How far the object moves with the camera parallax. Only counts for objects without a parent, the rest follows */
+    UserSettingUniquePtr parallaxDepth;
 };
 
 /**
@@ -115,8 +117,6 @@ struct ImageData {
     glm::vec2 size;
     /** The size was given as zero, which is not the same as not giving any */
     bool isEmpty = false;
-    /** Parallax depth used for parallax scrolling */
-    UserSettingUniquePtr parallaxDepth;
     /** The color blending mode for this image */
     UserSettingUniquePtr colorBlendMode;
     /** The brightness of the image */
@@ -554,9 +554,6 @@ struct ParticleData {
     UserSettingUniquePtr scale;
     UserSettingUniquePtr angles;
     UserSettingUniquePtr visible;
-
-    /** Parallax depth */
-    UserSettingUniquePtr parallaxDepth;
 
     /** Reference to particle definition file */
     std::string particleFile;

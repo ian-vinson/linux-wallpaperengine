@@ -72,6 +72,7 @@ void Camera::setView (const glm::vec2& offset, float zoom) {
 	zoom = 1.0f;
     }
 
+    this->m_offset = offset;
     const glm::vec2 half = glm::vec2 (this->m_width, this->m_height) / (2.0f * zoom);
 
     // the scene is drawn upside down, so up is negative here
@@ -115,6 +116,8 @@ void Camera::resetView () {
     this->m_projection
 	= this->m_projection * glm::inverse (stored) * toScreen * view * glm::inverse (toScreen) * stored;
 }
+
+const glm::vec2& Camera::getOffset () const { return this->m_offset; }
 
 const SceneView& Camera::getSceneView () const { return this->m_sceneView; }
 

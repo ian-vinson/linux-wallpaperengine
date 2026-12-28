@@ -44,7 +44,11 @@ public:
     const glm::vec2* getMousePosition () const;
     const glm::vec2* getMousePositionLast () const;
     const glm::vec2* getMousePositionNormalized () const;
-    const glm::vec2* getParallaxDisplacement () const;
+    [[nodiscard]] bool isParallaxEnabled () const;
+    /** Where the parallax thinks the mouse is: the middle of the screen is 0, 0 and the lower right corner 0.5, 0.5 */
+    [[nodiscard]] const glm::vec2& getParallaxMouse () const;
+    /** The same for effects, with the influence of the mouse in it: from the lower left corner to the upper right one */
+    [[nodiscard]] const glm::vec2* getParallaxPosition () const;
 
     /** Cursor position in WE world-space (top-left origin, Y-down), accounting for any active camera zoom/pan. */
     [[nodiscard]] glm::vec3 getCursorWorldPosition () const;
@@ -94,6 +98,7 @@ public:
 protected:
     void renderFrame (const glm::ivec4& viewport) override;
     void updateMouse (const glm::ivec4& viewport);
+    void updateParallax ();
     /** Looks through the camera placed in the scene, if there is one and it is switched on */
     void updateCamera ();
 
@@ -144,7 +149,9 @@ private:
     glm::vec2 m_mousePosition = {};
     glm::vec2 m_mousePositionLast = {};
     glm::vec2 m_mousePositionNormalized = {};
-    glm::vec2 m_parallaxDisplacement = {};
+    glm::vec2 m_mouseFromMiddle = {};
+    glm::vec2 m_parallaxMouse = {};
+    glm::vec2 m_parallaxPosition = glm::vec2 (0.5f);
     std::shared_ptr<const CFBO> _rt_4FrameBuffer = nullptr;
     std::shared_ptr<const CFBO> _rt_8FrameBuffer = nullptr;
     std::shared_ptr<const CFBO> _rt_Bloom = nullptr;

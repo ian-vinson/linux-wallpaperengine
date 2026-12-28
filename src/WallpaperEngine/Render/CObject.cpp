@@ -114,6 +114,33 @@ CObject::ResolvedTransform CObject::resolveTransform (const Object& object) cons
     return resolved;
 }
 
+glm::vec2 CObject::parallaxShift (const Object& object) const {
+    const auto& parallax = this->getScene ().getScene ().camera.parallax;
+
+    if (!this->getScene ().isParallaxEnabled ()) {
+	return {};
+    }
+
+    constexpr int kMaxParentDepth = 32;
+    const Object* root = &object;
+    for (int depth = 0; depth < kMaxParentDepth && root->parent.has_value (); depth++) {
+	const auto* parent = this->getScene ().getObject (*root->parent);
+	if (parent == nullptr) {
+	    break;
+	}
+	root = &parent->getObject ();
+    }
+
+    const glm::vec2 size (this->getScene ().getWidth (), this->getScene ().getHeight ());
+    const glm::vec2 origin (root->origin->value->getVec3 ());
+    const glm::vec2 middle = size / 2.0f + this->getScene ().getCamera ().getOffset ();
+    const glm::vec2 fromMiddle (origin.x - middle.x, middle.y - origin.y);
+
+    // measured with scenes of our own, see docs/origin
+    return root->parallaxDepth->value->getVec2 () * parallax.amount->value->getFloat ()
+	* (fromMiddle - parallax.mouseInfluence->value->getFloat () * this->getScene ().getParallaxMouse () * size);
+}
+
 glm::mat4 CObject::worldMatrix (const Object& object) const {
     constexpr int kMaxParentDepth = 32;
     glm::mat4 result (1.0f);
