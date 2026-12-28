@@ -11,6 +11,10 @@ CSound::CSound (Wallpapers::CScene& scene, const Sound& sound) :
     CObject (scene, sound), ScriptableObject (scene, sound), m_sound (sound) {
     this->registerProperty ("volume", *sound.volume->value);
 
+    if (sound.startSilent) {
+	return;
+    }
+
     if (this->getContext ().getApp ().getContext ().settings.audio.enabled) {
 	this->load ();
 	this->m_state = PlaybackState::Playing;
@@ -45,7 +49,10 @@ void CSound::render () {
     }
 }
 
-bool CSound::isPlaying () const { return this->m_state == PlaybackState::Playing; }
+bool CSound::isPlaying () const {
+    // scripts don't have to know that sound is turned off, some wait for the end of a song
+    return this->m_state == PlaybackState::Playing || this->m_waitingForSound;
+}
 
 void CSound::play () {
     if (this->m_state == PlaybackState::Playing) {
