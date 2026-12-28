@@ -104,6 +104,12 @@ class Pointer:
         self.lib.ei_dispatch(self.ei)
 
 
+def nudge(pointer, at):
+    """One pixel aside and back. A window that opens under a still pointer, or loses its title bar, isn't told where it is."""
+    pointer.move(at[0] + 1, at[1])
+    pointer.move(*at)
+
+
 def inside(job):
     """Runs inside the nested session: start the engine, take the pictures, stop the engine."""
     import dbus
@@ -121,14 +127,15 @@ def inside(job):
             while time.monotonic() - started < job["load_timeout"] and engine.poll() is None:
                 if screen(bus).getbbox() is not None:  # anything that is not pure black
                     result["first_frame"] = round(time.monotonic() - started, 2)
-                    # one pixel aside and back, so a window that opened under the pointer notices it
-                    pointer.move(job["pointer"][0] + 1, job["pointer"][1])
-                    pointer.move(*job["pointer"])
                     break
                 time.sleep(0.1)
             origin = time.monotonic()
             for at in job["times"]:
-                time.sleep(max(0, origin + at - time.monotonic()))
+                # KWin takes the title bar away shortly after the first frame, so once isn't enough
+                while (left := origin + at - time.monotonic()) > 0:
+                    if time.monotonic() - origin < 1:
+                        nudge(pointer, job["pointer"])
+                    time.sleep(min(0.1, left))
                 if engine.poll() is not None:
                     break
                 screen(bus).save(out / f"{job['name']}-{at:g}.png")
