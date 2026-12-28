@@ -34,6 +34,8 @@ public:
     [[nodiscard]] const std::string& getName () const;
     /** Size in pixels before the scale, only for layers that are a rectangle */
     [[nodiscard]] virtual std::optional<glm::vec2> findSize () { return std::nullopt; }
+    /** The layer that scripts on it belong to */
+    [[nodiscard]] virtual ScriptableObject& getScriptLayer () { return *this; }
     /**
      * @param position A place in the scene, y up
      * @return The pixel of the layer there, from its top left corner. Nothing if that's outside, or if it isn't solid

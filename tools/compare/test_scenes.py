@@ -10,7 +10,7 @@ has a zoom of its own and one of a camera, and "shaken" stands still where the c
 systems with a start time, a color, children, a rope and a trail. "scripted" has scripts on the settings of the scene,
 "glowing" a glow that a script switches on, with the brightness measured in a recording, "started" dots that are there
 before a script changes their size, "answering" a square for
-everything scripts have to find, and "layered" the colors of layers with effects. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
+everything scripts have to find, "layered" the colors of layers with effects and "written" those of texts. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
 never touches the real desktop.
 """
 import argparse
@@ -721,6 +721,26 @@ def layered(folder):
     return {(200, 360): (153, 26, 26), (400, 360): (153, 26, 26), (600, 360): (102, 38, 38), (800, 360): (51, 51, 179)}
 
 
+def written(folder):
+    """Letters are mixed with what's behind them before the effects, so their opacity counts three times"""
+    letter = {"text": {"value": "I"}, "font": "systemfont_arial", "pointsize": 72.0, "horizontalalign": "center",
+              "verticalalign": "center", "padding": "40 20", "parallaxDepth": "0 0", "size": "100 100"}
+    save(folder, {
+        "version": 1, "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [
+            {**letter, "id": 1, "name": "Plain", "color": "1 0 0", "alpha": 0.5, "origin": "200 360 0"},
+            {**letter, "id": 2, "name": "Effect", "color": "1 0 0", "alpha": 0.5, "origin": "400 360 0", "effects": faded(1.0)},
+            {**letter, "id": 3, "name": "Half", "color": "1 0 0", "origin": "600 360 0", "effects": faded(0.5)},
+            {**letter, "id": 4, "name": "Added", "color": "0 0 1", "alpha": 0.5, "origin": "800 360 0", "colorBlendMode": 31},
+            {**letter, "id": 5, "name": "Background", "color": "1 0 0", "origin": "1000 360 0", "effects": faded(0.5),
+             "opaquebackground": True, "backgroundcolor": "0 1 0"},
+        ],
+    }, effect("fade", FADE))
+    return {(200, 360): (153, 26, 26), (400, 360): (77, 45, 45), (600, 360): (153, 26, 26), (800, 360): (51, 51, 179),
+            (1000, 360): (153, 26, 26), (960, 360): (26, 153, 26), (560, 360): GREY}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("engine", type=Path)
@@ -730,7 +750,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
         scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, started, answering,
-                  layered)
+                  layered, written)
         expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
         subprocess.run([sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
                         f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "8", "--force", "--pointer", "320,360",

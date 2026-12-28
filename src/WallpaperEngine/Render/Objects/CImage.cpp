@@ -66,13 +66,24 @@ std::optional<glm::vec3> findMagentaCompositeTint (const Image& image, const std
 }
 }
 
-CImage::CImage (Wallpapers::CScene& scene, const Image& image) :
+CImage::CImage (Wallpapers::CScene& scene, const Image& image) : CImage (scene, image, nullptr, nullptr, {}) { }
+
+CImage::CImage (
+    Wallpapers::CScene& scene, const Image& image, ScriptableObject& layer,
+    std::shared_ptr<const TextureProvider> texture, const glm::vec2& middle
+) : CImage (scene, image, &layer, std::move (texture), middle) { }
+
+CImage::CImage (
+    Wallpapers::CScene& scene, const Image& image, ScriptableObject* layer,
+    std::shared_ptr<const TextureProvider> texture, const glm::vec2& middle
+) :
     CObject (scene, image), CRenderable (scene, image, *image.model->material), ScriptableObject (scene, image),
     m_sceneSpacePosition (GL_NONE), m_copySpacePosition (GL_NONE), m_passSpacePosition (GL_NONE),
     m_texcoordCopy (GL_NONE), m_texcoordPass (GL_NONE), m_modelViewProjectionScreen (),
     m_modelViewProjectionPass (glm::mat4 (1.0)), m_modelViewProjectionCopy (), m_modelViewProjectionScreenInverse (),
     m_modelViewProjectionPassInverse (glm::inverse (m_modelViewProjectionPass)), m_modelViewProjectionCopyInverse (),
-    m_modelMatrix (), m_viewProjectionMatrix (), m_image (image), m_pos (), m_initialized (false) {
+    m_modelMatrix (), m_viewProjectionMatrix (), m_image (image), m_layer (layer), m_middle (middle), m_pos (),
+    m_initialized (false) {
     // register any properties in use on this object
     this->registerProperty ("origin", *image.origin->value);
     this->registerProperty ("scale", *image.scale->value);
@@ -103,7 +114,11 @@ CImage::CImage (Wallpapers::CScene& scene, const Image& image) :
     glm::vec2 size = this->getSize ();
     glm::vec3 scale = transform.scale;
 
-    this->detectTexture ();
+    if (texture != nullptr) {
+	this->m_texture = std::move (texture);
+    } else {
+	this->detectTexture ();
+    }
 
     // detect texture (if any)
     if (this->m_texture == nullptr) {
@@ -730,7 +745,9 @@ void CImage::setup () {
 
 		// create all the fbos for this effect
 		for (const auto& fbo : cur->effect->fbos) {
-		    fboProvider->create (*fbo, this->m_texture->getFlags (), this->getSize ());
+		    this->m_effectFBOs.emplace_back (
+			fboProvider->create (*fbo, this->m_texture->getFlags (), this->getSize ()), fbo->scale
+		    );
 		}
 
 		// TODO: MAKE USE OF ZIP OPERATOR IN BOOST? WAY OVERKILL JUST FOR THIS...
@@ -809,7 +826,7 @@ void CImage::setup () {
 
 	    if (hasScriptedVisibility) {
 		this->getScene ().getScriptEngine ().queueScript (
-		    "visible", *cur->visible->value, { .object = this, .effect = effectIndex },
+		    "visible", *cur->visible->value, { .object = &this->getScriptLayer (), .effect = effectIndex },
 		    Scripting::ValueKind::Boolean
 		);
 
@@ -857,8 +874,13 @@ void CImage::setup () {
 	}
     }
 
+    const size_t passesWithEffects = this->m_passes.size ();
+    // measured: texts with effects are not added to what's behind them. Modes 8, 11, 13, 30 and 32 work
+    const bool isPlain = this->m_layer != nullptr && passesWithEffects > passesWithoutEffects
+	&& this->m_image.colorBlendMode->value->getInt () == BLEND_ADDITIVE;
+
     // extra render pass if there's any blending to be done
-    if (!debug.baseOnly && this->m_image.colorBlendMode->value->getInt () > 0) {
+    if (!debug.baseOnly && !isPlain && this->m_image.colorBlendMode->value->getInt () > 0) {
 	this->m_materials.colorBlending.material
 	    = MaterialParser::load (this->getScene ().getScene ().project, "materials/util/effectpassthrough.json");
 	this->m_materials.colorBlending.override = std::make_unique<ImageEffectPassOverride> (ImageEffectPassOverride {
@@ -906,6 +928,11 @@ void CImage::setup () {
 
 	(*last)->setBlendingMode ((*first)->getBlendingMode ());
 	(*first)->setBlendingMode (BlendingMode_Normal);
+    }
+
+    if (this->m_layer != nullptr && passesWithEffects > passesWithoutEffects) {
+	this->m_backdrop = std::make_unique<Backdrop> ();
+	this->m_passes.front ()->setBlendingMode (BlendingMode_Translucent);
     }
 
     CRenderable::setup ();
@@ -1133,6 +1160,18 @@ void CImage::render () {
     glPushDebugGroup (GL_DEBUG_SOURCE_APPLICATION, 0, -1, str.c_str ());
 #endif /* DEBUG */
 
+    if (this->m_backdrop != nullptr) {
+	glBindFramebuffer (GL_FRAMEBUFFER, this->m_mainFBO->getFramebuffer ());
+	glViewport (
+	    0, 0, static_cast<GLsizei> (this->m_mainFBO->getRealWidth ()),
+	    static_cast<GLsizei> (this->m_mainFBO->getRealHeight ())
+	);
+	this->m_backdrop->draw (
+	    this->getScene ().getFBO ()->getTextureID (0), { m_pos.x, m_pos.w, m_pos.z, m_pos.y },
+	    this->m_modelViewProjectionScreen, this->m_backColor
+	);
+    }
+
     auto cur = this->m_passes.begin ();
 
     for (const auto end = this->m_passes.end (); cur != end; ++cur) {
@@ -1241,6 +1280,10 @@ glm::vec2 CImage::resolveGeometrySize (float sceneWidth, float sceneHeight, glm:
 	return this->m_puppetSize;
     }
 
+    if (this->m_layer != nullptr) {
+	return { this->m_texture->getRealWidth (), this->m_texture->getRealHeight () };
+    }
+
     glm::vec2 size = this->getSize ();
 
     if ((size.x == 0.0f || size.y == 0.0f) && this->m_texture != nullptr) {
@@ -1287,6 +1330,9 @@ void CImage::updateScenePosition (
 	this->m_pos.x -= alignedSize.x / 2.0f;
 	this->m_pos.z -= alignedSize.x / 2.0f;
     }
+
+    const glm::vec2 middle = this->m_middle * glm::vec2 (scale);
+    this->m_pos += glm::vec4 (middle.x, middle.y, middle.x, middle.y);
 
     this->m_pos.x -= sceneWidth / 2.0f;
     this->m_pos.y = sceneHeight / 2.0f - this->m_pos.y;
@@ -1369,6 +1415,10 @@ CImage::ResolvedTransform CImage::updateGeometryBuffers () {
 	// stale-size FBO.
 	const_cast<CFBO&> (*this->m_mainFBO).resize (size.x, size.y, size.x, size.y);
 	const_cast<CFBO&> (*this->m_subFBO).resize (size.x, size.y, size.x, size.y);
+	for (const auto& [fbo, scale] : this->m_effectFBOs) {
+	    const auto part = glm::max (size / scale, 1.0f);
+	    fbo->resize (part.x, part.y, part.x, part.y);
+	}
     }
 
     this->updateScenePosition (origin, size, scale, sceneWidth, sceneHeight);
@@ -1384,9 +1434,11 @@ void CImage::updateScreenSpacePosition () {
     const float angle = transform.angle;
     glm::mat4 rotModel = glm::mat4 (1.0f);
     if (angle != 0.0f) {
-	rotModel = glm::translate (rotModel, this->m_sceneCenter);
+	const glm::vec2 middle = this->m_middle * glm::vec2 (transform.scale);
+	const glm::vec3 origin = this->m_sceneCenter - glm::vec3 (middle.x, -middle.y, 0.0f);
+	rotModel = glm::translate (rotModel, origin);
 	rotModel = glm::rotate (rotModel, -angle, glm::vec3 (0.0f, 0.0f, 1.0f));
-	rotModel = glm::translate (rotModel, -this->m_sceneCenter);
+	rotModel = glm::translate (rotModel, -origin);
     }
 
     if (!this->getImage ().model->fullscreen) {

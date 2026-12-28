@@ -188,8 +188,73 @@ SoundUniquePtr ObjectParser::parseSound (const JSON& it, const Project& project,
     );
 }
 
+ImageUniquePtr ObjectParser::parseTextImage (const JSON& it, const Project& project, const ObjectData& base) {
+    const auto effects = it.optional ("effects");
+    auto parsed = effects.has_value () ? parseEffects (*effects, project) : std::vector<ImageEffectUniquePtr> {};
+    auto blendMode = it.user ("colorBlendMode", project.properties, 0);
+
+    if (parsed.empty () && blendMode->value->getInt () <= 0) {
+	return nullptr;
+    }
+
+    auto material = std::make_unique<Material> ();
+    material->filename = "text";
+    material->passes.push_back (
+	std::make_unique<MaterialPass> (MaterialPass {
+	    .blending = BlendingMode_Translucent,
+	    .cullmode = CullingMode_Disable,
+	    .depthtest = DepthtestMode_Disabled,
+	    .depthwrite = DepthwriteMode_Disabled,
+	    .shader = "genericimage2",
+	    .textures = {},
+	    .usertextures = {},
+	    .combos = { { "VERSION", 1 } },
+	    .constants = {},
+	})
+    );
+    auto model = std::make_unique<ModelStruct> ();
+    model->filename = "text";
+    model->material = std::move (material);
+
+    using Builders::UserSettingBuilder;
+    // the text layer has the settings that can change, and hands them on
+    return std::make_unique<Image> (
+	ObjectData {
+	    .id = base.id,
+	    .name = base.name,
+	    .dependencies = {},
+	    .parent = base.parent,
+	    .origin = UserSettingBuilder::fromValue (glm::vec3 (0.0f)),
+	    .groupScale = UserSettingBuilder::fromValue (glm::vec3 (1.0f)),
+	    .groupAngles = UserSettingBuilder::fromValue (glm::vec3 (0.0f)),
+	    .groupVisible = UserSettingBuilder::fromValue (true),
+	    .parallaxDepth = UserSettingBuilder::fromValue (glm::vec2 (1.0f)),
+	    .attachment = base.attachment,
+	},
+	ImageData {
+	    .scale = UserSettingBuilder::fromValue (glm::vec3 (1.0f)),
+	    .angles = UserSettingBuilder::fromValue (glm::vec3 (0.0f)),
+	    .visible = UserSettingBuilder::fromValue (true),
+	    .alpha = UserSettingBuilder::fromValue (1.0f),
+	    .color = UserSettingBuilder::fromValue (glm::vec3 (1.0f)),
+	    .alignment = "center",
+	    .size = glm::vec2 (0.0f),
+	    .colorBlendMode = std::move (blendMode),
+	    // measured: brightness doesn't change texts
+	    .brightness = UserSettingBuilder::fromValue (1.0f),
+	    .model = std::move (model),
+	    .effects = std::move (parsed),
+	    .animationLayers = {},
+	    .solid = UserSettingBuilder::fromValue (true),
+	    .perspective = UserSettingBuilder::fromValue (false),
+	}
+    );
+}
+
 TextUniquePtr ObjectParser::parseText (const JSON& it, const Project& project, ObjectData base) {
     try {
+	auto image = parseTextImage (it, project, base);
+
 	return std::make_unique<Text> (
 	    std::move (base),
 	    TextData {
@@ -215,6 +280,7 @@ TextUniquePtr ObjectParser::parseText (const JSON& it, const Project& project, O
 		.maxWidth = it.user ("maxwidth", project.properties, 500.0f),
 		.ellipsis = it.user ("limituseellipsis", project.properties, false),
 		.blockAlign = it.user ("blockalign", project.properties, false),
+		.image = std::move (image),
 	    }
 	);
     } catch (const nlohmann::json::exception& e) {

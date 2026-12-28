@@ -1,5 +1,6 @@
 #pragma once
 
+#include "WallpaperEngine/Render/Backdrop.h"
 #include "CRenderable.h"
 #include "WallpaperEngine/Data/Parsers/PuppetParser.h"
 #include "WallpaperEngine/Render/CObject.h"
@@ -31,6 +32,15 @@ class CImage final : public CRenderable, public ScriptableObject {
 
 public:
     CImage (Wallpapers::CScene& scene, const Image& image);
+    /**
+     * The picture of another layer, which has a size that can change
+     *
+     * @param middle Where the middle of the picture is, seen from the origin of the layer (y up)
+     */
+    CImage (
+	Wallpapers::CScene& scene, const Image& image, ScriptableObject& layer,
+	std::shared_ptr<const TextureProvider> texture, const glm::vec2& middle
+    );
     ~CImage () override;
 
     void setup () override;
@@ -39,6 +49,12 @@ public:
     [[nodiscard]] const Image& getImage () const;
     [[nodiscard]] glm::vec2 getSize () const;
     [[nodiscard]] std::optional<glm::vec2> findSize () override;
+    [[nodiscard]] ScriptableObject& getScriptLayer () override { return this->m_layer != nullptr ? *this->m_layer : *this; }
+    /** Whether the picture starts as a copy of what is behind the layer */
+    [[nodiscard]] bool hasBackdrop () const { return this->m_backdrop != nullptr; }
+    /** What is between that copy and the picture */
+    void setBackColor (const glm::vec4& color) { this->m_backColor = color; }
+    void setMiddle (const glm::vec2& middle) { this->m_middle = middle; }
 
     /** For scripts, by the index of the animation layer. The animation is nullptr if the puppet doesn't have it */
     [[nodiscard]] const Data::Parsers::PuppetAnimation* findAnimation (size_t layer) const;
@@ -77,6 +93,10 @@ public:
     void pinpongFramebuffer (std::shared_ptr<const CFBO>* drawTo, std::shared_ptr<const TextureProvider>* asInput);
 
 protected:
+    CImage (
+	Wallpapers::CScene& scene, const Image& image, ScriptableObject* layer,
+	std::shared_ptr<const TextureProvider> texture, const glm::vec2& middle
+    );
     void setupPasses ();
 
     void updateScreenSpacePosition ();
@@ -151,6 +171,14 @@ private:
     std::shared_ptr<const CFBO> m_currentSubFBO = nullptr;
 
     const Image& m_image;
+    /** The layer this is the picture of, nullptr if it's one of its own */
+    ScriptableObject* m_layer = nullptr;
+    glm::vec2 m_middle = {};
+    std::unique_ptr<Backdrop> m_backdrop = nullptr;
+    glm::vec4 m_backColor = {};
+    static constexpr int BLEND_ADDITIVE = 31;
+    /** The framebuffers of the effects, and what part of the layer's size they have */
+    std::vector<std::pair<std::shared_ptr<CFBO>, float>> m_effectFBOs = {};
 
     std::vector<Effects::CPass*> m_passes = {};
     std::vector<MaterialPassUniquePtr> m_virtualPassess = {};

@@ -24,6 +24,8 @@ private:
     parseImage (const JSON& it, const Project& project, ObjectData base, const std::string& image);
     static ParticleUniquePtr parseParticle (const JSON& it, const Project& project, ObjectData base, int depth = 0);
     static TextUniquePtr parseText (const JSON& it, const Project& project, ObjectData base);
+    /** What draws a text with effects */
+    static ImageUniquePtr parseTextImage (const JSON& it, const Project& project, const ObjectData& base);
     static CameraObjectUniquePtr parseCamera (const JSON& it, const Project& project, ObjectData base);
     // Returns nullptr (falls through to the existing typeless placeholder, unchanged) when the
     // referenced .mdl carries an "MDLS" skeleton section -- rigged/animated models are explicitly

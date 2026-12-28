@@ -1,4 +1,5 @@
 #include "CText.h"
+#include "CImage.h"
 
 #include <map>
 #include <vector>
@@ -46,7 +47,7 @@ uniform vec4 uColor;
 uniform bool uBackground;
 out vec4 FragColor;
 void main() {
-    float coverage = uBackground ? 1.0 : texture(uTexture, vUV).r;
+    float coverage = uBackground ? 1.0 : texture(uTexture, vUV).a;
     FragColor = vec4(uColor.rgb, uColor.a * coverage);
 }
 )glsl";
@@ -112,12 +113,17 @@ CText::~CText () {
     if (m_program != 0) {
 	glDeleteProgram (m_program);
     }
-    if (m_texture != 0) {
-	glDeleteTextures (1, &m_texture);
-    }
 }
 
-void CText::setup () { this->refresh (); }
+void CText::setup () {
+    this->refresh ();
+
+    if (m_text.image != nullptr && m_texture != nullptr) {
+	m_image = std::make_unique<CImage> (getScene (), *m_text.image, *this, m_texture, this->findMiddle ());
+	this->updateImage ();
+	m_image->setup ();
+    }
+}
 
 void CText::loadFont (const std::string& font) {
     m_font = font;
@@ -161,26 +167,27 @@ TextStyle CText::readStyle () const {
     };
 }
 
-void CText::upload (const TextPicture& picture) {
-    m_size = { picture.width, picture.height };
-    m_below = static_cast<float> (picture.below);
-    if (picture.pixels.empty ()) {
-	return;
-    }
+glm::vec2 CText::readPadding () const {
+    const auto& value = *m_text.padding->value;
+    const bool single = value.getType () == DynamicValue::Float || value.getType () == DynamicValue::Int;
+    return single ? glm::vec2 (value.getFloat ()) : value.getVec2 ();
+}
 
-    if (m_texture == 0) {
-	glGenTextures (1, &m_texture);
-	glBindTexture (GL_TEXTURE_2D, m_texture);
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    }
-    glBindTexture (GL_TEXTURE_2D, m_texture);
-    glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D (
-	GL_TEXTURE_2D, 0, GL_R8, picture.width, picture.height, 0, GL_RED, GL_UNSIGNED_BYTE, picture.pixels.data ()
-    );
+void CText::updateImage () {
+    const auto& image = *m_text.image;
+    const auto copy = [] (const UserSettingUniquePtr& from, const UserSettingUniquePtr& to) {
+	to->value->update (*from->value, DynamicValue::UpdateSource::Initialization);
+    };
+    copy (m_text.origin, image.origin);
+    copy (m_text.scale, image.scale);
+    copy (m_text.groupAngles, image.angles);
+    copy (m_text.parallaxDepth, image.parallaxDepth);
+    copy (m_text.visible, image.visible);
+    copy (m_text.alpha, image.alpha);
+    copy (m_text.color, image.color);
+    m_text.image->parent = m_text.parent;
+    m_text.image->attachment = m_text.attachment;
+    m_image->setMiddle (this->findMiddle ());
 }
 
 void CText::buildShader () {
@@ -253,8 +260,17 @@ bool CText::refresh () {
 
     auto text = this->readText ();
     auto style = this->readStyle ();
-    if (m_lastText != text || m_lastStyle != style) {
-	this->upload (m_layout->draw (text, style));
+    const auto padding = this->readPadding ();
+    if (m_lastText != text || m_lastStyle != style || m_lastPadding != padding) {
+	const auto picture = m_layout->draw (text, style);
+	m_size = { picture.width, picture.height };
+	m_below = static_cast<float> (picture.below);
+	if (m_texture == nullptr) {
+	    m_texture = std::make_shared<TextTexture> ();
+	}
+	// the background is drawn on its own, but effects need the room
+	m_texture->upload (picture, m_text.image != nullptr ? glm::ivec2 (padding) : glm::ivec2 (0));
+	m_lastPadding = padding;
 	m_lastText = std::move (text);
 	m_lastStyle = std::move (style);
     }
@@ -288,6 +304,21 @@ glm::vec2 CText::findCorner () const {
 void CText::render () {
     if (!m_text.visible->value->getBool () || !this->ancestorsVisible (m_text) || !this->refresh ()) {
 	return;
+    }
+    const bool hasBackground = m_text.opaqueBackground->value->getBool ();
+    if (m_image != nullptr) {
+	this->updateImage ();
+	if (m_image->hasBackdrop ()) {
+	    m_image->setBackColor (
+		hasBackground
+		    ? glm::vec4 (m_text.backgroundColor->value->getVec3 (), m_text.alpha->value->getFloat ())
+		    : glm::vec4 (0.0f)
+	    );
+	}
+	if (m_image->hasBackdrop () || !hasBackground) {
+	    m_image->render ();
+	    return;
+	}
     }
     if (m_vao == 0) {
 	this->buildShader ();
@@ -334,7 +365,7 @@ void CText::render () {
     glUseProgram (m_program);
     glUniformMatrix4fv (m_uMVP, 1, GL_FALSE, glm::value_ptr (mvp));
     glActiveTexture (GL_TEXTURE0);
-    glBindTexture (GL_TEXTURE_2D, m_texture);
+    glBindTexture (GL_TEXTURE_2D, m_texture->getTextureID (0));
     glUniform1i (m_uTexture, 0);
 
     glBindVertexArray (m_vao);
@@ -342,14 +373,17 @@ void CText::render () {
 
     const auto from = this->findCorner ();
     const auto to = from + m_size;
-    if (m_text.opaqueBackground->value->getBool ()) {
-	const auto& value = *m_text.padding->value;
-	const bool single = value.getType () == DynamicValue::Float || value.getType () == DynamicValue::Int;
-	const auto padding = single ? glm::vec2 (value.getFloat ()) : value.getVec2 ();
+    if (hasBackground) {
+	const auto padding = this->readPadding ();
 	this->drawQuad (from - padding, to + padding, glm::vec4 (m_text.backgroundColor->value->getVec3 (), alpha), true);
     }
-    this->drawQuad (from, to, glm::vec4 (glm::vec3 (color), color.a * alpha), false);
+    if (m_image == nullptr) {
+	this->drawQuad (from, to, glm::vec4 (glm::vec3 (color), color.a * alpha), false);
+    }
     glBindVertexArray (0);
+    if (m_image != nullptr) {
+	m_image->render ();
+    }
 #if !NDEBUG
     glPopDebugGroup ();
 #endif /* DEBUG */

@@ -452,6 +452,10 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Render/CTexture.h
     src/WallpaperEngine/Render/TextLayout.cpp
     src/WallpaperEngine/Render/TextLayout.h
+    src/WallpaperEngine/Render/Backdrop.cpp
+    src/WallpaperEngine/Render/Backdrop.h
+    src/WallpaperEngine/Render/TextTexture.cpp
+    src/WallpaperEngine/Render/TextTexture.h
     src/WallpaperEngine/Render/AlbumTexture.h
     src/WallpaperEngine/Render/AlbumTexture.cpp
     src/WallpaperEngine/Render/TextureProvider.h

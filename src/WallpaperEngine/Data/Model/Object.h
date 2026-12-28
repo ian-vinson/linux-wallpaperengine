@@ -647,6 +647,8 @@ struct TextData {
     UserSettingUniquePtr ellipsis;
     /** Words are spread over maxWidth */
     UserSettingUniquePtr blockAlign;
+    /** What draws it if it has effects or a blend mode, nullptr otherwise. It has no texture and size of its own */
+    ImageUniquePtr image;
 };
 
 class Text : public Object, public TextData {

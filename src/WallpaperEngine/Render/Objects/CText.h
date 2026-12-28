@@ -11,6 +11,7 @@
 
 #include "WallpaperEngine/Render/CObject.h"
 #include "WallpaperEngine/Render/TextLayout.h"
+#include "WallpaperEngine/Render/TextTexture.h"
 #include "WallpaperEngine/Scripting/ScriptEngine.h"
 #include "WallpaperEngine/Scripting/ScriptableObject.h"
 
@@ -21,7 +22,9 @@ class CScene;
 namespace WallpaperEngine::Render::Objects {
 using namespace WallpaperEngine::Data::Model;
 
-/** A layer with text, drawn as one picture. TODO: its effects */
+class CImage;
+
+/** A layer with text, drawn as one picture. An image layer of its own draws those with effects */
 class CText final : virtual public CObject, public Scripting::ScriptableObject {
 public:
     CText (Wallpapers::CScene& scene, const Text& text);
@@ -31,6 +34,7 @@ public:
     void render () override;
     [[nodiscard]] std::optional<glm::vec2> findSize () override;
     [[nodiscard]] glm::vec2 findMiddle () override;
+    [[nodiscard]] const Text& getText () const { return m_text; }
 
 private:
     /** Draws the text again if something about it changed. @return Whether there is something to see */
@@ -38,7 +42,9 @@ private:
     void loadFont (const std::string& font);
     [[nodiscard]] TextStyle readStyle () const;
     [[nodiscard]] std::string readText () const;
-    void upload (const TextPicture& picture);
+    [[nodiscard]] glm::vec2 readPadding () const;
+    /** Hands the settings on to the image layer */
+    void updateImage ();
     void buildShader ();
     /** The part of the layer from one corner to the other, seen from its origin (y down) */
     void drawQuad (const glm::vec2& from, const glm::vec2& to, const glm::vec4& color, bool background) const;
@@ -51,11 +57,13 @@ private:
     std::optional<std::string> m_font = std::nullopt;
     std::optional<std::string> m_lastText = std::nullopt;
     TextStyle m_lastStyle = {};
+    glm::vec2 m_lastPadding = {};
 
     glm::vec2 m_size = {};
     float m_below = 0.0f;
 
-    GLuint m_texture = 0;
+    std::shared_ptr<TextTexture> m_texture = nullptr;
+    std::unique_ptr<CImage> m_image;
     GLuint m_program = 0;
     GLuint m_vao = 0;
     GLuint m_vbo = 0;

@@ -1097,7 +1097,7 @@ void CPass::registerScriptedConstant (const std::string& name, DynamicValue& val
 
     if (auto* object = dynamic_cast<Scripting::ScriptableObject*> (&this->m_renderable); object != nullptr) {
 	scene.getScriptEngine ().queueScript (
-	    name, value, { .object = object, .effect = this->m_effect, .material = this->m_material },
+	    name, value, { .object = &object->getScriptLayer (), .effect = this->m_effect, .material = this->m_material },
 	    Scripting::ValueKind::Any
 	);
     }

@@ -10,6 +10,7 @@
 #include "WallpaperEngine/Data/Model/Object.h"
 #include "WallpaperEngine/Data/Model/UserSetting.h"
 #include "WallpaperEngine/Render/Objects/CImage.h"
+#include "WallpaperEngine/Render/Objects/CText.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
 #include "WallpaperEngine/Scripting/ScriptEngine.h"
 #include "WallpaperEngine/Scripting/ScriptableObject.h"
@@ -25,10 +26,16 @@ enum Bound { BoundLayer, BoundEffect, BoundMaterial, BoundName };
 
 const std::vector<ImageEffectUniquePtr>* effectsOf (JSValueConst layer) {
     const auto* object = ScriptableObjectAdapter::extract (layer);
-    if (object == nullptr || !object->is<WallpaperEngine::Render::Objects::CImage> ()) {
+    if (object == nullptr) {
 	return nullptr;
     }
-    return &object->as<WallpaperEngine::Render::Objects::CImage> ()->getImage ().effects;
+    if (object->is<WallpaperEngine::Render::Objects::CText> ()) {
+	const auto& image = object->as<WallpaperEngine::Render::Objects::CText> ()->getText ().image;
+	return image != nullptr ? &image->effects : nullptr;
+    }
+    return object->is<WallpaperEngine::Render::Objects::CImage> ()
+	? &object->as<WallpaperEngine::Render::Objects::CImage> ()->getImage ().effects
+	: nullptr;
 }
 
 const ImageEffect* boundEffect (JSValueConst* bound) {

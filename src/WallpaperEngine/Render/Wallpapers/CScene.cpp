@@ -562,7 +562,7 @@ void CScene::processPendingDestructions () {
 	// "_b"). Without this, this scene's own FBOProvider::m_fbos map would keep an
 	// independent shared_ptr<CFBO> alive forever, leaking the GPU texture even after the
 	// CImage itself is deleted below.
-	if (object->is<Objects::CImage> ()) {
+	if (object->is<Objects::CImage> () || object->is<Objects::CText> ()) {
 	    const std::string base = "_rt_imageLayerComposite_" + std::to_string (object->getId ());
 	    this->remove (base + "_a");
 	    this->remove (base + "_b");
