@@ -177,6 +177,7 @@ void CParticle::render () {
     if (!m_started) {
 	m_started = true;
 	m_time = g_Time;
+	this->simulateStart ();
     }
 
     // Update particles
@@ -198,6 +199,37 @@ void CParticle::render () {
 	} else {
 	    renderSprites ();
 	}
+    }
+}
+
+void CParticle::simulateStart () {
+    float remaining = m_particle.startTime;
+
+    if (remaining <= 0.0f) {
+	return;
+    }
+
+    // some ask for minutes. Whatever died before the picture appears doesn't have to be calculated
+    float longest = 0.0f, begin = 0.0f;
+    for (const auto& initializer : m_particle.initializers) {
+	if (initializer->is<LifetimeRandomInitializer> ()) {
+	    const auto& lifetime = *initializer->as<LifetimeRandomInitializer> ();
+	    longest = std::max (
+		{ longest, lifetime.min->value->getFloat (), lifetime.max->value->getFloat () }
+	    );
+	}
+    }
+    longest = std::max (1.0f, longest) * std::max (1.0f, m_particle.instanceOverride.lifetime->value->getFloat ());
+    for (const auto& emitter : m_particle.emitters) {
+	begin = std::max (
+	    begin, emitter.delay + emitter.duration + emitter.maxPeriodicDelay + emitter.maxPeriodicDuration
+	);
+    }
+    remaining = std::min (remaining, begin + 2.0f * longest);
+
+    const float step = std::clamp (remaining / 600.0f, 1.0f / 30.0f, 0.1f);
+    for (; remaining > 0.0f; remaining -= step) {
+	this->update (std::min (step, remaining));
     }
 }
 

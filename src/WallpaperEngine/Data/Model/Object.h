@@ -567,7 +567,8 @@ struct ParticleData {
     std::string animationMode;
     float sequenceMultiplier;
     uint32_t maxCount;
-    uint32_t startTime;
+    /** How many seconds have already passed when the system appears */
+    float startTime;
     uint32_t flags;
 
     /** Material for rendering */

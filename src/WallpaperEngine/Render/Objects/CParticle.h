@@ -152,6 +152,8 @@ public:
     [[nodiscard]] const glm::mat4& getModelMatrix () const { return m_modelMatrix; }
 
 protected:
+    /** Lets the time pass that the system has already been there when it appears */
+    void simulateStart ();
     /** The color of new particles, before their own initializers */
     [[nodiscard]] glm::vec3 spawnColor () const;
 
