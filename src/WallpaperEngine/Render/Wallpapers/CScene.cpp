@@ -540,69 +540,89 @@ void CScene::processPendingDestructions () {
 void CScene::queueAnimation (DynamicValue& value, CObject& object) {
     const auto& animation = value.getAnimation ();
 
-    if (!animation.has_value () || animation->mode != AnimationMode::Single) {
-        return;
+    // the same constant can be used by more than one pass
+    if (!animation.has_value () || animation->mode == AnimationMode::Unknown || this->findTimeline (value) != nullptr) {
+	return;
     }
 
-    this->m_animatedProperties.push_back (AnimatedPropertyEntry { .value = &value, .object = &object });
+    this->m_timelines.push_back (
+	{ .id = ++this->m_lastTimeline, .value = &value, .object = &object, .playing = !animation->startPaused }
+    );
+}
+
+CScene::Timeline* CScene::findTimeline (const int id) {
+    const auto it = std::ranges::find (this->m_timelines, id, &Timeline::id);
+    return it != this->m_timelines.end () ? &*it : nullptr;
+}
+
+CScene::Timeline* CScene::findTimeline (const CObject& object, const std::string& name) {
+    const auto it = std::ranges::find_if (this->m_timelines, [&] (const Timeline& timeline) {
+	return timeline.object == &object && timeline.value->getAnimation ()->name == name;
+    });
+    return it != this->m_timelines.end () ? &*it : nullptr;
+}
+
+CScene::Timeline* CScene::findTimeline (const DynamicValue& value) {
+    const auto it = std::ranges::find (this->m_timelines, &value, &Timeline::value);
+    return it != this->m_timelines.end () ? &*it : nullptr;
 }
 
 void CScene::tickAnimations () {
-    if (this->m_animatedProperties.empty ()) {
-        return;
-    }
-
     const auto delta = static_cast<double> (g_Time - g_TimeLast);
 
-    for (auto& entry : this->m_animatedProperties) {
-        if (entry.completed) {
-            continue;
-        }
+    for (auto& timeline : this->m_timelines) {
+	auto& value = *timeline.value;
+	const auto& animation = *value.getAnimation ();
+	const double duration = animation.durationSeconds ();
 
-        entry.elapsedTime += delta;
+	if (timeline.playing) {
+	    timeline.elapsed += delta * timeline.rate;
 
-        const auto& animation = entry.value->getAnimation ();
+	    if (animation.mode == AnimationMode::Single) {
+		if (timeline.elapsed >= duration) {
+		    timeline.elapsed = duration;
+		    timeline.playing = false;
+		}
+	    } else if (duration > 0.0) {
+		const double period = animation.mode == AnimationMode::Mirror ? duration * 2.0 : duration;
+		timeline.elapsed = std::fmod (timeline.elapsed, period);
+	    }
+	    if (timeline.elapsed < 0.0) {
+		timeline.elapsed = animation.mode == AnimationMode::Single ? 0.0 : timeline.elapsed + duration;
+	    }
+	}
 
-        // Nothing clears a DynamicValue's animation after queueAnimation() registers it, but
-        // this is cheap enough to re-check defensively rather than assume it forever.
-        if (!animation.has_value ()) {
-            entry.completed = true;
-            continue;
-        }
+	// measured in the real program: the value is set again in every frame, even after the end. What a script wrote
+	// there only lasts for one frame
+	const glm::vec4 result = animation.evaluate (timeline.elapsed);
 
-        const glm::vec4 result = animation->evaluate (entry.elapsedTime);
-
-        // Combine only as many components as this property actually animates (one channel per
-        // vector component) -- pushing a wider type than the property's own would silently
-        // change its UnderlyingType and break any downstream getFloat()/getVec3() assumption.
-        switch (animation->channels.size ()) {
-            case 1:
-                entry.value->update (result.x, DynamicValue::UpdateSource::Animation);
-                break;
-            case 2:
-                entry.value->update (glm::vec2 (result), DynamicValue::UpdateSource::Animation);
-                break;
-            case 3:
-                entry.value->update (glm::vec3 (result), DynamicValue::UpdateSource::Animation);
-                break;
-            default:
-                entry.value->update (result, DynamicValue::UpdateSource::Animation);
-                break;
-        }
-
-        // AnimationMode::Single "holds its final state forever" (WE_DOCS_REFERENCE.md section
-        // 13) -- AnimationTimeline::evaluate() already clamps to the last keyframe's value past
-        // this point, so one more push settles it and this entry never needs ticking again.
-        if (entry.elapsedTime >= animation->durationSeconds ()) {
-            entry.completed = true;
-        }
+	// only as many components as there are, anything else would change the type of the value
+	switch (animation.channels.size ()) {
+	    case 0:
+		break;
+	    case 1:
+		value.update (result.x, DynamicValue::UpdateSource::Animation);
+		break;
+	    case 2:
+		value.update (glm::vec2 (result), DynamicValue::UpdateSource::Animation);
+		break;
+	    case 3:
+		// colors have an alpha that isn't animated
+		if (value.getType () == DynamicValue::Vec4) {
+		    value.update (glm::vec4 (glm::vec3 (result), value.getVec4 ().a), DynamicValue::UpdateSource::Animation);
+		} else {
+		    value.update (glm::vec3 (result), DynamicValue::UpdateSource::Animation);
+		}
+		break;
+	    default:
+		value.update (result, DynamicValue::UpdateSource::Animation);
+		break;
+	}
     }
 }
 
 void CScene::forgetObjectAnimations (const CObject& object) {
-    std::erase_if (this->m_animatedProperties, [&object] (const AnimatedPropertyEntry& entry) {
-        return entry.object == &object;
-    });
+    std::erase_if (this->m_timelines, [&object] (const Timeline& timeline) { return timeline.object == &object; });
 }
 
 ScriptEngine& CScene::getScriptEngine () const { return *this->m_scriptEngine; }
@@ -646,14 +666,9 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 
     this->updateParallax ();
 
-    // run a tick in the javascript logic
-    this->getScriptEngine ().tick ();
-
-    // advance any single-mode Timeline Animations (WE_DOCS_REFERENCE.md section 13) registered
-    // via queueAnimation() -- deliberately after scriptEngine.tick() so a script that creates a
-    // layer this frame (registering its own animations synchronously during construction) still
-    // gets ticked in the same frame, matching how newly-created objects' scripts are handled.
+    // scripts get what the timelines give, and have the last word
     this->tickAnimations ();
+    this->getScriptEngine ().tick ();
 
     // Actually tear down anything thisScene.destroyLayer() marked during the tick just above —
     // deliberately after tick() (every script this frame, including the one that called

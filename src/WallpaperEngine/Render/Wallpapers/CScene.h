@@ -85,15 +85,25 @@ public:
     bool destroyObject (int id);
 
     /**
-     * Registers a DynamicValue that carries an AnimationMode::Single Timeline Animation
-     * (WE_DOCS_REFERENCE.md section 13) for per-frame ticking. Mirrors ScriptEngine::queueScript's
-     * registration shape (object identity kept alongside the value so a destroyed object's
-     * entries can be cleaned up the same way ScriptEngine::forgetObject already does for
-     * property-scripts) but needs no JS involvement -- ticking is pure elapsed-time math.
-     * No-op if `value` has no animation or its mode isn't Single (Loop/Mirror are parsed but
-     * intentionally left untouched for now, see AnimationTimeline.h).
+     * Lets the timeline of a value run from now on, does nothing if it has none
      */
     void queueAnimation (Data::Model::DynamicValue& value, CObject& object);
+
+    /** How far the timeline of a value is. Scripts can control it */
+    struct Timeline {
+	int id = 0;
+	Data::Model::DynamicValue* value = nullptr;
+	CObject* object = nullptr;
+	/** In seconds */
+	double elapsed = 0.0;
+	double rate = 1.0;
+	bool playing = true;
+    };
+
+    /** These give nullptr if there is none */
+    [[nodiscard]] Timeline* findTimeline (int id);
+    [[nodiscard]] Timeline* findTimeline (const CObject& object, const std::string& name);
+    [[nodiscard]] Timeline* findTimeline (const Data::Model::DynamicValue& value);
 
 protected:
     void renderFrame (const glm::ivec4& viewport) override;
@@ -127,13 +137,6 @@ private:
     /** Sets up the glow, which draws over the finished scene */
     void createBloom ();
 
-    struct AnimatedPropertyEntry {
-        Data::Model::DynamicValue* value = nullptr;
-        CObject* object = nullptr;
-        double elapsedTime = 0.0;
-        bool completed = false;
-    };
-
     std::unique_ptr<Scripting::ScriptEngine> m_scriptEngine;
     std::unique_ptr<Camera> m_camera;
     ObjectUniquePtr m_bloomObjectData;
@@ -148,7 +151,8 @@ private:
     std::vector<CObject*> m_objectsByRenderOrder = {};
     std::unordered_set<int> m_pendingDestruction = {};
     std::vector<DynamicValue*> m_scriptedValues = {};
-    std::vector<AnimatedPropertyEntry> m_animatedProperties = {};
+    std::vector<Timeline> m_timelines = {};
+    int m_lastTimeline = 0;
     glm::vec2 m_mousePosition = {};
     glm::vec2 m_mousePositionLast = {};
     glm::vec2 m_mousePositionNormalized = {};

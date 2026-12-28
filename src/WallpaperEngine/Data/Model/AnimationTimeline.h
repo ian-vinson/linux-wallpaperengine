@@ -1,6 +1,7 @@
 #pragma once
 
 #include <glm/glm.hpp>
+#include <string>
 #include <vector>
 
 namespace WallpaperEngine::Data::Model {
@@ -34,19 +35,19 @@ enum class AnimationMode {
  * A parsed Wallpaper Engine "Timeline Animation" (editor: property cogwheel -> "Bind Timeline
  * Animation", WE_DOCS_REFERENCE.md section 13). One channel per vector component (c0/c1/c2/...);
  * scalar properties have exactly one channel.
- *
- * Only AnimationMode::Single is currently ticked (see CScene::tickAnimations) -- Loop/Mirror are
- * parsed and stored here (so the data is available once that's implemented) but intentionally
- * never evaluated in this pass, matching this engine's pre-existing behavior for them (previously
- * silently discarded entirely) so this stays a purely additive change with no risk to existing
- * loop/mirror wallpapers.
  */
 struct AnimationTimeline {
+    /** What scripts find it by */
+    std::string name = {};
     std::vector<std::vector<AnimationKeyframe>> channels;
     AnimationMode mode = AnimationMode::Unknown;
     float fps = 30.0f;
     float length = 0.0f;
     bool relative = false;
+    /** Stays at its first frame until a script starts it */
+    bool startPaused = false;
+    /** Glides from the last keyframe back to the first one, which it reaches at the very end */
+    bool wrapLoop = false;
     /** The property's static "value" field, snapshotted at parse time -- added back in when
      * relative == true, so the animation composes onto the base value rather than replacing it. */
     glm::vec4 baseValue = {};
@@ -64,6 +65,9 @@ struct AnimationTimeline {
     [[nodiscard]] double durationSeconds () const {
         return this->fps > 0.0f ? static_cast<double> (this->length) / static_cast<double> (this->fps) : 0.0;
     }
+
+    /** @return Which frame it shows after the given time in seconds, with the way loops and mirrors go */
+    [[nodiscard]] double frameAt (double elapsedSeconds) const;
 };
 
 } // namespace WallpaperEngine::Data::Model

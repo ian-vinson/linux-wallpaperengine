@@ -1,5 +1,6 @@
 #include "AnimationTimeline.h"
 
+#include <algorithm>
 #include <cmath>
 
 using namespace WallpaperEngine::Data::Model;
@@ -19,13 +20,19 @@ namespace {
  * standard interpretation verified against real corpus examples for correct endpoints and smooth,
  * monotonic-where-expected easing shapes, not confirmed byte-for-byte against the real client.
  */
-float evaluateChannel (const std::vector<AnimationKeyframe>& keyframes, float currentFrame) {
+float evaluateChannel (const std::vector<AnimationKeyframe>& keyframes, float currentFrame, float wrapAt) {
     if (keyframes.empty ()) {
         return 0.0f;
     }
 
     if (keyframes.size () == 1 || currentFrame <= keyframes.front ().frame) {
         return keyframes.front ().value;
+    }
+
+    if (wrapAt > keyframes.back ().frame && currentFrame > keyframes.back ().frame) {
+        const auto& last = keyframes.back ();
+        const float t = std::min ((currentFrame - last.frame) / (wrapAt - last.frame), 1.0f);
+        return last.value + (keyframes.front ().value - last.value) * t;
     }
 
     if (currentFrame >= keyframes.back ().frame) {
@@ -109,12 +116,23 @@ float evaluateChannel (const std::vector<AnimationKeyframe>& keyframes, float cu
 }
 } // namespace
 
+double AnimationTimeline::frameAt (const double elapsedSeconds) const {
+    const double frame = elapsedSeconds * this->fps;
+
+    if (this->mode == AnimationMode::Mirror && this->length > 0.0f && frame > this->length) {
+        const double wrapped = std::fmod (frame, this->length * 2.0);
+        return wrapped > this->length ? this->length * 2.0 - wrapped : wrapped;
+    }
+
+    return frame;
+}
+
 glm::vec4 AnimationTimeline::evaluate (double elapsedSeconds) const {
-    const float currentFrame = static_cast<float> (elapsedSeconds) * this->fps;
+    const auto currentFrame = static_cast<float> (this->frameAt (elapsedSeconds));
     glm::vec4 result (0.0f);
 
     for (size_t i = 0; i < this->channels.size () && i < 4; ++i) {
-        result[static_cast<glm::vec4::length_type> (i)] = evaluateChannel (this->channels[i], currentFrame);
+        result[static_cast<glm::vec4::length_type> (i)] = evaluateChannel (this->channels[i], currentFrame, this->wrapLoop ? this->length : 0.0f);
     }
 
     if (this->relative) {

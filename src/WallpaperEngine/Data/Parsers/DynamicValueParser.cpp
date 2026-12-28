@@ -153,6 +153,17 @@ AnimationTimeline DynamicValueParser::parseAnimation (const json& data, const gl
 	timeline.fps = fpsIt.has_value () && fpsIt->is_number () ? fpsIt->get<float> () : 30.0f;
 	timeline.length = lengthIt.has_value () && lengthIt->is_number () ? lengthIt->get<float> () : 0.0f;
 
+	const auto flag = [&optionsIt] (const char* name) {
+	    const auto it = optionsIt->optional (name);
+	    return it.has_value () && it->is_boolean () && it->get<bool> ();
+	};
+	timeline.startPaused = flag ("startpaused");
+	timeline.wrapLoop = flag ("wraploop");
+
+	if (const auto nameIt = optionsIt->optional ("name"); nameIt.has_value () && nameIt->is_string ()) {
+	    timeline.name = nameIt->get<std::string> ();
+	}
+
 	if (modeIt.has_value () && modeIt->is_string ()) {
 	    const std::string mode = modeIt->get<std::string> ();
 
