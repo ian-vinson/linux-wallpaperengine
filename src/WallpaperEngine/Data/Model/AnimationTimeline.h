@@ -6,11 +6,7 @@
 
 namespace WallpaperEngine::Data::Model {
 
-/**
- * One end of a keyframe's Bezier tangent handle, in (frame, value) space. Matches WE's own
- * per-keyframe "back"/"front" handle JSON shape -- "enabled" false means the curve editor treats
- * this side as a flat/linear handle rather than a custom-authored tangent.
- */
+/** A handle that bends the way to the next or from the previous key. An x of 1 is half the time between them */
 struct AnimationTangent {
     bool enabled = false;
     float x = 0.0f;
