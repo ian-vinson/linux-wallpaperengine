@@ -1014,11 +1014,9 @@ InitializerFunc CParticle::createVelocityRandomInitializer (const VelocityRandom
 InitializerFunc CParticle::createRotationRandomInitializer (const RotationRandomInitializer& init) {
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
-    DynamicValue* speedOverride = m_override.speed->value.get ();
 
-    return [this, minValue, maxValue, speedOverride] (ParticleInstance& p) {
-	p.rotation = WallpaperEngine::Maths::randomVec3 (m_rng, minValue->getVec3 (), maxValue->getVec3 ())
-	    * speedOverride->getFloat ();
+    return [this, minValue, maxValue] (ParticleInstance& p) {
+	p.rotation = WallpaperEngine::Maths::randomVec3 (m_rng, minValue->getVec3 (), maxValue->getVec3 ());
     };
 }
 
@@ -1026,9 +1024,8 @@ InitializerFunc CParticle::createAngularVelocityRandomInitializer (const Angular
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
     DynamicValue* exponentValue = init.exponent->value.get ();
-    DynamicValue* speedOverride = m_override.speed->value.get ();
 
-    return [this, minValue, maxValue, exponentValue, speedOverride] (ParticleInstance& p) {
+    return [this, minValue, maxValue, exponentValue] (ParticleInstance& p) {
 	glm::vec3 minVec = minValue->getVec3 ();
 	glm::vec3 maxVec = maxValue->getVec3 ();
 	float exponent = exponentValue->getFloat ();
@@ -1044,7 +1041,7 @@ InitializerFunc CParticle::createAngularVelocityRandomInitializer (const Angular
 	    result[i] = minVec[i] + t * (maxVec[i] - minVec[i]);
 	}
 
-	p.angularVelocity = result * speedOverride->getFloat ();
+	p.angularVelocity = result;
     };
 }
 
@@ -1312,7 +1309,7 @@ OperatorFunc CParticle::createAngularMovementOperator (const AngularMovementOper
 	    p.rotation += p.angularVelocity * dt * speed;
 
 	    // Apply force (angular acceleration)
-	    p.angularVelocity += force * dt * speed;
+	    p.angularVelocity += force * dt;
 
 	    // Apply drag (angular velocity decay)
 	    // Positive drag slows down, negative drag speeds up

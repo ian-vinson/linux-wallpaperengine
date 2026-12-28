@@ -247,14 +247,16 @@ def shaken(folder):
 
 def particles(folder):
     """Particles of 40 by 40 that don't move, except for the one with a trail"""
-    def system(color="0 255 0", velocity="0 0 0", rate=0.0, burst=1, places=("0 0 0",), renderer="sprite", **settings):
+    def system(color="0 255 0", velocity="0 0 0", rate=0.0, burst=1, places=("0 0 0",), renderer="sprite",
+               turned="0 0 0", **settings):
         return {
             "emitter": [{"id": 10 + i, "name": "sphererandom", "rate": rate, "instantaneous": burst, "distancemax": 0,
                          "distancemin": 0, "directions": "1 1 0", "origin": place} for i, place in enumerate(places)],
             "initializer": [{"id": 1, "name": "sizerandom", "min": 80, "max": 80},
                             {"id": 2, "name": "lifetimerandom", "min": 100, "max": 100},
                             {"id": 3, "name": "colorrandom", "min": color, "max": color},
-                            {"id": 4, "name": "velocityrandom", "min": velocity, "max": velocity}],
+                            {"id": 4, "name": "velocityrandom", "min": velocity, "max": velocity},
+                            {"id": 7, "name": "rotationrandom", "min": turned, "max": turned}],
             "operator": [{"id": 5, "name": "movement", "gravity": "0 0 0", "drag": 0}],
             "renderer": [{"id": 6, "name": renderer, "length": 50.0}], "maxcount": 10, "material": "materials/dot.json",
             **settings}
@@ -269,22 +271,28 @@ def particles(folder):
         "family": system("255 0 0", children=[child("beside", "static", "0 100 0"), child("above", "eventspawn", "100 0 0")]),
         "beside": system(),
         "above": system("0 0 255"),
+        # turned clockwise, and the speed of the layer doesn't change that
+        "turned": system(turned="0 0 0.4"),
+        "fast": system(turned="0 0 0.7854"),
         "rope": system(places=("-50 0 0", "50 0 0"), renderer="rope"),
         "trail": system(velocity="100 0 0", renderer="ropetrail"),
     }
-    layers = {"started": "200 600", "colored": "400 600", "family": "640 500", "rope": "300 300", "trail": "640 200"}
+    layers = {"started": "200 600", "colored": "400 600", "family": "640 500", "rope": "300 300", "trail": "640 200",
+              "turned": "900 500", "fast": "1100 500"}
+    changes = {"colored": {"colorn": "0.7071 0 1"}, "fast": {"speed": 2.0}}
     save(folder, {
         "version": 1,
         "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}},
         "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
         "objects": [{"id": i + 1, "name": name, "particle": f"particles/{name}.json", "origin": f"{place} 0",
-                     **({"instanceoverride": {"id": 30, "colorn": "0.7071 0 1"}} if name == "colored" else {})}
+                     **({"instanceoverride": {"id": 30, **changes[name]}} if name in changes else {})}
                     for i, (name, place) in enumerate(layers.items())],
     }, [("materials/dot.json", {"passes": [{"shader": "genericparticle", "blending": "translucent", "cullmode": "nocull",
                                             "depthtest": "disabled", "depthwrite": "disabled", "textures": ["util/white"]}]}),
         *((f"particles/{name}.json", data) for name, data in systems.items())])
     return {(200, 120): GREEN, (400, 120): (128, 0, 255), (640, 220): RED, (640, 120): GREEN, (740, 220): BLUE,
-            (300, 405): GREEN, (300, 435): GREEN, (300, 470): GREY, (690, 505): GREEN, (690, 535): GREEN, (590, 520): GREY}
+            (300, 405): GREEN, (300, 435): GREEN, (300, 470): GREY, (690, 505): GREEN, (690, 535): GREEN, (590, 520): GREY,
+            (923, 211): GREEN, (909, 197): GREY, (1100, 196): GREEN, (1117, 203): GREY}
 
 
 def main():
