@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <glm/vec2.hpp>
 
 #include "CFBO.h"
@@ -26,9 +28,13 @@ public:
      * registry's shared_ptr<CFBO> reference. @return true if an entry was actually erased.
      */
     bool remove (const std::string& name);
+    /** The format of everything that has the one of the screen, also for all providers below this one */
+    void setScreenFormat (TextureFormat format);
+    [[nodiscard]] TextureFormat getScreenFormat () const;
 
 private:
     const FBOProvider* m_parent;
+    std::optional<TextureFormat> m_screenFormat = std::nullopt;
     std::map<std::string, std::shared_ptr<CFBO>> m_fbos = {};
 };
 }

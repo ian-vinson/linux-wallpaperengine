@@ -233,6 +233,17 @@ void CWallpaper::updateUVs (const glm::ivec4& viewport, const bool vflip) {
     }
 }
 
+glm::ivec2 CWallpaper::getSizeOnScreen () const {
+    const auto uvs = this->m_state.getTextureUVs ();
+    const glm::vec2 part = glm::abs (glm::vec2 (uvs.uend - uvs.ustart, uvs.vend - uvs.vstart)) * this->m_display.placement.zoom;
+    const glm::vec2 viewport (this->m_state.getViewportWidth (), this->m_state.getViewportHeight ());
+
+    if (part.x <= 0.0f || part.y <= 0.0f || viewport.x < 1.0f || viewport.y < 1.0f) {
+	return { this->getWidth (), this->getHeight () };
+    }
+    return glm::clamp (glm::round (viewport / part), glm::vec2 (1.0f), glm::vec2 (16384.0f));
+}
+
 void CWallpaper::resetGLState () {
     // multiple CWallpaper instances share one EGL context, so a previous wallpaper's
     // effect chain can leave textures bound on units this wallpaper doesn't expect
@@ -261,6 +272,8 @@ void CWallpaper::render (
     glPushDebugGroup (GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Rendering scene");
 #endif /* !NDEBUG */
     if (needsSceneRender) {
+	// some effects depend on how big the picture is on the screen
+	this->updateUVs (this->m_spanInfo.has_value () ? this->m_spanInfo->totalBounds : viewport, vflip);
 	this->renderOwnFrame (sceneViewport);
 	this->m_lastRenderedFrame = currentFrame;
     }

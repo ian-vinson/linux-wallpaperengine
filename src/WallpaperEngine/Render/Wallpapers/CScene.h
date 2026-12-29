@@ -7,6 +7,7 @@
 
 #include "WallpaperEngine/Data/JSON.h"
 #include "WallpaperEngine/Render/Beams.h"
+#include "WallpaperEngine/Render/Glow.h"
 #include "WallpaperEngine/Render/Shadows.h"
 #include "WallpaperEngine/Render/Camera.h"
 
@@ -70,6 +71,7 @@ public:
     [[nodiscard]] glm::mat4 getViewProjection () const;
     /** Draws what can be seen of the light itself over everything that is there so far */
     void drawBeams (const LightState& light);
+    void drawGlow ();
 
     /** What shaders get to know about the fog: where it starts, how far it goes, and the same for how dense it is */
     struct Fog {
@@ -187,13 +189,8 @@ private:
      * processPendingDestructions() cleanup step). */
     void forgetObjectAnimations (const CObject& object);
 
-    /** Sets up the glow, which draws over the finished scene */
-    void createBloom ();
-
     std::unique_ptr<Scripting::ScriptEngine> m_scriptEngine;
     std::unique_ptr<Camera> m_camera;
-    ObjectUniquePtr m_bloomObjectData;
-    CObject* m_bloomObject = nullptr;
     std::vector<ObjectUniquePtr> m_dynamicObjectsData = {};
     int m_nextDynamicObjectId = -1000000;
     std::map<int, CObject*> m_objects = {};
@@ -221,6 +218,8 @@ private:
     Lights m_lights;
     /** Only there once a light needs it */
     std::unique_ptr<Beams> m_beams = nullptr;
+    /** Only for scenes with bloom */
+    std::unique_ptr<Glow> m_glow = nullptr;
     std::unique_ptr<Shadows> m_shadows = nullptr;
     void drawShadows ();
     Fog m_fog = {};

@@ -118,6 +118,8 @@ public:
      * Updates the UVs coordinates if window/screen/vflip/projection has changed
      */
     void updateUVs (const glm::ivec4& viewport, const bool vflip);
+    /** How many pixels of the screen the whole picture takes, not counting what the user zoomed in */
+    [[nodiscard]] glm::ivec2 getSizeOnScreen () const;
 
     /**
      * Updates the destination framebuffer for this wallpaper

@@ -113,6 +113,11 @@ CScene::CScene (
         this->m_camera->setPerspectiveProjection (screenW, screenH, fov, nearz, farz);
     }
 
+    // measured: only both together keep what is brighter than white
+    if (scene->camera.bloom.hdr && scene->camera.bloom.enabled->value->getBool ()) {
+	this->setScreenFormat (TextureFormat_RGBA16161616f);
+    }
+
     // setup framebuffers here as they're required for the scene setup
     this->setupFramebuffers ();
     if (!this->m_camera->isOrthogonal ()
@@ -157,7 +162,7 @@ CScene::CScene (
 
     this->m_scriptEngine->runPendingInits ();
 
-    // create extra framebuffers for the bloom effect
+    // shaders can ask for these, but no wallpaper is known to. See Glow for the real ones
     this->_rt_4FrameBuffer = this->create (
 	"_rt_4FrameBuffer", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0, { sceneWidth / 4, sceneHeight / 4 },
 	{ sceneWidth / 4, sceneHeight / 4 }
@@ -171,79 +176,9 @@ CScene::CScene (
 	{ sceneWidth / 8, sceneHeight / 8 }
     );
 
-    // a script or an option can also switch it on later
-    if (scene->camera.bloom.enabled->value->getBool ()) {
-	this->createBloom ();
-    }
-}
-
-void CScene::createBloom () {
-    const auto* scene = &this->getScene ();
-    const uint32_t sceneWidth = this->m_camera->getWidth ();
-    const uint32_t sceneHeight = this->m_camera->getHeight ();
-
-    //
-    // Had to get a little creative with the effects to achieve the same bloom effect without any custom code
-    // this custom image loads some effect files from the virtual container to achieve the same bloom effect
-    // this approach requires of two extra draw calls due to the way the effect works in official WPE
-    // (it renders directly to the screen, whereas here we never do that from a scene)
-    //
-
-    const auto bloomOrigin = glm::vec3 { sceneWidth / 2, sceneHeight / 2, 0.0f };
-    const auto bloomSize = glm::vec2 { sceneWidth, sceneHeight };
-
-    const JSON bloom
-	= { { "image", "models/wpenginelinux.json" },
-	    { "name", "bloomimagewpenginelinux" },
-	    { "visible", true },
-	    { "scale", "1.0 1.0 1.0" },
-	    { "angles", "0.0 0.0 0.0" },
-	    { "origin",
-	      std::to_string (bloomOrigin.x) + " " + std::to_string (bloomOrigin.y) + " "
-		  + std::to_string (bloomOrigin.z) },
-	    { "size", std::to_string (bloomSize.x) + " " + std::to_string (bloomSize.y) },
-	    { "id", -1 },
-	    { "effects",
-	      JSON::array (
-		  { { { "file", "effects/wpenginelinux/bloomeffect.json" },
-		      { "id", 15242000 },
-		      { "name", "" },
-		      { "passes",
-			JSON::array (
-			    { { { "constantshadervalues",
-				  { { "bloomstrength", this->getScene ().camera.bloom.strength->value->getFloat () },
-				    { "bloomthreshold",
-				      this->getScene ().camera.bloom.threshold->value->getFloat () } } } },
-			      { { "constantshadervalues",
-				  { { "bloomstrength", this->getScene ().camera.bloom.strength->value->getFloat () },
-				    { "bloomthreshold",
-				      this->getScene ().camera.bloom.threshold->value->getFloat () } } } },
-			      { { "constantshadervalues",
-				  { { "bloomstrength", this->getScene ().camera.bloom.strength->value->getFloat () },
-				    { "bloomthreshold",
-				      this->getScene ().camera.bloom.threshold->value->getFloat () } } } } }
-			) } } }
-	      ) } };
-
-    // create image for bloom passes
-    this->m_bloomObjectData = ObjectParser::parse (bloom, scene->project);
-
-    // these follow the settings of the scene from now on
-    for (const auto& effect : this->m_bloomObjectData->as<Image> ()->effects) {
-	for (const auto& pass : effect->passOverrides) {
-	    pass->constants.at ("bloomstrength")->value->connect (scene->camera.bloom.strength->value.get ());
-	    pass->constants.at ("bloomthreshold")->value->connect (scene->camera.bloom.threshold->value.get ());
-	}
-    }
-
-    // not in the render order: it always comes last, and scripts must not find it
-    this->m_bloomObject = this->createObject (*this->m_bloomObjectData);
 }
 
 CScene::~CScene () {
-    // bloom object is in the objects list, so no need to explicitly delete it
-    this->m_bloomObject = nullptr;
-
     for (const auto& val : this->m_objects | std::views::values) {
 	delete val;
     }
@@ -793,11 +728,6 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
     this->updateLights ();
     this->updateFog ();
 
-    const bool bloom = this->getScene ().camera.bloom.enabled->value->getBool ();
-    if (bloom && this->m_bloomObjectData == nullptr) {
-	this->createBloom ();
-    }
-
     // update main textures for images
     for (const auto& cur : this->m_objectsByRenderOrder) {
 	if (!cur->is<Objects::CImage> ()) {
@@ -871,9 +801,39 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 	}
     }
     this->keepPreviousFrame ();
-    if (bloom && this->m_bloomObject != nullptr && wanted (this->m_bloomObject)) {
-	this->m_bloomObject->render ();
+    // it counts as an object with this number, so it can be left out like all others
+    constexpr int bloomId = -1;
+    if (this->getScene ().camera.bloom.enabled->value->getBool ()
+	&& (!debug.objectFilter.has_value () || debug.objectFilter.value () == bloomId)
+	&& std::ranges::find (debug.skipObjects, bloomId) == debug.skipObjects.end ()) {
+	this->drawGlow ();
     }
+}
+
+void CScene::drawGlow () {
+    if (this->m_glow == nullptr) {
+	this->m_glow = std::make_unique<Glow> ();
+    }
+
+    const auto& bloom = this->getScene ().camera.bloom;
+    const glm::ivec2 screen = this->getSizeOnScreen ();
+    const glm::vec3 tint = bloom.tint->value->getVec3 ();
+
+    if (!bloom.hdr) {
+	this->m_glow->drawPlain (
+	    bloom.strength->value->getFloat (), bloom.threshold->value->getFloat (), tint, *this->m_sceneFBO, screen
+	);
+	return;
+    }
+    this->m_glow->draw (
+	{ .strength = bloom.hdrStrength->value->getFloat (),
+	  .threshold = bloom.hdrThreshold->value->getFloat (),
+	  .feather = bloom.hdrFeather->value->getFloat (),
+	  .scatter = bloom.hdrScatter->value->getFloat (),
+	  .iterations = bloom.hdrIterations->value->getInt (),
+	  .tint = tint },
+	*this->m_sceneFBO, screen
+    );
 }
 
 glm::mat4 CScene::getViewProjection () const {

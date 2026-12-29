@@ -154,58 +154,6 @@ AssetLocatorUniquePtr WallpaperApplication::setupAssetLocator (const std::string
 
     auto& vfs = container->getVFS ();
 
-    //
-    // Had to get a little creative with the effects to achieve the same bloom effect without any custom code
-    // these virtual files are loaded by an image in the scene that takes current _rt_FullFrameBuffer and
-    // applies the bloom effect to render it out to the screen
-    //
-
-    // add the effect file for screen bloom
-
-    // add some model for the image element even if it's going to waste rendering cycles
-    vfs.add (
-	"effects/wpenginelinux/bloomeffect.json",
-	{ { "name", "camerabloom_wpengine_linux" },
-	  { "group", "wpengine_linux_camera" },
-	  { "dependencies", JSON::array () },
-	  {
-	      "passes",
-	      JSON::array (
-		  { { { "material", "materials/util/downsample_quarter_bloom.json" },
-		      { "target", "_rt_4FrameBuffer" },
-		      { "bind", JSON::array ({ { { "name", "_rt_FullFrameBuffer" }, { "index", 0 } } }) } },
-		    { { "material", "materials/util/downsample_eighth_blur_v.json" },
-		      { "target", "_rt_8FrameBuffer" },
-		      { "bind", JSON::array ({ { { "name", "_rt_4FrameBuffer" }, { "index", 0 } } }) } },
-		    { { "material", "materials/util/blur_h_bloom.json" },
-		      { "target", "_rt_Bloom" },
-		      { "bind", JSON::array ({ { { "name", "_rt_8FrameBuffer" }, { "index", 0 } } }) } },
-		    { { "material", "materials/util/combine.json" },
-		      { "target", "_rt_FullFrameBuffer" },
-		      { "bind",
-			JSON::array (
-			    { { { "name", "_rt_imageLayerComposite_-1_a" }, { "index", 0 } },
-			      { { "name", "_rt_Bloom" }, { "index", 1 } } }
-			) } } }
-	      ),
-	  } }
-    );
-
-    vfs.add ("models/wpenginelinux.json", { { "material", "materials/wpenginelinux.json" } });
-
-    vfs.add (
-	"materials/wpenginelinux.json",
-	{ { "passes",
-	    JSON::array (
-		{ { { "blending", "normal" },
-		    { "cullmode", "nocull" },
-		    { "depthtest", "disabled" },
-		    { "depthwrite", "disabled" },
-		    { "shader", "genericimage2" },
-		    { "textures", JSON::array ({ "_rt_FullFrameBuffer" }) } } }
-	    ) } }
-    );
-
     vfs.add (
 	"shaders/commands/copy.frag",
 	"uniform sampler2D g_Texture0;\n"

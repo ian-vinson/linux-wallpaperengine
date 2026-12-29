@@ -437,16 +437,20 @@ void CPass::setupRenderableUniforms () const {
 	    && (always || (!this->m_uniforms.contains (name) && !this->m_referenceUniforms.contains (name)));
     };
 
+    // measured: the brightness of an image only counts if more than white is kept
+    const bool bright = layer.is<CImage> () && layer.getScene ().getScreenFormat () == TextureFormat_RGBA16161616f;
+    const float brightness = bright ? layer.getBrightness () : 1.0f;
+
     if (isWanted (this->g_AlphaLocation, "g_Alpha")) {
 	glUniform1f (this->g_AlphaLocation, used ? layer.getAlpha () : 1.0f);
     }
 
     if (isWanted (this->g_ColorLocation, "g_Color")) {
-	glUniform3fv (this->g_ColorLocation, 1, glm::value_ptr (used ? layer.getColor () : glm::vec3 (1.0f)));
+	glUniform3fv (this->g_ColorLocation, 1, glm::value_ptr (used ? layer.getColor () * brightness : glm::vec3 (1.0f)));
     }
 
     if (isWanted (this->g_Color4Location, "g_Color4")) {
-	glUniform4fv (this->g_Color4Location, 1, glm::value_ptr (used ? layer.getColor4 () : glm::vec4 (1.0f)));
+	glUniform4fv (this->g_Color4Location, 1, glm::value_ptr (used ? layer.getColor4 () * glm::vec4 (glm::vec3 (brightness), 1.0f) : glm::vec4 (1.0f)));
     }
 
     // measured: image layers don't hand these two on

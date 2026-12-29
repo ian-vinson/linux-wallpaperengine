@@ -461,6 +461,8 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Render/Backdrop.h
     src/WallpaperEngine/Render/Beams.cpp
     src/WallpaperEngine/Render/Beams.h
+    src/WallpaperEngine/Render/Glow.cpp
+    src/WallpaperEngine/Render/Glow.h
     src/WallpaperEngine/Render/Shadows.cpp
     src/WallpaperEngine/Render/Shadows.h
     src/WallpaperEngine/Render/TextTexture.cpp
@@ -653,6 +655,7 @@ if(BUILD_TESTING)
         src/WallpaperEngine/Testing/Cases/TextureParser.cpp
         src/WallpaperEngine/Testing/Cases/TextLayout.cpp
         src/WallpaperEngine/Testing/Cases/Shaders.cpp
+        src/WallpaperEngine/Testing/Cases/Glow.cpp
         src/WallpaperEngine/Testing/Cases/Lights.cpp
         src/WallpaperEngine/Testing/Cases/Timelines.cpp
         src/WallpaperEngine/Testing/Cases/WaylandOutputSelection.cpp

@@ -7,8 +7,12 @@ using namespace WallpaperEngine::Data::Model;
 FBOProvider::FBOProvider (const FBOProvider* parent) : m_parent (parent) { }
 
 namespace {
-TextureFormat formatByName (const std::string& name) {
-    // everything else is the format of the screen, which has 8 bits for each color
+TextureFormat formatByName (const std::string& name, const TextureFormat screen) {
+    if (name == "rgba_backbuffer") {
+	return screen;
+    }
+
+    // measured: everything else has 8 bits for each color, also in scenes with HDR
     static const std::map<std::string, TextureFormat> formats = {
 	{ "r8", TextureFormat_R8 },
 	{ "rg88", TextureFormat_RG88 },
@@ -48,7 +52,7 @@ std::shared_ptr<CFBO> FBOProvider::create (const FBO& base, uint32_t flags, cons
     }
 
     return this->m_fbos[base.name] = std::make_shared<CFBO> (
-	       base.name, formatByName (base.format), flags, base.scale, size.x, size.y, size.x, size.y, base.clear
+	       base.name, formatByName (base.format, this->getScreenFormat ()), flags, base.scale, size.x, size.y, size.x, size.y, base.clear
 	   );
 }
 
@@ -57,8 +61,17 @@ std::shared_ptr<CFBO> FBOProvider::create (
     glm::vec2 textureSize
 ) {
     return this->m_fbos[name] = std::make_shared<CFBO> (
-	       name, TextureFormat_ARGB8888, flags, scale, realSize.x, realSize.y, textureSize.x, textureSize.y
+	       name, format == TextureFormat_ARGB8888 ? this->getScreenFormat () : format, flags, scale, realSize.x, realSize.y, textureSize.x, textureSize.y
 	   );
+}
+
+void FBOProvider::setScreenFormat (const TextureFormat format) { this->m_screenFormat = format; }
+
+TextureFormat FBOProvider::getScreenFormat () const {
+    if (this->m_screenFormat.has_value ()) {
+	return *this->m_screenFormat;
+    }
+    return this->m_parent == nullptr ? TextureFormat_ARGB8888 : this->m_parent->getScreenFormat ();
 }
 
 std::shared_ptr<CFBO> FBOProvider::alias (const std::string& newName, const std::string& original) {
