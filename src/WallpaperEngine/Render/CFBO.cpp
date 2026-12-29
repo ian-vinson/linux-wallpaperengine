@@ -119,7 +119,7 @@ CFBO::~CFBO () {
     // free opengl texture and framebuffer
     glDeleteTextures (1, &this->m_texture);
     glDeleteFramebuffers (1, &this->m_framebuffer);
-    glDeleteRenderbuffers (1, &this->m_depthbuffer);
+    glDeleteTextures (1, &this->m_depthbuffer);
 }
 
 void CFBO::copyWithMipmaps (const CFBO& other) {
@@ -156,18 +156,25 @@ void CFBO::addDepthbuffer () {
     GLint previousFramebuffer = 0;
     glGetIntegerv (GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
 
+    GLint previousTexture = 0;
+    glGetIntegerv (GL_TEXTURE_BINDING_2D, &previousTexture);
+
     if (this->m_depthbuffer == GL_NONE) {
-	glGenRenderbuffers (1, &this->m_depthbuffer);
+	glGenTextures (1, &this->m_depthbuffer);
     }
-    glBindRenderbuffer (GL_RENDERBUFFER, this->m_depthbuffer);
-    glRenderbufferStorage (
-	GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, static_cast<GLsizei> (this->m_resolution.x),
-	static_cast<GLsizei> (this->m_resolution.y)
+    glBindTexture (GL_TEXTURE_2D, this->m_depthbuffer);
+    glTexImage2D (
+	GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, static_cast<GLsizei> (this->m_resolution.x),
+	static_cast<GLsizei> (this->m_resolution.y), 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr
     );
-    glBindRenderbuffer (GL_RENDERBUFFER, 0);
+    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture (GL_TEXTURE_2D, previousTexture);
 
     glBindFramebuffer (GL_FRAMEBUFFER, this->m_framebuffer);
-    glFramebufferRenderbuffer (GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, this->m_depthbuffer);
+    glFramebufferTexture2D (GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, this->m_depthbuffer, 0);
     if (glCheckFramebufferStatus (GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
 	sLog.exception ("Framebuffers are not properly set");
     }

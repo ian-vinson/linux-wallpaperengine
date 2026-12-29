@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 #include <limits>
 #include <map>
 #include <ranges>
@@ -871,6 +872,26 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
     if (bloom && this->m_bloomObject != nullptr && wanted (this->m_bloomObject)) {
 	this->m_bloomObject->render ();
     }
+}
+
+glm::mat4 CScene::getViewProjection () const {
+    const glm::mat4 view = this->m_camera->getProjection () * this->m_camera->getLookAt ();
+    if (!this->m_camera->isOrthogonal ()) {
+	return view;
+    }
+    // flat scenes count from the lower left corner, but are drawn from the middle and upside down
+    return view
+	* glm::translate (
+	       glm::scale (glm::mat4 (1.0f), glm::vec3 (1.0f, -1.0f, 1.0f)),
+	       glm::vec3 (-this->m_camera->getWidth () / 2.0f, -this->m_camera->getHeight () / 2.0f, 0.0f)
+	);
+}
+
+void CScene::drawBeams (const LightState& light) {
+    if (this->m_beams == nullptr) {
+	this->m_beams = std::make_unique<Beams> ();
+    }
+    this->m_beams->draw (light, *this->m_sceneFBO, this->getViewProjection (), this->m_camera->isOrthogonal ());
 }
 
 void CScene::sortByDepth () {

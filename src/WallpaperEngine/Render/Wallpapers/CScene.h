@@ -6,6 +6,7 @@
 #include <unordered_set>
 
 #include "WallpaperEngine/Data/JSON.h"
+#include "WallpaperEngine/Render/Beams.h"
 #include "WallpaperEngine/Render/Camera.h"
 
 #include "WallpaperEngine/Render/CWallpaper.h"
@@ -64,6 +65,10 @@ public:
     [[nodiscard]] const glm::vec2* getParallaxPosition () const;
     /** What shines in this frame. Stays at the same address */
     [[nodiscard]] const Lights& getLights () const;
+    /** From places in the scene to its framebuffer, for everything that has a depth */
+    [[nodiscard]] glm::mat4 getViewProjection () const;
+    /** Draws what can be seen of the light itself over everything that is there so far */
+    void drawBeams (const LightState& light);
 
     /** What shaders get to know about the fog: where it starts, how far it goes, and the same for how dense it is */
     struct Fog {
@@ -213,6 +218,8 @@ private:
     glm::vec2 m_parallaxMouse = {};
     glm::vec2 m_parallaxPosition = glm::vec2 (0.5f);
     Lights m_lights;
+    /** Only there once a light needs it */
+    std::unique_ptr<Beams> m_beams = nullptr;
     Fog m_fog = {};
     void updateFog ();
     std::shared_ptr<const CFBO> _rt_4FrameBuffer = nullptr;

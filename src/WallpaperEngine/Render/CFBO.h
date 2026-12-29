@@ -52,7 +52,7 @@ public:
     /** Exchanges the pictures of both, everyone who uses one of them gets the other picture */
     void swap (CFBO& other);
 
-    /** Adds a depth buffer, so near things hide the ones behind them. Only 3D scenes need it. */
+    /** Adds a texture with the depth, so near things hide the ones behind them. Only 3D scenes need it. */
     void addDepthbuffer ();
 
 private:

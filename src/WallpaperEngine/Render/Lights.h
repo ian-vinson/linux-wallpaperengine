@@ -22,6 +22,10 @@ struct LightState {
     float outerCone = 0.0f;
     glm::vec3 controlPoint = {};
     bool castShadow = false;
+    /** See Beams */
+    bool castVolumetrics = false;
+    float density = 0.0f;
+    float volumetricsExponent = 1.0f;
 };
 
 /** The lights of a scene in the form shaders get them, new in every frame */

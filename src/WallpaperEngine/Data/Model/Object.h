@@ -718,6 +718,10 @@ struct LightObjectData {
     /** The other end of a tube, seen from the light */
     UserSettingUniquePtr controlPoint;
     UserSettingUniquePtr castShadow;
+    /** Whether the light itself can be seen in the air, how thick that is and how fast it gets darker */
+    UserSettingUniquePtr castVolumetrics;
+    UserSettingUniquePtr density;
+    UserSettingUniquePtr volumetricsExponent;
 };
 
 class LightObject : public Object, public LightObjectData {

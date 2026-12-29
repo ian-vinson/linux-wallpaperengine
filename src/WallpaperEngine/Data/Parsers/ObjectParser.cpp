@@ -1169,6 +1169,9 @@ ObjectParser::parseLight (const JSON& it, const Project& project, ObjectData bas
 	    .outerCone = it.user ("outercone", properties, 0.0f),
 	    .controlPoint = it.user ("controlpoint", properties, glm::vec3 (0.0f)),
 	    .castShadow = it.user ("castshadow", properties, false),
+	    .castVolumetrics = it.user ("castvolumetrics", properties, false),
+	    .density = it.user ("density", properties, 2.0f),
+	    .volumetricsExponent = it.user ("volumetricsexponent", properties, 1.0f),
 	}
     );
 }
