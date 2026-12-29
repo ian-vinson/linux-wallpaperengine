@@ -659,11 +659,33 @@ public:
     ~Text () override = default;
 };
 
+/** The way a camera flies, with a value for every moment */
+struct CameraPath {
+    AnimationTimeline eye;
+    AnimationTimeline center;
+    AnimationTimeline up;
+    /** Has no channels if the path doesn't change it */
+    AnimationTimeline fov;
+    bool visible = true;
+};
+
+struct CameraPathQueue {
+    std::vector<CameraPath> paths = {};
+    /** In a new order every round */
+    bool random = false;
+    /** Starts over after the last path */
+    bool repeat = false;
+    /** Switches the camera off after the last path, it stays at the end of it otherwise */
+    bool disableAfterwards = false;
+};
+
 struct CameraObjectData {
     /** How much closer it is, only for flat scenes */
     UserSettingUniquePtr zoom;
     /** Vertical field of view in degrees, only for 3D scenes */
     UserSettingUniquePtr fov;
+    /** Only for 3D scenes */
+    CameraPathQueue paths = {};
 };
 
 class CameraObject : public Object, public CameraObjectData {

@@ -864,8 +864,8 @@ void CScene::updateCamera () {
     }
 
     // the last visible one counts, so a camera that's switched on goes before one that's always there
-    for (const auto* object : this->m_objectsByRenderOrder | std::views::reverse) {
-	const auto* camera = object->is<Objects::CCamera> () ? object->as<Objects::CCamera> () : nullptr;
+    for (auto* object : this->m_objectsByRenderOrder | std::views::reverse) {
+	auto* camera = object->is<Objects::CCamera> () ? object->as<Objects::CCamera> () : nullptr;
 	if (camera != nullptr && camera->isActive ()) {
 	    camera->apply ();
 	    return;

@@ -68,6 +68,9 @@ protected:
 
     /** Where the object is in a 3D scene, with everything it belongs to */
     [[nodiscard]] glm::mat4 worldMatrix (const Object& object) const;
+    /** Same without the place of the object itself, so only what it belongs to */
+    [[nodiscard]] glm::mat4 parentMatrix (const Object& object) const;
+    [[nodiscard]] glm::mat4 chainMatrix (const Object& object, bool own) const;
 
     /**
      * Walks the object's parent chain (if any) and requires every ancestor to be visible.

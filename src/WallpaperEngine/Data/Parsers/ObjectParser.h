@@ -27,6 +27,7 @@ private:
     /** What draws a text with effects */
     static ImageUniquePtr parseTextImage (const JSON& it, const Project& project, const ObjectData& base);
     static CameraObjectUniquePtr parseCamera (const JSON& it, const Project& project, ObjectData base);
+    static CameraPathQueue parseCameraPaths (const JSON& it, const Project& project);
     static LightObjectUniquePtr parseLight (const JSON& it, const Project& project, ObjectData base, LightType type);
     // Returns nullptr (falls through to the existing typeless placeholder, unchanged) when the
     // referenced .mdl carries an "MDLS" skeleton section -- rigged/animated models are explicitly

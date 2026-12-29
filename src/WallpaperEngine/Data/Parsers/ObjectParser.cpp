@@ -1,4 +1,5 @@
 #include "ObjectParser.h"
+#include "DynamicValueParser.h"
 #include "EffectParser.h"
 #include "MaterialParser.h"
 #include "MdlvMeshParser.h"
@@ -1088,12 +1089,63 @@ ParticleInstanceOverride ObjectParser::parseParticleInstanceOverride (const JSON
     };
 }
 
+CameraPathQueue ObjectParser::parseCameraPaths (const JSON& it, const Project& project) {
+    CameraPathQueue result = { .random = it.optional<std::string> ("queuemode", "sequential") == "random",
+			       .repeat = it.optional ("repeatsequence", false),
+			       .disableAfterwards = it.optional ("disableaftercompletion", false) };
+
+    const auto file = it.find ("path");
+    if (file == it.end () || !file->is_string ()) {
+	return result;
+    }
+
+    try {
+	const auto data = Data::JSON::parseLenient (project.assetLocator->readString (file->get<std::string> ()));
+	const auto paths = data.find ("paths");
+	if (paths == data.end () || !paths->is_array ()) {
+	    return result;
+	}
+
+	for (const auto& path : *paths) {
+	    const auto options = path.find ("options");
+	    const auto timeline = [&path, &options] (const char* name) {
+		const auto keys = path.find (name);
+		if (keys == path.end () || options == path.end ()) {
+		    return AnimationTimeline {};
+		}
+		// the ones with a single number don't have the usual names for the parts
+		JSON animation = keys->is_array () ? JSON { { "c0", *keys } } : *keys;
+		if (!animation.is_object ()) {
+		    return AnimationTimeline {};
+		}
+		animation["options"] = *options;
+		return DynamicValueParser::parseAnimation (animation, glm::vec4 (0.0f));
+	    };
+
+	    CameraPath parsed = { .eye = timeline ("eye"),
+				  .center = timeline ("center"),
+				  .up = timeline ("up"),
+				  .fov = timeline ("fov"),
+				  .visible = path.optional ("visible", true) };
+	    if (parsed.eye.channels.size () == 3 && parsed.center.channels.size () == 3
+		&& parsed.up.channels.size () == 3) {
+		result.paths.push_back (std::move (parsed));
+	    }
+	}
+    } catch (const std::exception& e) {
+	sLog.error ("Cannot read the paths of a camera: ", e.what ());
+    }
+
+    return result;
+}
+
 CameraObjectUniquePtr ObjectParser::parseCamera (const JSON& it, const Project& project, ObjectData base) {
     return std::make_unique<CameraObject> (
 	std::move (base),
 	CameraObjectData {
 	    .zoom = it.user ("zoom", project.properties, 1.0f),
 	    .fov = it.user ("fov", project.properties, 50.0f),
+	    .paths = parseCameraPaths (it, project),
 	}
     );
 }

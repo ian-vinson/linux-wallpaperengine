@@ -1,5 +1,6 @@
 #pragma once
 
+#include "WallpaperEngine/Render/CameraPaths.h"
 #include "WallpaperEngine/Scripting/ScriptableObject.h"
 
 namespace WallpaperEngine::Render::Objects {
@@ -11,9 +12,10 @@ public:
     /** Whether the scene is to be seen through it now */
     [[nodiscard]] bool isActive () const;
     /** Moves the scene's camera to where this one is */
-    void apply () const;
+    void apply ();
 
 private:
     const Data::Model::CameraObject& m_camera;
+    CameraPaths m_paths;
 };
 }

@@ -164,7 +164,11 @@ glm::vec2 CObject::parallaxShift (const Object& object) const {
 	* (fromMiddle - parallax.mouseInfluence->value->getFloat () * this->getScene ().getParallaxMouse () * size);
 }
 
-glm::mat4 CObject::worldMatrix (const Object& object) const {
+glm::mat4 CObject::worldMatrix (const Object& object) const { return this->chainMatrix (object, true); }
+
+glm::mat4 CObject::parentMatrix (const Object& object) const { return this->chainMatrix (object, false); }
+
+glm::mat4 CObject::chainMatrix (const Object& object, const bool own) const {
     constexpr int kMaxParentDepth = 32;
     glm::mat4 result (1.0f);
     const Object* current = &object;
@@ -186,7 +190,9 @@ glm::mat4 CObject::worldMatrix (const Object& object) const {
 	local = glm::rotate (local, angles.z, glm::vec3 (0.0f, 0.0f, 1.0f));
 	local = glm::rotate (local, angles.y, glm::vec3 (0.0f, 1.0f, 0.0f));
 	local = glm::rotate (local, angles.x, glm::vec3 (1.0f, 0.0f, 0.0f));
-	result = glm::scale (local, scale) * result;
+	if (own || current != &object) {
+	    result = glm::scale (local, scale) * result;
+	}
 
 	const auto* parent = current->parent.has_value () ? this->getScene ().getObject (*current->parent) : nullptr;
 	if (parent == nullptr) {
