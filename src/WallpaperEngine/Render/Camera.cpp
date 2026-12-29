@@ -27,6 +27,11 @@ const glm::mat4& Camera::getProjection () const { return this->m_projection; }
 
 const glm::mat4& Camera::getLookAt () const { return this->m_lookat; }
 
+namespace {
+/** Measured: flat scenes show this much to the front and to the back, whatever they say about their camera */
+constexpr float FlatDepth = 2000.0f;
+} // namespace
+
 bool Camera::isOrthogonal () const { return this->m_isOrthogonal; }
 
 Wallpapers::CScene& Camera::getScene () const { return this->m_scene; }
@@ -45,9 +50,7 @@ void Camera::setOrthogonalProjection (const float width, const float height) {
     this->m_width = width;
     this->m_height = height;
 
-    float farz = this->m_camera.projection.farz->value->getFloat ();
-
-    this->m_projection = glm::ortho<float> (-width / 2.0, width / 2.0, -height / 2.0, height / 2.0, 0.0f, farz);
+    this->m_projection = glm::ortho<float> (-width / 2.0, width / 2.0, -height / 2.0, height / 2.0, -FlatDepth, FlatDepth);
     this->m_projection = glm::translate (this->m_projection, this->getEye ());
     this->m_isOrthogonal = true;
     // the position stored in flat scenes has no effect
@@ -80,7 +83,7 @@ void Camera::setView (const glm::vec2& offset, float zoom) {
     const glm::vec2 half = glm::vec2 (this->m_width, this->m_height) / (2.0f * zoom);
 
     // the scene is drawn upside down, so up is negative here
-    this->m_projection = glm::ortho<float> (-half.x, half.x, -half.y, half.y, 0.0f, this->getFarZ ());
+    this->m_projection = glm::ortho<float> (-half.x, half.x, -half.y, half.y, -FlatDepth, FlatDepth);
     this->m_projection = glm::translate (this->m_projection, this->getEye () - glm::vec3 (this->m_offset.x, -this->m_offset.y, 0.0f));
 }
 
