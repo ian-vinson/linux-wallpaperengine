@@ -269,6 +269,37 @@ void TextureParser::parseTextureHeader (Texture& header, const BinaryReader& fil
     std::ignore = file.nextUInt32 ();
 }
 
+namespace {
+/**
+ * The first picture is for all other values, only that one is used so far. Every variant has the numbers 1, its index
+ * and 0, and then its condition in JSON.
+ *
+ * @return Whether there are any, nothing is skipped if not
+ */
+bool skipVariants (const BinaryReader& file, const uint32_t count) {
+    auto& stream = file.base ();
+    const auto start = stream.tellg ();
+    std::ignore = file.nextUInt32 ();
+    const uint32_t index = file.nextUInt32 ();
+    const uint32_t zero = file.nextUInt32 ();
+
+    if (index != 1 || zero != 0 || stream.peek () != '{') {
+	stream.clear ();
+	stream.seekg (start);
+	return false;
+    }
+
+    std::ignore = file.nextNullTerminatedString ();
+    for (uint32_t variant = 1; variant < count; variant++) {
+	for (int number = 0; number < 3; number++) {
+	    std::ignore = file.nextUInt32 ();
+	}
+	std::ignore = file.nextNullTerminatedString ();
+    }
+    return true;
+}
+}
+
 void TextureParser::parseContainer (Texture& header, const BinaryReader& file) {
     char magic[9] = { 0 };
 
@@ -279,7 +310,10 @@ void TextureParser::parseContainer (Texture& header, const BinaryReader& file) {
     if (strncmp (magic, "TEXB0004", 9) == 0) {
 	header.containerVersion = ContainerVersion_TEXB0004;
 	header.freeImageFormat = parseFIF (file.nextUInt32 ());
-	header.isVideoMp4 = file.nextUInt32 () == 1;
+	// either 1 for videos, or how many more pictures there are for certain values of the user's options
+	const uint32_t kind = file.nextUInt32 ();
+	const bool hasVariants = kind > 0 && skipVariants (file, kind);
+	header.isVideoMp4 = kind == 1 && !hasVariants;
 
 	if (header.freeImageFormat == FIF_UNKNOWN && header.isVideoMp4) {
 	    header.freeImageFormat = FIF_MP4;

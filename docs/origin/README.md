@@ -129,3 +129,4 @@ Compared with Wallpaper Engine and left out because no wallpaper visibly improve
 | Lit 3D models | Their own materials and the stock shaders say how they are lit. The tangents are the four numbers after the normal in the installed model files. Compared with recordings of 3477054430 and 3737268876 in the running program |
 | Images and texts in 3D scenes | They have the same place, angles and scale as models there. Compared with recordings of 3453730450, 3470948192, 3477054430, 3662790108 and 3737268876 in the running program |
 | 3D models with bones | The bones and animations are in the same format as the ones of puppets, the four bones of every vertex and their weights are between tangent and texture coordinates in the installed model files. The stock shader moves the vertices. Compared with a recording of 3737268876 in the running program |
+| Textures with other pictures for some options | Eight files of 3737268876, their conditions are texts in the file |
