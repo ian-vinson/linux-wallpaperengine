@@ -675,9 +675,10 @@ void CScene::tickAnimations () {
     }
 
     for (const auto& [id, object] : this->m_objects) {
-	if (auto* image = dynamic_cast<Objects::CImage*> (object); image != nullptr) {
-	    for (auto& event : image->advanceAnimationLayers (static_cast<float> (delta))) {
-		this->m_passedEvents.push_back ({ .object = image, .event = std::move (event) });
+	auto* layer = dynamic_cast<Scripting::ScriptableObject*> (object);
+	if (auto* skeleton = object->getSkeleton (); skeleton != nullptr && layer != nullptr) {
+	    for (auto& event : skeleton->advance (static_cast<float> (delta))) {
+		this->m_passedEvents.push_back ({ .object = layer, .event = std::move (event) });
 	    }
 	}
     }

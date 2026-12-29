@@ -64,8 +64,8 @@ MdlvSubMesh readPart (Reader& reader, const int version) {
     const uint32_t has = reader.number ();
     const size_t normalOffset = (has & VertexWidePosition) ? 4 : 3;
     const size_t tangentOffset = normalOffset + ((has & VertexNormal) ? 3 : 0);
-    const size_t uvOffset = normalOffset + ((has & VertexNormal) ? 3 : 0) + ((has & VertexTangent) ? 4 : 0)
-	+ ((has & VertexBones) ? 8 : 0);
+    const size_t boneOffset = tangentOffset + ((has & VertexTangent) ? 4 : 0);
+    const size_t uvOffset = boneOffset + ((has & VertexBones) ? 8 : 0);
     const size_t stride = (uvOffset + 2) * sizeof (float);
 
     const size_t vertexBytes = reader.number ();
@@ -79,6 +79,10 @@ MdlvSubMesh readPart (Reader& reader, const int version) {
     part.normals.resize (vertices * 3);
     part.tangents.resize (vertices * 4);
     part.uvs.resize (vertices * 2);
+    if (has & VertexBones) {
+	part.bones.resize (vertices * 4);
+	part.boneWeights.resize (vertices * 4);
+    }
     for (size_t index = 0; index < vertices; index++, vertexData += stride) {
 	std::memcpy (&part.positions[index * 3], vertexData, 3 * sizeof (float));
 	if (has & VertexNormal) {
@@ -86,6 +90,10 @@ MdlvSubMesh readPart (Reader& reader, const int version) {
 	}
 	if (has & VertexTangent) {
 	    std::memcpy (&part.tangents[index * 4], vertexData + tangentOffset * sizeof (float), 4 * sizeof (float));
+	}
+	if (has & VertexBones) {
+	    std::memcpy (&part.bones[index * 4], vertexData + boneOffset * sizeof (float), 4 * sizeof (uint32_t));
+	    std::memcpy (&part.boneWeights[index * 4], vertexData + (boneOffset + 4) * sizeof (float), 4 * sizeof (float));
 	}
 	std::memcpy (&part.uvs[index * 2], vertexData + uvOffset * sizeof (float), 2 * sizeof (float));
     }
@@ -132,9 +140,6 @@ MdlvParseResult WallpaperEngine::Data::Parsers::parseMdlv (const std::vector<cha
     }
 
     result.hasSkeleton = reader.rest ().find ("MDLS") != std::string_view::npos;
-    if (result.hasSkeleton) {
-	result.subMeshes.clear ();
-    }
 
     return result;
 }

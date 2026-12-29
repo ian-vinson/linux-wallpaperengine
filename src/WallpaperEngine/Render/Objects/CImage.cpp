@@ -83,7 +83,7 @@ CImage::CImage (
     m_texcoordCopy (GL_NONE), m_texcoordPass (GL_NONE), m_modelViewProjectionScreen (),
     m_modelViewProjectionPass (glm::mat4 (1.0)), m_modelViewProjectionCopy (), m_modelViewProjectionScreenInverse (),
     m_modelViewProjectionPassInverse (glm::inverse (m_modelViewProjectionPass)), m_modelViewProjectionCopyInverse (),
-    m_modelMatrix (), m_viewProjectionMatrix (), m_image (image), m_layer (layer), m_middle (middle), m_pos (),
+    m_modelMatrix (), m_viewProjectionMatrix (), m_image (image), m_skeleton (image.animationLayers), m_layer (layer), m_middle (middle), m_pos (),
     m_initialized (false) {
     // register any properties in use on this object
     this->registerProperty ("origin", *image.origin->value);
@@ -97,14 +97,7 @@ CImage::CImage (
     this->registerProperty ("perspective", *image.perspective->value);
     this->addProperty ("alignment", image.alignment);
 
-    this->m_layerPlayback.resize (image.animationLayers.size ());
-    for (size_t i = 0; i < image.animationLayers.size (); i++) {
-	const auto& layer = *image.animationLayers[i];
-	const std::string name = "animationlayers " + std::to_string (i) + " ";
-	this->registerProperty (name + "rate", *layer.rate->value, static_cast<int> (i));
-	this->registerProperty (name + "blend", *layer.blend->value, static_cast<int> (i));
-	this->registerProperty (name + "visible", *layer.visible->value, static_cast<int> (i));
-    }
+    this->registerAnimationLayers (image.animationLayers);
 
     // get scene width and height to calculate positions
     auto scene_width = static_cast<float> (scene.getWidth ());
@@ -369,24 +362,27 @@ bool CImage::loadPuppetMesh (const glm::vec2& from, const glm::vec2& to) {
 
     try {
 	const auto stream = this->getScene ().getScene ().project.assetLocator->read (filename);
-	this->m_puppet
-	    = PuppetModel::parse ({ std::istreambuf_iterator<char> (*stream), std::istreambuf_iterator<char> () });
+	this->m_skeleton.setModel (
+	    PuppetModel::parse ({ std::istreambuf_iterator<char> (*stream), std::istreambuf_iterator<char> () })
+	);
     } catch (const std::exception& ex) {
 	sLog.error ("Could not load puppet mesh ", filename, ": ", ex.what ());
 	return false;
     }
+
+    const auto& puppet = this->m_skeleton.getModel ();
 
     glGenBuffers (1, &this->m_puppetSpacePosition);
 
     glGenBuffers (1, &this->m_puppetTexCoord);
     glBindBuffer (GL_ARRAY_BUFFER, this->m_puppetTexCoord);
     glBufferData (
-	GL_ARRAY_BUFFER, this->m_puppet.texcoords.size () * sizeof (glm::vec2), this->m_puppet.texcoords.data (),
+	GL_ARRAY_BUFFER, puppet.texcoords.size () * sizeof (glm::vec2), puppet.texcoords.data (),
 	GL_STATIC_DRAW
     );
 
     // these are for the texture, but the picture that comes out of effects has only the part that's in use
-    std::vector<glm::vec2> texcoords = this->m_puppet.texcoords;
+    std::vector<glm::vec2> texcoords = puppet.texcoords;
     for (auto& texcoord : texcoords) {
 	texcoord = (texcoord - from) / (to - from);
     }
@@ -398,151 +394,24 @@ bool CImage::loadPuppetMesh (const glm::vec2& from, const glm::vec2& to) {
     glGenBuffers (1, &this->m_puppetIndices);
     glBindBuffer (GL_ELEMENT_ARRAY_BUFFER, this->m_puppetIndices);
     glBufferData (
-	GL_ELEMENT_ARRAY_BUFFER, this->m_puppet.indices.size () * sizeof (GLushort), this->m_puppet.indices.data (),
+	GL_ELEMENT_ARRAY_BUFFER, puppet.indices.size () * sizeof (GLushort), puppet.indices.data (),
 	GL_STATIC_DRAW
     );
 
     sLog.out (
-	"Loaded puppet mesh ", filename, " version=", this->m_puppet.version, " blocks=", this->m_puppet.meshBlocks,
-	" vertices=", this->m_puppet.positions.size (), " bones=", this->m_puppet.bones.size (),
-	" animations=", this->m_puppet.animations.size ()
+	"Loaded puppet mesh ", filename, " version=", puppet.version, " blocks=", puppet.meshBlocks,
+	" vertices=", puppet.positions.size (), " bones=", puppet.bones.size (),
+	" animations=", puppet.animations.size ()
     );
 
     return true;
 }
 
-std::vector<PuppetPlayback> CImage::getPuppetPlayback () const {
-    std::vector<PuppetPlayback> playing;
-
-    // every visible animation layer plays at once, e.g. blinking on top of breathing
-    for (size_t i = 0; i < this->getImage ().animationLayers.size (); i++) {
-	const auto& layer = this->getImage ().animationLayers[i];
-	if (!layer->visible->value->getBool ()) {
-	    continue;
-	}
-
-	const auto* animation = this->findAnimation (i);
-	if (animation == nullptr) {
-	    continue;
-	}
-
-	playing.push_back ({
-	    .animation = animation,
-	    .framePosition = this->getAnimationLayerFrame (i),
-	    .weight = glm::clamp (layer->blend->value->getFloat (), 0.0f, 1.0f),
-	    .additive = layer->additive,
-	});
-    }
-
-    return playing;
-}
-
-const PuppetAnimation* CImage::findAnimation (const size_t layer) const {
-    const auto& settings = *this->getImage ().animationLayers[layer];
-    return this->m_puppet.findAnimation (static_cast<uint32_t> (settings.animation->value->getInt ()));
-}
-
-std::vector<AnimationEvent> CImage::advanceAnimationLayers (const float seconds) {
-    std::vector<AnimationEvent> events;
-
-    for (size_t i = 0; i < this->m_layerPlayback.size (); i++) {
-	auto& state = this->m_layerPlayback[i];
-	const auto& layer = *this->getImage ().animationLayers[i];
-
-	// measured in the real program: hidden ones stand still
-	if (!state.playing || !layer.visible->value->getBool ()) {
-	    continue;
-	}
-
-	const double passed = std::exchange (state.started, true) ? seconds * layer.rate->value->getFloat () : 0.0;
-	state.position += passed;
-
-	if (const auto* animation = this->findAnimation (i); animation != nullptr && !animation->events.empty ()) {
-	    const auto mode = animation->mode == PuppetPlayMode::Single ? AnimationMode::Single
-		: animation->mode == PuppetPlayMode::Mirror		? AnimationMode::Mirror
-									: AnimationMode::Loop;
-	    std::ranges::move (
-		state.passed.advance (
-		    passed * animation->fps, mode, static_cast<double> (animation->tracks.front ().size () - 1),
-		    animation->events
-		),
-		std::back_inserter (events)
-	    );
-	}
-    }
-
-    return events;
-}
-
-bool CImage::isAnimationLayerPlaying (const size_t layer) const {
-    const auto* animation = this->findAnimation (layer);
-    if (animation == nullptr || !this->m_layerPlayback[layer].playing) {
-	return false;
-    }
-
-    // the others go on forever
-    const auto last = static_cast<float> (animation->tracks.front ().size () - 1);
-    return animation->mode == PuppetPlayMode::Loop || animation->mode == PuppetPlayMode::Mirror
-	|| this->m_layerPlayback[layer].position * animation->fps < last;
-}
-
-void CImage::playAnimationLayer (const size_t layer) {
-    if (this->isAnimationLayerPlaying (layer)) {
-	return;
-    }
-
-    auto& state = this->m_layerPlayback[layer];
-    if (state.playing) {
-	// it came to its end
-	state.position = 0.0;
-	state.passed = {};
-    }
-    state.playing = true;
-}
-
-void CImage::pauseAnimationLayer (const size_t layer) {
-    this->m_layerPlayback[layer].playing = false;
-}
-
-float CImage::getAnimationLayerFrame (const size_t layer) const {
-    const auto* animation = this->findAnimation (layer);
-    return animation != nullptr ? animation->framePosition (static_cast<float> (this->m_layerPlayback[layer].position), 1.0f) : 0.0f;
-}
-
-int CImage::getAnimationLayerEnds (const size_t layer) const {
-    const auto* animation = this->findAnimation (layer);
-    if (animation == nullptr || animation->tracks.front ().size () < 2) {
-	return 0;
-    }
-
-    const auto last = static_cast<float> (animation->tracks.front ().size () - 1);
-    const auto ends = static_cast<float> (this->m_layerPlayback[layer].position * animation->fps / last);
-    // a mirrored one is only at its end every other time
-    return static_cast<int> (
-	animation->mode == PuppetPlayMode::Single	? (ends >= 1.0f ? 1.0f : 0.0f)
-	    : animation->mode == PuppetPlayMode::Mirror ? std::floor ((ends + 1.0f) / 2.0f)
-							: std::floor (ends)
-    );
-}
-
-void CImage::setAnimationLayerFrame (const size_t layer, const float frame) {
-    if (const auto* animation = this->findAnimation (layer); animation != nullptr && animation->fps > 0.0f) {
-	auto& state = this->m_layerPlayback[layer];
-	state.position = frame / animation->fps;
-	state.passed.jump (frame);
-	state.passed.playing = true;
-    }
-}
-
-std::optional<glm::mat4> CImage::attachmentMatrix (const std::string& name) const {
-    return this->m_hasPuppetMesh ? this->m_puppet.attachment (name, this->getPuppetPlayback ()) : std::nullopt;
-}
-
 void CImage::updatePuppetPositionBuffer () {
     // the mesh is centered with y up, the same as the corners of a layer in the scene
     std::vector<glm::vec3> positions;
-    positions.reserve (this->m_puppet.positions.size ());
-    for (const auto& position : this->m_puppet.pose (this->getPuppetPlayback ())) {
+    positions.reserve (this->m_skeleton.getModel ().positions.size ());
+    for (const auto& position : this->m_skeleton.getModel ().pose (this->m_skeleton.getPlaying ())) {
 	positions.emplace_back (position, 0.0f);
     }
 
@@ -576,7 +445,7 @@ void CImage::setupPuppetGeometryCallback (Effects::CPass* pass) const {
 	    const GLboolean cullWasEnabled = glIsEnabled (GL_CULL_FACE);
 	    glDisable (GL_CULL_FACE);
 	    glBindBuffer (GL_ELEMENT_ARRAY_BUFFER, this->m_puppetIndices);
-	    glDrawElements (GL_TRIANGLES, static_cast<GLsizei> (this->m_puppet.indices.size ()), GL_UNSIGNED_SHORT, nullptr);
+	    glDrawElements (GL_TRIANGLES, static_cast<GLsizei> (this->m_skeleton.getModel ().indices.size ()), GL_UNSIGNED_SHORT, nullptr);
 	    if (cullWasEnabled) {
 		glEnable (GL_CULL_FACE);
 	    }

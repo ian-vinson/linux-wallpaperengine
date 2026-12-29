@@ -20,6 +20,7 @@
 #include "WallpaperEngine/Render/CObject.h"
 #include "WallpaperEngine/Render/Objects/CSound.h"
 #include "WallpaperEngine/Render/Objects/CImage.h"
+#include "WallpaperEngine/Render/Objects/Skeleton.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
 #include "WallpaperEngine/Scripting/Builtins.generated.h"
 #include "quickjs.h"
@@ -536,7 +537,7 @@ void ScriptEngine::addEndedCallback (
 	.animationLayer = animationLayer,
 	.script = this->m_runningKey,
 	.callback = JS_DupValue (this->m_context, callback),
-	.ends = object.as<Render::Objects::CImage> ()->getAnimationLayerEnds (animationLayer),
+	.ends = object.getSkeleton ()->getEnds (animationLayer),
     });
 }
 
@@ -544,9 +545,7 @@ void ScriptEngine::runEndedCallbacks () {
     std::vector<std::pair<std::optional<ScriptKey>, JSValue>> due;
 
     for (auto& ended : this->m_endedCallbacks) {
-	const int ends = this->m_scene.getObject (ended.layer)->as<Render::Objects::CImage> ()->getAnimationLayerEnds (
-	    ended.animationLayer
-	);
+	const int ends = this->m_scene.getObject (ended.layer)->getSkeleton ()->getEnds (ended.animationLayer);
 	if (ends > ended.ends) {
 	    due.emplace_back (ended.script, JS_DupValue (this->m_context, ended.callback));
 	}

@@ -4,6 +4,7 @@
 #include "WallpaperEngine/Data/Model/Object.h"
 #include "WallpaperEngine/Data/Model/UserSetting.h"
 #include "WallpaperEngine/Render/Objects/CImage.h"
+#include "WallpaperEngine/Render/Objects/Skeleton.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
 #include "WallpaperEngine/Scripting/ScriptEngine.h"
 #include "WallpaperEngine/Scripting/ScriptableObject.h"
@@ -83,20 +84,20 @@ private:
 
 class PuppetLayerPlayback final : public Playback {
 public:
-    PuppetLayerPlayback (CImage& image, const size_t index) : m_image (image), m_index (index) { }
+    PuppetLayerPlayback (Skeleton& skeleton, const size_t index) : m_skeleton (skeleton), m_index (index) { }
 
-    void play () override { m_image.playAnimationLayer (m_index); }
-    void pause () override { m_image.pauseAnimationLayer (m_index); }
-    [[nodiscard]] bool isPlaying () const override { return m_image.isAnimationLayerPlaying (m_index); }
-    [[nodiscard]] double getPosition () const override { return m_image.getAnimationLayerFrame (m_index); }
+    void play () override { m_skeleton.play (m_index); }
+    void pause () override { m_skeleton.pause (m_index); }
+    [[nodiscard]] bool isPlaying () const override { return m_skeleton.isPlaying (m_index); }
+    [[nodiscard]] double getPosition () const override { return m_skeleton.getFrame (m_index); }
     void setPosition (const double position) override {
-	m_image.setAnimationLayerFrame (m_index, static_cast<float> (position));
+	m_skeleton.setFrame (m_index, static_cast<float> (position));
     }
     [[nodiscard]] double getRate () const override {
-	return m_image.getImage ().animationLayers[m_index]->rate->value->getFloat ();
+	return m_skeleton.getLayers ()[m_index]->rate->value->getFloat ();
     }
     void setRate (const double rate) override {
-	m_image.getImage ().animationLayers[m_index]->rate->value->update (
+	m_skeleton.getLayers ()[m_index]->rate->value->update (
 	    static_cast<float> (rate), DynamicValue::UpdateSource::Script
 	);
     }
@@ -105,16 +106,16 @@ public:
 	return fps > 0.0 ? this->getFrameCount () / fps : 0.0;
     }
     [[nodiscard]] double getFrameCount () const override {
-	const auto* animation = m_image.findAnimation (m_index);
+	const auto* animation = m_skeleton.findAnimation (m_index);
 	return animation != nullptr ? static_cast<double> (animation->tracks.front ().size () - 1) : 0.0;
     }
     [[nodiscard]] double getFps () const override {
-	const auto* animation = m_image.findAnimation (m_index);
+	const auto* animation = m_skeleton.findAnimation (m_index);
 	return animation != nullptr ? animation->fps : 0.0;
     }
 
 private:
-    CImage& m_image;
+    Skeleton& m_skeleton;
     size_t m_index;
 };
 
@@ -159,7 +160,7 @@ std::unique_ptr<Playback> resolve (JSValueConst* bound) {
 	case TextureSource:
 	    return std::make_unique<TexturePlayback> (*object->as<CRenderable> ());
 	case PuppetSource:
-	    return std::make_unique<PuppetLayerPlayback> (*object->as<CImage> (), index);
+	    return std::make_unique<PuppetLayerPlayback> (*object->getSkeleton (), index);
 	default: {
 	    auto* player = videoOf (*object->as<CRenderable> ());
 	    return player != nullptr ? std::make_unique<VideoPlayback> (*player) : nullptr;
@@ -293,7 +294,7 @@ JSValue animation_layer_value (JSContext* ctx, JSValueConst, int argc, JSValueCo
 	return JS_UNDEFINED;
     }
 
-    const auto& layer = *object->as<CImage> ()->getImage ().animationLayers[JS_VALUE_GET_INT (bound[BoundIndex])];
+    const auto& layer = *object->getSkeleton ()->getLayers ()[JS_VALUE_GET_INT (bound[BoundIndex])];
     const auto& engine = object->getScene ().getScriptEngine ();
     const bool blend = magic % 2 != 0;
     auto& value = *(blend ? layer.blend : layer.visible)->value;
@@ -393,8 +394,8 @@ JSValue WallpaperEngine::Scripting::Adapters::layer_get_animation_layer_count (
     const auto* object = ScriptableObjectAdapter::extract (this_val);
     return JS_NewUint32 (
 	ctx,
-	object != nullptr && object->is<CImage> ()
-	    ? static_cast<uint32_t> (object->as<CImage> ()->getImage ().animationLayers.size ())
+	object != nullptr && object->getSkeleton () != nullptr
+	    ? static_cast<uint32_t> (object->getSkeleton ()->getLayers ().size ())
 	    : 0
     );
 }
@@ -404,11 +405,11 @@ JSValue WallpaperEngine::Scripting::Adapters::layer_get_animation_layer (
 ) {
     const auto* object = ScriptableObjectAdapter::extract (this_val);
 
-    if (object == nullptr || !object->is<CImage> () || argc < 1) {
+    if (object == nullptr || object->getSkeleton () == nullptr || argc < 1) {
 	return JS_NULL;
     }
 
-    const auto& layers = object->as<CImage> ()->getImage ().animationLayers;
+    const auto& layers = object->getSkeleton ()->getLayers ();
     int index = -1;
 
     if (JS_IsNumber (argv[0])) {
@@ -434,7 +435,7 @@ JSValue WallpaperEngine::Scripting::Adapters::layer_get_animation_layer (
 }
 
 JSValue WallpaperEngine::Scripting::Adapters::create_animation_layer (JSContext* ctx, JSValueConst layer, const int index) {
-    const auto& layers = ScriptableObjectAdapter::extract (layer)->as<CImage> ()->getImage ().animationLayers;
+    const auto& layers = ScriptableObjectAdapter::extract (layer)->getSkeleton ()->getLayers ();
     const JSValue result = create (ctx, layer, PuppetSource, index);
     JSValueConst bound[] = { layer, JS_NewInt32 (ctx, PuppetSource), JS_NewInt32 (ctx, index) };
     JS_SetPropertyStr (ctx, result, "name", JS_NewString (ctx, layers[index]->name.c_str ()));

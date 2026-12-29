@@ -3,6 +3,7 @@
 #include "CRenderable.h"
 #include "WallpaperEngine/Data/Model/Object.h"
 #include "WallpaperEngine/Render/Objects/Effects/CPass.h"
+#include "WallpaperEngine/Render/Objects/Skeleton.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
 #include "WallpaperEngine/Scripting/ScriptableObject.h"
 
@@ -16,12 +17,9 @@ using namespace WallpaperEngine::Data::Model;
 
 namespace WallpaperEngine::Render::Objects {
 
-// Renders a static (non-skeletal) Wallpaper Engine "model"-keyed 3D scene object -- real mesh
-// geometry with a full 3D world-space transform, viewed through the scene's real camera
-// projection. Distinct from CImage: geometry is an arbitrary mesh (not a flat quad), the
-// transform is a genuine 3D TRS (not a 2D billboard with Z-only rotation), and each sub-mesh
-// gets its own CPass/material/texture rather than CImage's single-material multi-effect-pass
-// pipeline. Rigged/animated models never reach this class -- see ObjectParser::parseModel3D().
+// Renders a 3D model: real mesh geometry with a full 3D transform, viewed through the scene's camera. Each part of it
+// has its own CPass with its own material, there is no chain of effects like CImage has. The shader moves the vertices of
+// models with bones.
 class CModel final : public CRenderable, public Scripting::ScriptableObject {
     friend CObject;
 
@@ -31,6 +29,7 @@ public:
 
     void setup () override;
     void render () override;
+    [[nodiscard]] Skeleton* getSkeleton () const override { return &this->m_skeleton; }
 
     [[nodiscard]] const Model3D& getModel () const;
 
@@ -48,6 +47,8 @@ private:
 	GLuint vboNormals = 0;
 	GLuint vboTangents = 0;
 	GLuint vboUVs = 0;
+	GLuint vboBones = 0;
+	GLuint vboBoneWeights = 0;
 	GLuint ebo = 0;
 	GLsizei indexCount = 0;
 	Effects::CPass* pass = nullptr;
@@ -58,6 +59,9 @@ private:
     void updateModelMatrix ();
 
     const Model3D& m_model;
+    mutable Skeleton m_skeleton;
+    /** What the shader moves the vertices with */
+    std::vector<glm::mat4x3> m_bones;
     std::vector<SubMesh> m_subMeshes;
 
     glm::mat4 m_modelMatrix { 1.0f };

@@ -82,6 +82,7 @@ public:
     void addUniform (const std::string& name, const float* value, int count = 1);
     void addUniform (const std::string& name, const glm::vec3* value, int count = 1);
     void addUniform (const std::string& name, const glm::vec4* value, int count = 1);
+    void addUniform (const std::string& name, const glm::mat4x3* value, int count);
     void addUniform (const std::string& name, const glm::mat4* value);
 
 private:
@@ -98,7 +99,8 @@ private:
 	Vector2 = 4,
 	Vector3 = 5,
 	Vector4 = 6,
-	Double = 7
+	Double = 7,
+	Matrix4x3 = 8
     };
 
     class UniformEntry {

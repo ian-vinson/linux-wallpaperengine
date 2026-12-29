@@ -14,6 +14,10 @@ namespace WallpaperEngine::Render::Wallpapers {
 class CScene;
 }
 
+namespace WallpaperEngine::Render::Objects {
+class Skeleton;
+}
+
 namespace WallpaperEngine::Render {
 class CObject : public Helpers::ContextAware, public TypeCaster {
 public:
@@ -27,6 +31,9 @@ public:
     [[nodiscard]] const AssetLocator& getAssetLocator () const;
     [[nodiscard]] int getId () const;
     [[nodiscard]] const Object& getObject () const;
+
+    /** The bones and their animations, only puppets and 3D models have them */
+    [[nodiscard]] virtual Objects::Skeleton* getSkeleton () const { return nullptr; }
 
 protected:
     struct ResolvedTransform {
@@ -42,7 +49,7 @@ protected:
     [[nodiscard]] glm::vec2 parallaxShift (const Object& object) const;
 
     /** Where a named point of this object's puppet is, seen from the middle of the object (y up) */
-    [[nodiscard]] virtual std::optional<glm::mat4> attachmentMatrix (const std::string& name) const;
+    [[nodiscard]] std::optional<glm::mat4> attachmentMatrix (const std::string& name) const;
 
     /**
      * Walks the object's parent chain (if any) and folds each ancestor's local transform onto

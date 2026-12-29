@@ -81,6 +81,9 @@ struct PuppetModel {
      */
     static PuppetModel parse (const std::vector<char>& data);
 
+    /** Only reads the bones, animations and attachments, for 3D models. There are no bones if it has none. */
+    static PuppetModel parseSkeleton (const std::vector<char>& data);
+
     [[nodiscard]] const PuppetAnimation* findAnimation (uint32_t id) const;
 
     /**
@@ -97,10 +100,15 @@ struct PuppetModel {
     /** @return Where every bone is with the given animations applied, the bind pose if there are none */
     [[nodiscard]] std::vector<glm::mat4> boneTransforms (const std::vector<PuppetPlayback>& playing) const;
 
+    /** @return How far every bone moves what's fixed to it away from the bind pose */
+    [[nodiscard]] std::vector<glm::mat4x3> skinMatrices (const std::vector<PuppetPlayback>& playing) const;
+
 private:
     /** Where every bone is with the given animations applied, there have to be some */
     [[nodiscard]] std::vector<glm::mat4> boneMatrices (const std::vector<PuppetPlayback>& playing) const;
     /** The pose the animations move the puppet away from, normally the one it was drawn in */
-    [[nodiscard]] std::vector<PuppetKeyframe> restPose () const;
+    [[nodiscard]] std::vector<PuppetKeyframe> findRestPose () const;
+    /** Always the same, so it's only looked for once */
+    mutable std::vector<PuppetKeyframe> m_restPose = {};
 };
 }

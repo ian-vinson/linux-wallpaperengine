@@ -169,6 +169,15 @@ const std::map<std::string, ScriptableObject::PropertyEntry>& ScriptableObject::
     return this->m_properties;
 }
 
+void ScriptableObject::registerAnimationLayers (const std::vector<ImageAnimationLayerUniquePtr>& layers) {
+    for (size_t i = 0; i < layers.size (); i++) {
+	const std::string name = "animationlayers " + std::to_string (i) + " ";
+	this->registerProperty (name + "rate", *layers[i]->rate->value, static_cast<int> (i));
+	this->registerProperty (name + "blend", *layers[i]->blend->value, static_cast<int> (i));
+	this->registerProperty (name + "visible", *layers[i]->visible->value, static_cast<int> (i));
+    }
+}
+
 void ScriptableObject::registerProperty (const std::string& name, DynamicValue& value, const int animationLayer) {
     // it holds a reference, which can't be replaced
     this->m_properties.erase (name);

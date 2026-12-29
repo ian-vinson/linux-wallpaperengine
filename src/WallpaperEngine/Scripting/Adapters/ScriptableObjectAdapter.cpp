@@ -6,6 +6,7 @@
 #include "WallpaperEngine/Data/Model/DynamicValue.h"
 #include "WallpaperEngine/Data/Model/Object.h"
 #include "WallpaperEngine/Render/Objects/CImage.h"
+#include "WallpaperEngine/Render/Objects/Skeleton.h"
 #include "WallpaperEngine/Render/Objects/CModel.h"
 #include "WallpaperEngine/Render/Objects/CParticle.h"
 #include "WallpaperEngine/Render/Objects/CSound.h"
@@ -174,9 +175,9 @@ std::string attachmentName (JSContext* ctx, const ScriptableObject& object, JSVa
     if (JS_IsNumber (value)) {
 	int index = -1;
 	JS_ToInt32 (ctx, &index, value);
-	const auto* image = object.is<CImage> () ? object.as<CImage> () : nullptr;
-	return image != nullptr && index >= 0 && static_cast<size_t> (index) < image->getPuppet ().attachments.size ()
-	    ? image->getPuppet ().attachments[index].name
+	const auto* skeleton = object.getSkeleton ();
+	return skeleton != nullptr && index >= 0 && static_cast<size_t> (index) < skeleton->getModel ().attachments.size ()
+	    ? skeleton->getModel ().attachments[index].name
 	    : "";
     }
 
@@ -220,9 +221,9 @@ enum BoneValue { BoneCount, BoneIndex, BoneParent, BoneTransform, LocalBoneTrans
 
 JSValue layer_get_bone (JSContext* ctx, JSValueConst self, int argc, JSValueConst* argv, int what) {
     const auto* object = ScriptableObjectAdapter::extract (self);
-    const auto* image = object != nullptr && object->is<CImage> () ? object->as<CImage> () : nullptr;
+    const auto* skeleton = object != nullptr ? object->getSkeleton () : nullptr;
     const auto& adapters = containerOf (self)->engine.getAdapters ();
-    const auto count = image != nullptr ? static_cast<int> (image->getPuppet ().bones.size ()) : 0;
+    const auto count = skeleton != nullptr ? static_cast<int> (skeleton->getModel ().bones.size ()) : 0;
     int index = -1;
 
     if (what == BoneCount) {
@@ -236,13 +237,13 @@ JSValue layer_get_bone (JSContext* ctx, JSValueConst self, int argc, JSValueCons
 	}
     } else if (const char* name = argc > 0 ? JS_ToCString (ctx, argv[0]) : nullptr; name != nullptr) {
 	for (int i = count - 1; i >= 0; i--) {
-	    index = image->getPuppet ().bones[i].name == name ? i : index;
+	    index = skeleton->getModel ().bones[i].name == name ? i : index;
 	}
 	JS_FreeCString (ctx, name);
     }
 
     const bool found = index >= 0 && index < count;
-    const int parent = found ? image->getPuppet ().bones[index].parent : -1;
+    const int parent = found ? skeleton->getModel ().bones[index].parent : -1;
 
     if (what == BoneIndex) {
 	return JS_NewInt32 (ctx, found ? index : -1);
@@ -254,7 +255,7 @@ JSValue layer_get_bone (JSContext* ctx, JSValueConst self, int argc, JSValueCons
     // measured in the real program: bones that don't exist are where nothing is
     glm::mat4 result (1.0f);
     if (found) {
-	const auto bones = image->getBones ();
+	const auto bones = skeleton->getBones ();
 	result = what == BoneTransform ? object->getTransformMatrix () * bones[index]
 	    : parent >= 0	       ? glm::inverse (bones[parent]) * bones[index]
 				       : bones[index];
@@ -275,8 +276,8 @@ JSValue layer_get_attachment (JSContext* ctx, JSValueConst self, int argc, JSVal
 
     if (what == AttachmentIndex) {
 	int index = -1;
-	if (object->is<CImage> () && argc > 0 && JS_IsString (argv[0])) {
-	    const auto& attachments = object->as<CImage> ()->getPuppet ().attachments;
+	if (object->getSkeleton () != nullptr && argc > 0 && JS_IsString (argv[0])) {
+	    const auto& attachments = object->getSkeleton ()->getModel ().attachments;
 	    const auto match = std::ranges::find (attachments, name, &WallpaperEngine::Data::Parsers::PuppetAttachment::name);
 	    index = match != attachments.end () ? static_cast<int> (match - attachments.begin ()) : -1;
 	}

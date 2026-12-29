@@ -14,6 +14,7 @@
 #include "Model.h"
 #include "Types.h"
 #include "UserSetting.h"
+#include "WallpaperEngine/Data/Parsers/PuppetParser.h"
 #include "WallpaperEngine/Data/Utils/TypeCaster.h"
 #include <memory>
 
@@ -705,15 +706,16 @@ public:
 };
 
 /**
- * A single mesh sub-block extracted from a static (non-skeletal) MDLV "model"-keyed 3D scene
- * object. A real .mdl file commonly contains several of these (one per material/texture used by
+ * A single mesh sub-block of a 3D model. A real .mdl file commonly contains several of these (one per material/texture used by
  * the model), each independently indexed.
  */
 struct Model3DSubMesh {
     std::vector<float> positions; // 3 floats per vertex, model-local space
     std::vector<float> normals; // 3 floats per vertex, computed from face winding
-    std::vector<float> tangents;
+    std::vector<float> tangents; // 4 floats per vertex
     std::vector<float> uvs; // 2 floats per vertex
+    std::vector<uint32_t> bones; // 4 numbers per vertex, empty if it has none
+    std::vector<float> boneWeights; // 4 floats per vertex, empty if it has none
     std::vector<uint32_t> indices;
 };
 
@@ -729,16 +731,15 @@ struct Model3DData {
     /** One entry per material/texture used by the model; material.passes has the same length and
      * index correspondence (subMeshes[i] renders with *material.passes[i]). */
     std::vector<Model3DSubMesh> subMeshes;
+    /** Its bones and their animations, without a mesh */
+    Parsers::PuppetModel skeleton;
+    std::vector<ImageAnimationLayerUniquePtr> animationLayers;
     /** Aggregated material: one MaterialPass per sub-mesh */
     MaterialUniquePtr material;
 };
 
 /**
- * A static (non-skeletal) Wallpaper Engine "model"-keyed 3D scene object -- real mesh geometry
- * with a full 3D world-space transform, as opposed to Image's flat 2D billboard. Rigged/animated
- * models (whose .mdl carries an "MDLS" skeleton section) are explicitly out of scope and never
- * become a Model3D -- ObjectParser::parseModel3D() falls through to the existing typeless
- * placeholder for those, unchanged.
+ * A 3D model with a place in the scene, as opposed to Image which is flat
  */
 class Model3D : public Object, public Model3DData {
 public:

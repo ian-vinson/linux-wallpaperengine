@@ -74,6 +74,8 @@ protected:
     // replaces a base class's generic placeholder registered under the same name -- see
     // finalizeProperties() for why the actual script-queuing is deferred rather than done here.
     void registerProperty (const std::string& name, DynamicValue& value, int animationLayer = -1);
+    /** The animations that play on bones */
+    void registerAnimationLayers (const std::vector<Data::Model::ImageAnimationLayerUniquePtr>& layers);
 
     /** Same for a property that nothing else has a value for */
     void addProperty (const std::string& name, DynamicValueUniquePtr value);

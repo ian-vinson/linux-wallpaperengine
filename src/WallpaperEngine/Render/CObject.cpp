@@ -1,5 +1,7 @@
 #include "CObject.h"
 
+#include "WallpaperEngine/Render/Objects/Skeleton.h"
+
 #include <cmath>
 #include <utility>
 
@@ -130,7 +132,10 @@ CObject::ResolvedTransform CObject::resolveTransform (const Object& object) cons
     return resolved;
 }
 
-std::optional<glm::mat4> CObject::attachmentMatrix (const std::string& name) const { return std::nullopt; }
+std::optional<glm::mat4> CObject::attachmentMatrix (const std::string& name) const {
+    const auto* skeleton = this->getSkeleton ();
+    return skeleton != nullptr ? skeleton->getAttachment (name) : std::nullopt;
+}
 
 glm::vec2 CObject::parallaxShift (const Object& object) const {
     const auto& parallax = this->getScene ().getScene ().camera.parallax;
@@ -186,6 +191,9 @@ glm::mat4 CObject::worldMatrix (const Object& object) const {
 	const auto* parent = current->parent.has_value () ? this->getScene ().getObject (*current->parent) : nullptr;
 	if (parent == nullptr) {
 	    break;
+	}
+	if (!current->attachment.empty ()) {
+	    result = parent->attachmentMatrix (current->attachment).value_or (glm::mat4 (1.0f)) * result;
 	}
 	current = &parent->getObject ();
     }

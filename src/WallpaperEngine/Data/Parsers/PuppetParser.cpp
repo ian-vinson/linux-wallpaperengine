@@ -314,6 +314,32 @@ void readAttachments (Cursor& cursor, PuppetModel& model) {
     }
 }
 
+/** Leaves out what can't be read */
+void readBones (const std::vector<char>& data, const size_t skeletonOffset, PuppetModel& model) {
+    if (skeletonOffset == data.size ()) {
+	return;
+    }
+
+    Cursor cursor (data, 0);
+    try {
+	cursor.seek (skeletonOffset + MarkerSize);
+	readSkeleton (cursor, model);
+
+	const size_t animationOffset = findMarker (data, "MDLA", cursor.offset ());
+	const size_t attachmentOffset = findMarker (data, "MDAT", cursor.offset ());
+	if (attachmentOffset < animationOffset) {
+	    cursor.seek (attachmentOffset + MarkerSize);
+	    readAttachments (cursor, model);
+	}
+	if (animationOffset < data.size ()) {
+	    cursor.seek (animationOffset + MarkerSize);
+	    readAnimations (data, cursor, model);
+	}
+    } catch (const std::exception& e) {
+	sLog.error ("Puppet animation data could not be read completely: ", e.what ());
+    }
+}
+
 PuppetKeyframe mix (const PuppetKeyframe& from, const PuppetKeyframe& to, const float amount) {
     return { .position = glm::mix (from.position, to.position, amount),
 	     .rotation = glm::mix (from.rotation, to.rotation, amount),
@@ -378,28 +404,13 @@ PuppetModel PuppetModel::parse (const std::vector<char>& data) {
 	throw std::runtime_error ("no usable mesh in " + model.version);
     }
 
-    if (skeletonOffset == data.size ()) {
-	return model;
-    }
+    readBones (data, skeletonOffset, model);
+    return model;
+}
 
-    try {
-	cursor.seek (skeletonOffset + MarkerSize);
-	readSkeleton (cursor, model);
-
-	const size_t animationOffset = findMarker (data, "MDLA", cursor.offset ());
-	const size_t attachmentOffset = findMarker (data, "MDAT", cursor.offset ());
-	if (attachmentOffset < animationOffset) {
-	    cursor.seek (attachmentOffset + MarkerSize);
-	    readAttachments (cursor, model);
-	}
-	if (animationOffset < data.size ()) {
-	    cursor.seek (animationOffset + MarkerSize);
-	    readAnimations (data, cursor, model);
-	}
-    } catch (const std::exception& e) {
-	sLog.error ("Puppet animation data could not be read completely: ", e.what ());
-    }
-
+PuppetModel PuppetModel::parseSkeleton (const std::vector<char>& data) {
+    PuppetModel model;
+    readBones (data, findMarker (data, "MDLS", MarkerSize), model);
     return model;
 }
 
@@ -408,7 +419,7 @@ const PuppetAnimation* PuppetModel::findAnimation (const uint32_t id) const {
     return match == this->animations.end () ? nullptr : &*match;
 }
 
-std::vector<PuppetKeyframe> PuppetModel::restPose () const {
+std::vector<PuppetKeyframe> PuppetModel::findRestPose () const {
     std::vector<PuppetKeyframe> result;
 
     for (size_t bone = 0; bone < this->bones.size (); bone++) {
@@ -442,7 +453,10 @@ std::vector<PuppetKeyframe> PuppetModel::restPose () const {
 }
 
 std::vector<glm::mat4> PuppetModel::boneMatrices (const std::vector<PuppetPlayback>& playing) const {
-    const auto rest = this->restPose ();
+    if (this->m_restPose.size () != this->bones.size ()) {
+	this->m_restPose = this->findRestPose ();
+    }
+    const auto& rest = this->m_restPose;
     auto frames = rest;
 
     for (const auto& [animation, framePosition, weight, additive] : playing) {
@@ -475,6 +489,17 @@ std::vector<glm::mat4> PuppetModel::boneTransforms (const std::vector<PuppetPlay
     std::vector<glm::mat4> result;
     for (const auto& bone : this->bones) {
 	result.push_back (glm::inverse (bone.inverseBindWorld));
+    }
+    return result;
+}
+
+std::vector<glm::mat4x3> PuppetModel::skinMatrices (const std::vector<PuppetPlayback>& playing) const {
+    std::vector<glm::mat4x3> result (this->bones.size (), glm::mat4x3 (1.0f));
+    if (!playing.empty ()) {
+	const auto world = this->boneMatrices (playing);
+	for (size_t bone = 0; bone < result.size (); bone++) {
+	    result[bone] = glm::mat4x3 (world[bone] * this->bones[bone].inverseBindWorld);
+	}
     }
     return result;
 }

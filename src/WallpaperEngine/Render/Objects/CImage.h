@@ -2,7 +2,7 @@
 
 #include "WallpaperEngine/Render/Backdrop.h"
 #include "CRenderable.h"
-#include "WallpaperEngine/Data/Parsers/PuppetParser.h"
+#include "WallpaperEngine/Render/Objects/Skeleton.h"
 #include "WallpaperEngine/Render/CObject.h"
 #include "WallpaperEngine/Render/Objects/Effects/CPass.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
@@ -56,21 +56,7 @@ public:
     void setBackColor (const glm::vec4& color) { this->m_backColor = color; }
     void setMiddle (const glm::vec2& middle) { this->m_middle = middle; }
 
-    /** For scripts, by the index of the animation layer. The animation is nullptr if the puppet doesn't have it */
-    [[nodiscard]] const Data::Parsers::PuppetAnimation* findAnimation (size_t layer) const;
-    void playAnimationLayer (size_t layer);
-    void pauseAnimationLayer (size_t layer);
-    [[nodiscard]] bool isAnimationLayerPlaying (size_t layer) const;
-    [[nodiscard]] float getAnimationLayerFrame (size_t layer) const;
-    void setAnimationLayerFrame (size_t layer, float frame);
-    /** Lets the visible ones go on, called once per frame. @return The events they passed */
-    std::vector<Data::Model::AnimationEvent> advanceAnimationLayers (float seconds);
-    /** How often it came to its end since it started */
-    [[nodiscard]] int getAnimationLayerEnds (size_t layer) const;
-    [[nodiscard]] const Data::Parsers::PuppetModel& getPuppet () const { return this->m_puppet; }
-    /** Where the bones are now, seen from the middle of the layer (y up) */
-    [[nodiscard]] std::vector<glm::mat4> getBones () const { return this->m_puppet.boneTransforms (this->getPuppetPlayback ()); }
-    [[nodiscard]] std::optional<glm::mat4> attachmentMatrix (const std::string& name) const override;
+    [[nodiscard]] Skeleton* getSkeleton () const override { return &this->m_skeleton; }
     /** What shaders of effects can know about the place of the layer */
     struct EffectMatrices {
 	/** From the layer to the scene, both with y up */
@@ -143,7 +129,6 @@ protected:
 
 private:
     bool loadPuppetMesh (const glm::vec2& from, const glm::vec2& to);
-    [[nodiscard]] std::vector<Data::Parsers::PuppetPlayback> getPuppetPlayback () const;
     void updatePuppetPositionBuffer ();
     void setupPuppetGeometryCallback (Effects::CPass* pass) const;
     ResolvedTransform updateGeometryBuffers ();
@@ -163,17 +148,6 @@ private:
     );
     [[nodiscard]] const std::string& getAlignment () const;
 
-    struct LayerPlayback {
-	/** In seconds of the animation, at its normal speed */
-	double position = 0.0;
-	bool playing = true;
-	/** The first frame shows where it begins, however long loading took */
-	bool started = false;
-	/** The same place, for the events on the way */
-	Data::Model::AnimationPosition passed = {};
-    };
-    std::vector<LayerPlayback> m_layerPlayback = {};
-
     GLuint m_sceneSpacePosition;
     GLuint m_copySpacePosition;
     GLuint m_passSpacePosition;
@@ -185,7 +159,6 @@ private:
     GLuint m_puppetTexCoordPass = GL_NONE;
     GLuint m_puppetIndices = GL_NONE;
     bool m_hasPuppetMesh = false;
-    Data::Parsers::PuppetModel m_puppet = {};
 
     glm::mat4 m_modelViewProjectionScreen = {};
     glm::mat4 m_modelViewProjectionPass = {};
@@ -211,6 +184,7 @@ private:
     std::shared_ptr<const CFBO> m_currentSubFBO = nullptr;
 
     const Image& m_image;
+    mutable Skeleton m_skeleton;
     /** The layer this is the picture of, nullptr if it's one of its own */
     ScriptableObject* m_layer = nullptr;
     glm::vec2 m_middle = {};

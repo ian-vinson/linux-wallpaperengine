@@ -104,7 +104,7 @@ TEST_CASE ("A model from before the boxes") {
     REQUIRE (parseMdlv (file.data).subMeshes.size () == 1);
 }
 
-TEST_CASE ("A model with bones is only recognised") {
+TEST_CASE ("A model with bones") {
     File file;
     file.header ("MDLV0023", 1).text ("materials/bones.json").add<uint32_t> (0).box ().vertices ();
     file.triangle<uint16_t> (0, 1, 2).add<uint32_t> (0).add<uint16_t> (0).text ("MDLS0004");
@@ -112,7 +112,7 @@ TEST_CASE ("A model with bones is only recognised") {
     const auto model = parseMdlv (file.data);
 
     REQUIRE (model.hasSkeleton);
-    REQUIRE (model.subMeshes.empty ());
+    REQUIRE (model.subMeshes.size () == 1);
 }
 
 TEST_CASE ("Damaged models are refused") {

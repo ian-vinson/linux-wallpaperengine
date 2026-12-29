@@ -1,5 +1,7 @@
 #include "CModel.h"
 
+#include <algorithm>
+
 #include <glm/gtc/matrix_inverse.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -11,7 +13,9 @@ using namespace WallpaperEngine::Scripting;
 
 CModel::CModel (Wallpapers::CScene& scene, const Model3D& model) :
     CObject (scene, model), CRenderable (scene, model, *model.material), ScriptableObject (scene, model),
-    m_model (model) {
+    m_model (model), m_skeleton (model.animationLayers) {
+    this->m_skeleton.setModel (model.skeleton);
+    this->m_bones = model.skeleton.skinMatrices ({});
     // register any scriptable properties in use on this object -- own copies mirror CImage's
     // precedent (registerProperty() is last-wins as of #46, so this object's own scale/angles/
     // visible correctly take precedence over the base ScriptableObject ctor's generic ones)
@@ -19,6 +23,8 @@ CModel::CModel (Wallpapers::CScene& scene, const Model3D& model) :
     this->registerProperty ("scale", *model.scale->value);
     this->registerProperty ("angles", *model.angles->value);
     this->registerProperty ("visible", *model.visible->value);
+
+    this->registerAnimationLayers (model.animationLayers);
 
     this->updateModelMatrix ();
 }
@@ -40,6 +46,10 @@ CModel::~CModel () {
 	}
 	if (sub.vboUVs != 0) {
 	    glDeleteBuffers (1, &sub.vboUVs);
+	}
+	if (sub.vboBones != 0) {
+	    glDeleteBuffers (1, &sub.vboBones);
+	    glDeleteBuffers (1, &sub.vboBoneWeights);
 	}
 	if (sub.ebo != 0) {
 	    glDeleteBuffers (1, &sub.ebo);
@@ -169,6 +179,32 @@ void CModel::setup () {
 	    glVertexAttribPointer (texCoordLoc, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
 	}
 
+	if (!subMeshData.bones.empty () && !this->m_bones.empty ()) {
+	    sub.pass->addUniform ("g_Bones", this->m_bones.data (), static_cast<int> (this->m_bones.size ()));
+
+	    glGenBuffers (1, &sub.vboBones);
+	    glBindBuffer (GL_ARRAY_BUFFER, sub.vboBones);
+	    glBufferData (
+		GL_ARRAY_BUFFER, static_cast<GLsizeiptr> (subMeshData.bones.size () * sizeof (uint32_t)),
+		subMeshData.bones.data (), GL_STATIC_DRAW
+	    );
+	    if (const GLint location = glGetAttribLocation (program, "a_BlendIndices"); location >= 0) {
+		glEnableVertexAttribArray (location);
+		glVertexAttribIPointer (location, 4, GL_UNSIGNED_INT, 0, nullptr);
+	    }
+
+	    glGenBuffers (1, &sub.vboBoneWeights);
+	    glBindBuffer (GL_ARRAY_BUFFER, sub.vboBoneWeights);
+	    glBufferData (
+		GL_ARRAY_BUFFER, static_cast<GLsizeiptr> (subMeshData.boneWeights.size () * sizeof (float)),
+		subMeshData.boneWeights.data (), GL_STATIC_DRAW
+	    );
+	    if (const GLint location = glGetAttribLocation (program, "a_BlendWeights"); location >= 0) {
+		glEnableVertexAttribArray (location);
+		glVertexAttribPointer (location, 4, GL_FLOAT, GL_FALSE, 0, nullptr);
+	    }
+	}
+
 	glBindBuffer (GL_ELEMENT_ARRAY_BUFFER, sub.ebo);
 	glBufferData (
 	    GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr> (subMeshData.indices.size () * sizeof (uint32_t)),
@@ -188,7 +224,7 @@ void CModel::setup () {
     }
 
     sLog.out (
-	"Loaded static model '", this->m_model.modelPath, "': ", this->m_subMeshes.size (), " sub-mesh(es)"
+	"Loaded model '", this->m_model.modelPath, "': ", this->m_subMeshes.size (), " sub-mesh(es)"
     );
 }
 
@@ -200,6 +236,10 @@ void CModel::render () {
     }
 
     this->updateModelMatrix ();
+    if (!this->m_bones.empty ()) {
+	// copied, the shader's uniform keeps the address
+	std::ranges::copy (this->m_skeleton.getModel ().skinMatrices (this->m_skeleton.getPlaying ()), this->m_bones.begin ());
+    }
 
     // the scene is drawn upside down, which also turns the triangles around
     glFrontFace (GL_CW);

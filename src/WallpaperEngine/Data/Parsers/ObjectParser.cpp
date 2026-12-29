@@ -1137,14 +1137,13 @@ ObjectParser::parseModel3D (const JSON& it, const Project& project, ObjectData b
 	return nullptr;
     }
 
+    PuppetModel skeleton;
     if (mesh.hasSkeleton) {
-	// Rigged/animated model -- out of scope, let the caller fall through to the existing
-	// typeless placeholder exactly as it did before this object type existed.
-	return nullptr;
+	skeleton = PuppetModel::parseSkeleton (data);
     }
 
     if (mesh.subMeshes.empty ()) {
-	sLog.error ("No usable static mesh data found in model '", modelPath, "', skipping object");
+	sLog.error ("No usable mesh found in model '", modelPath, "', skipping object");
 	return nullptr;
     }
 
@@ -1182,6 +1181,10 @@ ObjectParser::parseModel3D (const JSON& it, const Project& project, ObjectData b
 	}
 
 	// models need correct depth between their parts, whatever the material says
+	if (!sub.bones.empty () && !skeleton.bones.empty ()) {
+	    pass->combos["SKINNING"] = 1;
+	    pass->combos["BONECOUNT"] = static_cast<int> (skeleton.bones.size ());
+	}
 	pass->depthtest = DepthtestMode_Enabled;
 	pass->depthwrite = DepthwriteMode_Enabled;
 
@@ -1191,10 +1194,13 @@ ObjectParser::parseModel3D (const JSON& it, const Project& project, ObjectData b
 	    .normals = sub.normals,
 	    .tangents = sub.tangents,
 	    .uvs = sub.uvs,
+	    .bones = sub.bones,
+	    .boneWeights = sub.boneWeights,
 	    .indices = sub.indices,
 	});
     }
 
+    const auto& animationLayers = it.optional ("animationlayers");
     auto material = std::make_unique<Material> (Material { .filename = modelPath, .passes = std::move (passes) });
 
     return std::make_unique<Model3D> (
@@ -1205,6 +1211,9 @@ ObjectParser::parseModel3D (const JSON& it, const Project& project, ObjectData b
 	    .visible = it.user ("visible", project.properties, true),
 	    .modelPath = modelPath,
 	    .subMeshes = std::move (subMeshes),
+	    .skeleton = std::move (skeleton),
+	    .animationLayers = animationLayers.has_value () ? parseAnimationLayers (*animationLayers, project)
+							    : std::vector<ImageAnimationLayerUniquePtr> {},
 	    .material = std::move (material),
 	}
     );

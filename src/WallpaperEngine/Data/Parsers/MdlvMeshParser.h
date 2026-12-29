@@ -10,13 +10,15 @@ struct MdlvSubMesh {
     std::vector<float> normals; // 3 floats per vertex
     std::vector<float> tangents; // 4 floats per vertex, the last one is the side of the bitangent
     std::vector<float> uvs; // 2 floats per vertex
+    std::vector<uint32_t> bones; // 4 numbers per vertex, empty if it has none
+    std::vector<float> boneWeights; // 4 floats per vertex, empty if it has none
     std::vector<uint32_t> indices;
     std::string materialPath;
 };
 
 struct MdlvParseResult {
     std::string version;
-    /** The model has bones, which aren't supported yet. There are no parts then. */
+    /** The model has bones, PuppetModel reads them */
     bool hasSkeleton = false;
     std::vector<MdlvSubMesh> subMeshes;
 };

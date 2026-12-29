@@ -363,6 +363,11 @@ void CPass::setupRenderReferenceUniforms () {
 		    value->id, 1, GL_FALSE, glm::value_ptr (*static_cast<const glm::mat3*> (*value->value))
 		);
 		break;
+	    case Matrix4x3:
+		glUniformMatrix4x3fv (
+		    value->id, 1, GL_FALSE, glm::value_ptr (*static_cast<const glm::mat4x3*> (*value->value))
+		);
+		break;
 	}
     }
 }
@@ -398,6 +403,11 @@ void CPass::setupRenderUniforms () {
 	    case Matrix3:
 		glUniformMatrix3fv (
 		    value->id, 1, GL_FALSE, glm::value_ptr (*static_cast<const glm::mat3*> (value->value))
+		);
+		break;
+	    case Matrix4x3:
+		glUniformMatrix4x3fv (
+		    value->id, value->count, GL_FALSE, glm::value_ptr (*static_cast<const glm::mat4x3*> (value->value))
 		);
 		break;
 	}
@@ -1265,6 +1275,10 @@ void CPass::addUniform (const std::string& name, const glm::vec3** value) {
 
 void CPass::addUniform (const std::string& name, const glm::vec4 value) {
     this->addUniform (name, UniformType::Vector4, value);
+}
+
+void CPass::addUniform (const std::string& name, const glm::mat4x3* value, int count) {
+    this->addUniform (name, UniformType::Matrix4x3, value, count);
 }
 
 void CPass::addUniform (const std::string& name, const glm::vec4* value, int count) {
