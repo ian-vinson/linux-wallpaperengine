@@ -57,6 +57,7 @@ public:
     void setLayerColors (const LayerColors colors) { this->m_layerColors = colors; }
     void setBlendingMode (BlendingMode blendingmode);
     [[nodiscard]] BlendingMode getBlendingMode () const;
+    void setDepthModes (DepthtestMode test, DepthwriteMode write);
     [[nodiscard]] std::shared_ptr<const CFBO> resolveFBO (const std::string& name) const;
     // Whatever texture unit 0 will actually be bound to at render time -- resolved from this
     // pass's own material (including "_rt_"/"_alias_" FBO references) during construction, with
@@ -237,6 +238,8 @@ private:
     std::map<std::string, std::unique_ptr<UniformEntry>> m_uniforms = {};
     std::map<std::string, std::unique_ptr<ReferenceUniformEntry>> m_referenceUniforms = {};
     BlendingMode m_blendingmode = BlendingMode_Normal;
+    DepthtestMode m_depthtest = DepthtestMode_Disabled;
+    DepthwriteMode m_depthwrite = DepthwriteMode_Disabled;
     const glm::mat4* m_modelViewProjectionMatrix;
     const glm::mat4* m_modelViewProjectionMatrixInverse;
     const glm::mat4* m_modelMatrix;

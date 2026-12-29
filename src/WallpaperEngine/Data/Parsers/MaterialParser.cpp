@@ -45,8 +45,12 @@ MaterialPassUniquePtr MaterialParser::parsePass (const JSON& it, const Project& 
 	// TODO: REMOVE THIS UGLY STD::STRING CREATION
 	.blending = parseBlendMode (it.optional ("blending", std::string ("normal"))),
 	.cullmode = parseCullMode (it.optional ("cullmode", std::string ("nocull"))),
-	.depthtest = parseDepthtestMode (it.optional ("depthtest", std::string ("disabled"))),
-	.depthwrite = parseDepthwriteMode (it.optional ("depthwrite", std::string ("disabled"))),
+	// without them it depends on what is drawn
+	.depthtest = it.contains ("depthtest") ? parseDepthtestMode (it.optional ("depthtest", std::string ("disabled")))
+					       : DepthtestMode_Unknown,
+	.depthwrite = it.contains ("depthwrite")
+	    ? parseDepthwriteMode (it.optional ("depthwrite", std::string ("disabled")))
+	    : DepthwriteMode_Unknown,
 	.shader = it.require<std::string> ("shader", "Material pass must have a shader"),
 	.textures = textures.has_value () ? parseTextures (*textures) : TextureMap {},
 	.usertextures = usertextures.has_value () ? parseTextures (*usertextures) : TextureMap {},

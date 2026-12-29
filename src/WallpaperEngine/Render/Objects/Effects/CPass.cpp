@@ -57,7 +57,7 @@ CPass::CPass (
     Helpers::ContextAware (renderable), m_effect (effect), m_material (material), m_renderable (renderable), m_fboProvider (std::move (fboProvider)),
     m_pass (pass), m_binds (binds.has_value () ? binds.value ().get () : DEFAULT_BINDS),
     m_override (override.has_value () ? override.value ().get () : DEFAULT_OVERRIDE), m_target (target),
-    m_blendingmode (pass.blending), m_vao (GL_NONE) {
+    m_blendingmode (pass.blending), m_depthtest (pass.depthtest), m_depthwrite (pass.depthwrite), m_vao (GL_NONE) {
     this->setupShaders ();
     glGenVertexArrays (1, &m_vao);
 }
@@ -162,7 +162,7 @@ void CPass::setupRenderFramebuffer () const {
 	    break;
     }
 
-    switch (this->m_pass.depthtest) {
+    switch (this->m_depthtest) {
 	case DepthtestMode_Enabled:
 	    glEnable (GL_DEPTH_TEST);
 	    glDepthFunc (GL_LEQUAL);
@@ -184,9 +184,12 @@ void CPass::setupRenderFramebuffer () const {
 	    break;
     }
 
-    switch (this->m_pass.depthwrite) {
+    switch (this->m_depthwrite) {
 	case DepthwriteMode_Enabled:
-	    glDepthMask (true);
+	    // measured: what can be seen through never hides anything, even if its material wants to
+	    glDepthMask (
+		this->getBlendingMode () == BlendingMode_Normal || this->getBlendingMode () == BlendingMode_AlphaToCoverage
+	    );
 	    break;
 
 	case DepthwriteMode_Disabled:
@@ -626,6 +629,11 @@ void CPass::setEffectMatrices (
 void CPass::setViewProjectionMatrix (const glm::mat4* viewProjection) { this->m_viewProjectionMatrix = viewProjection; }
 
 void CPass::setBlendingMode (BlendingMode blendingmode) { this->m_blendingmode = blendingmode; }
+
+void CPass::setDepthModes (const DepthtestMode test, const DepthwriteMode write) {
+    this->m_depthtest = test;
+    this->m_depthwrite = write;
+}
 
 BlendingMode CPass::getBlendingMode () const { return this->m_blendingmode; }
 

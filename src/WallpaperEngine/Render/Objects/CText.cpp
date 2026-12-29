@@ -364,6 +364,15 @@ void CText::render () {
 
     glEnable (GL_BLEND);
     glBlendFunc (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    // whatever was drawn before can have left anything here
+    if (getScene ().getCamera ().isOrthogonal ()) {
+	glDisable (GL_DEPTH_TEST);
+    } else {
+	glEnable (GL_DEPTH_TEST);
+	glDepthFunc (GL_LEQUAL);
+    }
+    glDepthMask (false);
+    glDisable (GL_CULL_FACE);
 
     glUseProgram (m_program);
     glUniformMatrix4fv (m_uMVP, 1, GL_FALSE, glm::value_ptr (mvp));

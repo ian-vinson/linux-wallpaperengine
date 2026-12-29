@@ -1232,13 +1232,17 @@ ObjectParser::parseModel3D (const JSON& it, const Project& project, ObjectData b
 	    });
 	}
 
-	// models need correct depth between their parts, whatever the material says
 	if (!sub.bones.empty () && !skeleton.bones.empty ()) {
 	    pass->combos["SKINNING"] = 1;
 	    pass->combos["BONECOUNT"] = static_cast<int> (skeleton.bones.size ());
 	}
-	pass->depthtest = DepthtestMode_Enabled;
-	pass->depthwrite = DepthwriteMode_Enabled;
+	// models need correct depth between their parts, unless the material says otherwise
+	if (pass->depthtest == DepthtestMode_Unknown) {
+	    pass->depthtest = DepthtestMode_Enabled;
+	}
+	if (pass->depthwrite == DepthwriteMode_Unknown) {
+	    pass->depthwrite = DepthwriteMode_Enabled;
+	}
 
 	passes.push_back (std::move (pass));
 	subMeshes.push_back (Model3DSubMesh {

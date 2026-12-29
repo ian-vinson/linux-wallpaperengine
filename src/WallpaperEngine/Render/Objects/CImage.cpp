@@ -939,6 +939,10 @@ void CImage::aimFinalPass (bool atScene) {
 	final.pass->setModelMatrix (&this->m_effectMatrices.layer);
 	final.pass->setViewProjectionMatrix (&this->m_viewProjectionMatrixLayer);
 	final.pass->setBlendingMode (final.blending);
+	// effects don't know about the scene, but what is in front of the layer has to stay there
+	if (const auto& passes = this->getImage ().model->material->passes; this->isInSpace () && !passes.empty ()) {
+	    final.pass->setDepthModes (passes.front ()->depthtest, passes.front ()->depthwrite);
+	}
     } else {
 	final.pass->setDestination (final.layerFBO);
 	final.pass->setPosition (final.layerPosition);
@@ -951,6 +955,7 @@ void CImage::aimFinalPass (bool atScene) {
 	}
 	// the picture of the last frame is still in there
 	final.pass->setBlendingMode (BlendingMode_Normal);
+	final.pass->setDepthModes (final.pass->getPass ().depthtest, final.pass->getPass ().depthwrite);
     }
 
     // others get the picture of a puppet without its shape
