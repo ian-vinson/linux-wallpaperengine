@@ -10,6 +10,7 @@
 #include <ranges>
 #include <sstream>
 
+#include <glm/gtc/matrix_inverse.hpp>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #define GLM_ENABLE_EXPERIMENTAL
@@ -994,9 +995,12 @@ void CImage::setupPasses () {
 	// the same pass can have been the last one before an effect was shown
 	pass->setGeometryCallback (nullptr, nullptr, nullptr);
 
+	// lights shine on the layer where it is in the scene, also while it's drawn into its own picture
 	const glm::mat4* model = isFirstPass ? &this->m_modelMatrix : &this->m_modelMatrixPass;
+	const glm::mat4* viewProjection = isFirstPass ? &this->m_viewProjectionMatrixCopy : &this->m_viewProjectionMatrix;
 	pass->setModelMatrix (model);
-	pass->setViewProjectionMatrix (&this->m_viewProjectionMatrix);
+	pass->setNormalModelMatrix (&this->m_normalModelMatrix);
+	pass->setViewProjectionMatrix (viewProjection);
 
 	writesToTarget = this->configurePassTarget (pass, drawTo, asInput, effectInput, inTargetEffectSequence);
 	// determine if it's the last element in the list as this is a screen-copy-like process
@@ -1009,6 +1013,7 @@ void CImage::setupPasses () {
 		.layerFBO = drawTo,
 		.layerPosition = spacePosition,
 		.layerModel = model,
+		.layerViewProjection = viewProjection,
 		.layerProjection = projection,
 		.layerProjectionInverse = inverseProjection,
 		// the parts of a puppet cover each other
@@ -1071,7 +1076,7 @@ void CImage::aimFinalPass (bool atScene) {
 	final.pass->setModelViewProjectionMatrix (final.layerProjection);
 	final.pass->setModelViewProjectionMatrixInverse (final.layerProjectionInverse);
 	final.pass->setModelMatrix (final.layerModel);
-	final.pass->setViewProjectionMatrix (&this->m_viewProjectionMatrix);
+	final.pass->setViewProjectionMatrix (final.layerViewProjection);
 	if (final.layerPosition == this->m_passSpacePosition) {
 	    this->setPassEffectMatrices (final.pass);
 	}
@@ -1522,10 +1527,18 @@ void CImage::updateScreenSpacePosition () {
     this->m_effectMatrices.passProjection = this->m_modelViewProjectionLayer * corners;
     this->m_effectMatrices.passProjectionInverse = glm::inverse (this->m_effectMatrices.passProjection);
 
+    // a layer without any width or height can't be seen, but others can use its picture
+    if (glm::determinant (this->m_effectMatrices.layer) != 0.0f) {
+	// the picture of the layer is as large as the layer, passes in between go from -1 to 1
+	this->m_modelMatrix = this->m_effectMatrices.pass * glm::ortho<float> (0.0f, this->m_size.x, 0.0f, this->m_size.y, 1.0f, -1.0f);
+	this->m_normalModelMatrix = glm::inverseTranspose (glm::mat3 (this->m_effectMatrices.layer));
+    }
+
     if (this->getImage ().model->passthrough) {
 	this->m_modelViewProjectionCopy = this->m_modelViewProjectionScreen;
 	this->m_modelViewProjectionCopyInverse = this->m_modelViewProjectionScreenInverse;
     }
+    this->m_viewProjectionMatrixCopy = this->m_modelViewProjectionCopy * glm::inverse (this->m_modelMatrix);
 }
 
 const Image& CImage::getImage () const { return this->m_image; }

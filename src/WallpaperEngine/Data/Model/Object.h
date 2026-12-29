@@ -672,6 +672,38 @@ public:
     ~CameraObject () override = default;
 };
 
+enum class LightType {
+    /** The kind older wallpapers have. Only shaders of that time know it, and those don't know the others */
+    Legacy,
+    Point,
+    Spot,
+    Tube,
+    Directional,
+};
+
+struct LightObjectData {
+    LightType type;
+    UserSettingUniquePtr color;
+    UserSettingUniquePtr intensity;
+    /** How far it reaches, directional ones shine everywhere */
+    UserSettingUniquePtr radius;
+    /** How fast it gets darker on the way there */
+    UserSettingUniquePtr exponent;
+    /** Angles in degrees between the middle of a spot light and where it starts to fade, and where it ends */
+    UserSettingUniquePtr innerCone;
+    UserSettingUniquePtr outerCone;
+    /** The other end of a tube, seen from the light */
+    UserSettingUniquePtr controlPoint;
+    UserSettingUniquePtr castShadow;
+};
+
+class LightObject : public Object, public LightObjectData {
+public:
+    explicit LightObject (ObjectData data, LightObjectData lightData) noexcept :
+	Object (std::move (data)), LightObjectData (std::move (lightData)) { };
+    ~LightObject () override = default;
+};
+
 /**
  * A single mesh sub-block extracted from a static (non-skeletal) MDLV "model"-keyed 3D scene
  * object. A real .mdl file commonly contains several of these (one per material/texture used by

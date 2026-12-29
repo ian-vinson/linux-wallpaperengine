@@ -42,6 +42,8 @@ public:
     void setModelViewProjectionMatrix (const glm::mat4* projection);
     void setModelViewProjectionMatrixInverse (const glm::mat4* projection);
     void setModelMatrix (const glm::mat4* model);
+    /** What turns the normals of the model like the model itself */
+    void setNormalModelMatrix (const glm::mat3* model);
     /**
      * The g_Effect* matrices, which place the whole layer in the scene in every pass. The same as the others by
      * default, so this has to come after them
@@ -78,8 +80,8 @@ public:
 
     // Public uniform setters for external callers (pointer-based, updated per-frame)
     void addUniform (const std::string& name, const float* value, int count = 1);
-    void addUniform (const std::string& name, const glm::vec3* value);
-    void addUniform (const std::string& name, const glm::vec4* value);
+    void addUniform (const std::string& name, const glm::vec3* value, int count = 1);
+    void addUniform (const std::string& name, const glm::vec4* value, int count = 1);
     void addUniform (const std::string& name, const glm::mat4* value);
 
 private:
@@ -236,6 +238,8 @@ private:
     const glm::mat4* m_modelViewProjectionMatrix;
     const glm::mat4* m_modelViewProjectionMatrixInverse;
     const glm::mat4* m_modelMatrix;
+    const glm::mat3* m_normalModelMatrix = &UNCHANGED_NORMALS;
+    static const glm::mat3 UNCHANGED_NORMALS;
     const glm::mat4* m_viewProjectionMatrix;
     const glm::mat4* m_effectModelMatrix = nullptr;
     const glm::mat4* m_effectModelViewProjectionMatrix = nullptr;

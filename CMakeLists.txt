@@ -477,6 +477,10 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Render/Objects/CText.cpp
     src/WallpaperEngine/Render/Objects/CCamera.h
     src/WallpaperEngine/Render/Objects/CCamera.cpp
+    src/WallpaperEngine/Render/Objects/CLight.h
+    src/WallpaperEngine/Render/Objects/CLight.cpp
+    src/WallpaperEngine/Render/Lights.h
+    src/WallpaperEngine/Render/Lights.cpp
     src/WallpaperEngine/Render/Objects/CModel.h
     src/WallpaperEngine/Render/Objects/CModel.cpp
 
@@ -640,6 +644,7 @@ if(BUILD_TESTING)
         src/WallpaperEngine/Testing/Cases/TextureParser.cpp
         src/WallpaperEngine/Testing/Cases/TextLayout.cpp
         src/WallpaperEngine/Testing/Cases/Shaders.cpp
+        src/WallpaperEngine/Testing/Cases/Lights.cpp
         src/WallpaperEngine/Testing/Cases/Timelines.cpp
         src/WallpaperEngine/Testing/Cases/WaylandOutputSelection.cpp
         src/WallpaperEngine/Testing/Cases/WebPage.cpp

@@ -28,6 +28,14 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
     const auto projection = general.optional ("orthogonalprojection");
     const auto objects = scene.require ("objects", "Scenes must have an objects section");
     const auto& properties = project.properties;
+    const auto lightConfig = general.find ("lightconfig");
+    const auto lightPlaces = [&] (const std::string& type) {
+	if (lightConfig == general.end () || !lightConfig->is_object ()) {
+	    return 0;
+	}
+	const auto places = lightConfig->find (type);
+	return places != lightConfig->end () && places->is_number () ? places->get<int> () : 0;
+    };
 
     // TODO: FIND IF THESE DEFAULTS ARE SENSIBLE OR NOT AND PERFORM PROPER VALIDATION WHEN CAMERA PREVIEW AND CAMERA
     // PARALLAX ARE PRESENT
@@ -42,6 +50,10 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
                 .skylight = general.user ("skylightcolor", properties, glm::vec3 (0.0f)),
                 .clear = general.user ("clearcolor", properties, glm::vec3 (1.0f)),
                 .clearEnabled = general.user ("clearenabled", properties, true),
+            },
+            .lights = {
+                .directional = lightPlaces ("directional"),
+                .directionalShadow = lightPlaces ("directionalshadow"),
             },
             .camera = {
                 .fade = general.user ("camerafade", properties, false),

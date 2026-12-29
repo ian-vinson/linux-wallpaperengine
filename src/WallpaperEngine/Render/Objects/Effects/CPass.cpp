@@ -35,6 +35,7 @@ extern float g_TimeLast;
 extern float g_Daytime;
 
 const TextureMap DEFAULT_BINDS = {};
+const glm::mat3 CPass::UNCHANGED_NORMALS = glm::mat3 (1.0f);
 const ImageEffectPassOverride DEFAULT_OVERRIDE = {};
 
 namespace {
@@ -381,10 +382,10 @@ void CPass::setupRenderUniforms () {
 		break;
 	    // TODO: THESE MIGHT NEED SPECIAL TREATMENT? IDK ONLY SUPPORT 1 FOR NOW
 	    case Vector4:
-		glUniform4fv (value->id, 1, glm::value_ptr (*static_cast<const glm::vec4*> (value->value)));
+		glUniform4fv (value->id, value->count, glm::value_ptr (*static_cast<const glm::vec4*> (value->value)));
 		break;
 	    case Vector3:
-		glUniform3fv (value->id, 1, glm::value_ptr (*static_cast<const glm::vec3*> (value->value)));
+		glUniform3fv (value->id, value->count, glm::value_ptr (*static_cast<const glm::vec3*> (value->value)));
 		break;
 	    case Vector2:
 		glUniform2fv (value->id, 1, glm::value_ptr (*static_cast<const glm::vec2*> (value->value)));
@@ -592,6 +593,8 @@ void CPass::setModelMatrix (const glm::mat4* model) {
     this->m_effectModelMatrix = model;
 }
 
+void CPass::setNormalModelMatrix (const glm::mat3* model) { this->m_normalModelMatrix = model; }
+
 void CPass::setEffectMatrices (
     const glm::mat4* model, const glm::mat4* modelViewProjection, const glm::mat4* modelViewProjectionInverse
 ) {
@@ -713,6 +716,8 @@ void CPass::setupShaders () {
 
     // copy the combos from the pass
     this->m_combos.insert (this->m_pass.combos.begin (), this->m_pass.combos.end ());
+    // flat scenes are looked at straight from the front everywhere, lit layers would shine in the wrong places otherwise
+    this->m_combos.emplace ("SCENE_ORTHO", this->m_renderable.getScene ().getCamera ().isOrthogonal () ? 1 : 0);
 
     // TODO: THE VALUES ARE THE SAME AS THE ENUMERATION, SO MAYBE IT HAS TO BE SPECIFIED FOR THE TEXTURE 0 OF ALL
     // ELEMENTS?
@@ -997,6 +1002,14 @@ void CPass::setupUniforms () {
     // lighting variables
     this->addUniform ("g_LightAmbientColor", &sceneData.colors.ambient->value->getVec3 ());
     this->addUniform ("g_LightSkylightColor", &sceneData.colors.skylight->value->getVec3 ());
+    const auto& lights = scene.getLights ();
+    this->addUniform ("g_LightsV1Count", &lights.count);
+    this->addUniform ("g_LightsV1", lights.data.data (), static_cast<int> (lights.data.size ()));
+    this->addUniform ("g_LightsPosition", lights.legacyPositions.data (), static_cast<int> (lights.legacyPositions.size ()));
+    this->addUniform (
+	"g_LightsColorPremultiplied", lights.legacyColors.data (), static_cast<int> (lights.legacyColors.size ())
+    );
+    this->addUniform ("g_EyePosition", &scene.getCamera ().getEye ());
     // g_Brightness/g_UserAlpha/g_Alpha/g_Color/g_Color4 are intentionally NOT bound here via
     // addUniform(name, value) -- that overload heap-copies a one-time snapshot and never
     // refreshes it, silently freezing anything meant to change at runtime (a script, or a
@@ -1015,7 +1028,7 @@ void CPass::setupUniforms () {
     this->addUniform ("g_EffectModelViewProjectionMatrixInverse", &this->m_effectModelViewProjectionMatrixInverse);
     this->addUniform ("g_ModelMatrix", &this->m_modelMatrix);
     this->addUniform ("g_EffectModelMatrix", &this->m_effectModelMatrix);
-    this->addUniform ("g_NormalModelMatrix", glm::identity<glm::mat3> ());
+    this->addUniform ("g_NormalModelMatrix", &this->m_normalModelMatrix);
     this->addUniform ("g_ViewProjectionMatrix", &this->m_viewProjectionMatrix);
     this->addUniform ("g_PointerPosition", scene.getMousePosition ());
     this->addUniform ("g_PointerPositionLast", scene.getMousePositionLast ());
@@ -1242,8 +1255,8 @@ void CPass::addUniform (const std::string& name, glm::vec3 value) {
     this->addUniform (name, UniformType::Vector3, value);
 }
 
-void CPass::addUniform (const std::string& name, const glm::vec3* value) {
-    this->addUniform (name, UniformType::Vector3, value, 1);
+void CPass::addUniform (const std::string& name, const glm::vec3* value, int count) {
+    this->addUniform (name, UniformType::Vector3, value, count);
 }
 
 void CPass::addUniform (const std::string& name, const glm::vec3** value) {
@@ -1254,8 +1267,8 @@ void CPass::addUniform (const std::string& name, const glm::vec4 value) {
     this->addUniform (name, UniformType::Vector4, value);
 }
 
-void CPass::addUniform (const std::string& name, const glm::vec4* value) {
-    this->addUniform (name, UniformType::Vector4, value, 1);
+void CPass::addUniform (const std::string& name, const glm::vec4* value, int count) {
+    this->addUniform (name, UniformType::Vector4, value, count);
 }
 
 void CPass::addUniform (const std::string& name, const glm::vec4** value) {

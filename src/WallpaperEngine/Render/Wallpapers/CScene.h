@@ -9,6 +9,7 @@
 #include "WallpaperEngine/Render/Camera.h"
 
 #include "WallpaperEngine/Render/CWallpaper.h"
+#include "WallpaperEngine/Render/Lights.h"
 #include "WallpaperEngine/Scripting/ScriptEngine.h"
 
 namespace WallpaperEngine::Render {
@@ -61,6 +62,8 @@ public:
     [[nodiscard]] const glm::vec2& getParallaxMouse () const;
     /** The same for effects, with the influence of the mouse in it: from the lower left corner to the upper right one */
     [[nodiscard]] const glm::vec2* getParallaxPosition () const;
+    /** What shines in this frame. Stays at the same address */
+    [[nodiscard]] const Lights& getLights () const;
 
     /** Cursor position in WE world-space (top-left origin, Y-down), accounting for any active camera zoom/pan. */
     [[nodiscard]] glm::vec3 getCursorWorldPosition () const;
@@ -147,6 +150,7 @@ protected:
     void updateParallax ();
     /** Looks through the camera placed in the scene, if there is one and it is switched on */
     void updateCamera ();
+    void updateLights ();
 
     friend class CWallpaper;
 
@@ -198,6 +202,7 @@ private:
     glm::vec2 m_mouseFromMiddle = {};
     glm::vec2 m_parallaxMouse = {};
     glm::vec2 m_parallaxPosition = glm::vec2 (0.5f);
+    Lights m_lights;
     std::shared_ptr<const CFBO> _rt_4FrameBuffer = nullptr;
     std::shared_ptr<const CFBO> _rt_8FrameBuffer = nullptr;
     std::shared_ptr<const CFBO> _rt_Bloom = nullptr;

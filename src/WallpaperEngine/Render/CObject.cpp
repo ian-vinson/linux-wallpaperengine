@@ -166,8 +166,16 @@ glm::mat4 CObject::worldMatrix (const Object& object) const {
 
     for (int depth = 0; depth <= kMaxParentDepth; depth++) {
 	const auto* model = current->is<Model3D> () ? current->as<Model3D> () : nullptr;
-	const glm::vec3 scale = (model ? model->scale : current->groupScale)->value->getVec3 ();
-	const glm::vec3 angles = (model ? model->angles : current->groupAngles)->value->getVec3 ();
+	const auto* image = current->is<Image> () ? current->as<Image> () : nullptr;
+	const auto* text = current->is<Text> () ? current->as<Text> () : nullptr;
+	// the values scripts and timelines change
+	const glm::vec3 scale = (model  ? model->scale
+				 : image ? image->scale
+				 : text  ? text->scale
+					 : current->groupScale)
+				    ->value->getVec3 ();
+	const glm::vec3 angles
+	    = (model ? model->angles : image ? image->angles : current->groupAngles)->value->getVec3 ();
 
 	glm::mat4 local = glm::translate (glm::mat4 (1.0f), current->origin->value->getVec3 ());
 	local = glm::rotate (local, angles.z, glm::vec3 (0.0f, 0.0f, 1.0f));

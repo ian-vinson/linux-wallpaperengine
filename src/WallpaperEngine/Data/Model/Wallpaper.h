@@ -45,6 +45,11 @@ struct SceneData {
 	/** Only kept for scripts that read it: the picture is always cleared */
 	UserSettingUniquePtr clearEnabled;
     } colors;
+    /** How many directional lights there can be, and how many of these are for ones with shadows */
+    struct {
+	int directional;
+	int directionalShadow;
+    } lights;
     /**
      * Camera configuration
      */

@@ -1,4 +1,5 @@
 #include "WallpaperEngine/Render/Objects/CCamera.h"
+#include "WallpaperEngine/Render/Objects/CLight.h"
 #include "WallpaperEngine/Render/Objects/CImage.h"
 #include "WallpaperEngine/Render/Objects/CModel.h"
 #include "WallpaperEngine/Render/Objects/CParticle.h"
@@ -362,8 +363,10 @@ Render::CObject* CScene::dispatchObjectType (const Object& object) {
 	renderObject = new Objects::CModel (*this, *object.as<Model3D> ());
     } else if (object.is<CameraObject> ()) {
 	renderObject = new Objects::CCamera (*this, *object.as<CameraObject> ());
+    } else if (object.is<LightObject> ()) {
+	renderObject = new Objects::CLight (*this, *object.as<LightObject> ());
     } else {
-	// groups, lights and everything not supported yet: their scripts and timelines still have to run
+	// groups and everything not supported yet: their scripts and timelines still have to run
 	renderObject = new Scripting::ScriptableObject (*this, object);
     }
 
@@ -772,6 +775,7 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
     this->processPendingDestructions ();
 
     this->updateCamera ();
+    this->updateLights ();
 
     const bool bloom = this->getScene ().camera.bloom.enabled->value->getBool ();
     if (bloom && this->m_bloomObjectData == nullptr) {
@@ -867,6 +871,18 @@ void CScene::updateCamera () {
     this->m_camera->resetView ();
 }
 
+void CScene::updateLights () {
+    this->m_lights.clear ();
+    this->m_lights.directionalPlaces = this->getScene ().lights.directional;
+    this->m_lights.directionalShadowPlaces = this->getScene ().lights.directionalShadow;
+
+    for (const auto* object : this->m_objectsByRenderOrder) {
+	if (object->is<Objects::CLight> ()) {
+	    object->as<Objects::CLight> ()->collect (this->m_lights);
+	}
+    }
+}
+
 void CScene::updateMouse (const glm::ivec4& viewport) {
     // update virtual mouse position first
     const glm::dvec2 position = this->getContext ().getInputContext ().getMouseInput ().position ();
@@ -948,6 +964,8 @@ bool CScene::isParallaxEnabled () const {
 const glm::vec2& CScene::getParallaxMouse () const { return this->m_parallaxMouse; }
 
 const glm::vec2* CScene::getParallaxPosition () const { return &this->m_parallaxPosition; }
+
+const Lights& CScene::getLights () const { return this->m_lights; }
 
 void CScene::updateParallax () {
     if (!this->isParallaxEnabled ()) {

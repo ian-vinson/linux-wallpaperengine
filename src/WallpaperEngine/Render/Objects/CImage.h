@@ -193,6 +193,9 @@ private:
     glm::mat4 m_modelMatrix = {};
     glm::mat4 m_modelMatrixPass = glm::mat4 (1.0f);
     glm::mat4 m_viewProjectionMatrix = {};
+    /** Takes the scene to the picture of the layer */
+    glm::mat4 m_viewProjectionMatrixCopy = glm::mat4 (1.0f);
+    glm::mat3 m_normalModelMatrix = glm::mat3 (1.0f);
     /** The same for the pass that draws into the scene */
     glm::mat4 m_modelViewProjectionLayer = {};
     glm::mat4 m_modelViewProjectionLayerInverse = {};
@@ -286,6 +289,7 @@ private:
         std::shared_ptr<const CFBO> layerFBO = nullptr;
         GLuint layerPosition = 0;
 	const glm::mat4* layerModel = nullptr;
+	const glm::mat4* layerViewProjection = nullptr;
         const glm::mat4* layerProjection = nullptr;
         const glm::mat4* layerProjectionInverse = nullptr;
         BlendingMode blending = BlendingMode_Normal;

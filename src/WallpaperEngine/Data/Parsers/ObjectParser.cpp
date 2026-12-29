@@ -15,6 +15,7 @@
 #include <glm/gtc/constants.hpp>
 #include <iostream>
 #include <iterator>
+#include <map>
 #include <sstream>
 
 using namespace WallpaperEngine::Data::Parsers;
@@ -121,7 +122,19 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
 	    .attachment = it.optional ("attachment", std::string ()),
 	});
     } else if (lightIt != it.end ()) {
-	sLog.debug ("Light object skipped (not yet implemented): id=", basedata.id, " name=", basedata.name);
+	static const std::map<std::string, LightType> types = {
+	    { "point", LightType::Legacy },
+	    { "lpoint", LightType::Point },
+	    { "lspot", LightType::Spot },
+	    { "ltube", LightType::Tube },
+	    { "ldirectional", LightType::Directional },
+	};
+	const auto type = lightIt->is_string () ? types.find (lightIt->get<std::string> ()) : types.end ();
+
+	if (type != types.end ()) {
+	    return parseLight (it, project, std::move (basedata), type->second);
+	}
+	sLog.error ("Unknown type of light, object ", basedata.id, ": ", lightIt->dump ());
     } else if (shapeIt != it.end ()) {
 	sLog.debug ("VolumeLight (shape) object skipped (not yet implemented): id=", basedata.id, " name=", basedata.name);
     } else {
@@ -1081,6 +1094,26 @@ CameraObjectUniquePtr ObjectParser::parseCamera (const JSON& it, const Project& 
 	CameraObjectData {
 	    .zoom = it.user ("zoom", project.properties, 1.0f),
 	    .fov = it.user ("fov", project.properties, 50.0f),
+	}
+    );
+}
+
+LightObjectUniquePtr
+ObjectParser::parseLight (const JSON& it, const Project& project, ObjectData base, const LightType type) {
+    const auto& properties = project.properties;
+    // measured: these are the values of lights that don't have them
+    return std::make_unique<LightObject> (
+	std::move (base),
+	LightObjectData {
+	    .type = type,
+	    .color = it.color ("color", properties, Builders::ColorBuilder::Black),
+	    .intensity = it.user ("intensity", properties, 0.0f),
+	    .radius = it.user ("radius", properties, 0.0f),
+	    .exponent = it.user ("exponent", properties, 2.0f),
+	    .innerCone = it.user ("innercone", properties, 0.0f),
+	    .outerCone = it.user ("outercone", properties, 0.0f),
+	    .controlPoint = it.user ("controlpoint", properties, glm::vec3 (0.0f)),
+	    .castShadow = it.user ("castshadow", properties, false),
 	}
     );
 }
