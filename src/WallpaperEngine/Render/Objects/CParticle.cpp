@@ -516,6 +516,9 @@ void CParticle::simulate (const float dt) {
 
     this->updateControlPoints ();
 
+    // measured: others can take the place of the ones that are gone now without a frame in between
+    this->removeDead (dt);
+
     const uint32_t before = m_particleCount;
 
     // Emit particles
@@ -581,13 +584,17 @@ void CParticle::simulate (const float dt) {
 	}
     }
 
+    this->removeDead (0.0f);
+}
+
+void CParticle::removeDead (const float ahead) {
     // Remove dead particles with order-preserving compaction.
     // Particles only die from natural lifetime expiry (age >= lifetime).
     // We never kill based on size — particles may fade in/out with oscillating size.
     // Compaction preserves spawn order so array index 0 is always the oldest particle.
     uint32_t writeIdx = 0;
     for (uint32_t readIdx = 0; readIdx < m_particleCount; readIdx++) {
-	if (m_particles[readIdx].isAlive ()) {
+	if (m_particles[readIdx].isAlive (ahead)) {
 	    if (writeIdx != readIdx) {
 		m_particles[writeIdx] = std::move (m_particles[readIdx]);
 	    }

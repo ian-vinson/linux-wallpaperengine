@@ -85,7 +85,8 @@ struct ParticleInstance {
     // Get normalized lifetime position (0.0 to 1.0)
     float getLifetimePos () const { return lifetime > 0.0f ? (age / lifetime) : 1.0f; }
 
-    bool isAlive () const { return alive && age < lifetime; }
+    /** @param ahead Whether it still will be after that many seconds */
+    bool isAlive (const float ahead = 0.0f) const { return alive && age + ahead < lifetime; }
 };
 
 /**
@@ -245,6 +246,8 @@ protected:
 
     /** Moves the particles of the current copy */
     void simulate (float dt);
+    /** Makes room of those whose time is over that many seconds from now */
+    void removeDead (float ahead);
     [[nodiscard]] bool isPaused () const;
     void removeParticles ();
     void updateControlPoints ();
