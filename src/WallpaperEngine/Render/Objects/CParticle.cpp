@@ -848,8 +848,8 @@ EmitterFunc CParticle::createSphereEmitter (const ParticleEmitter& emitter) {
 	    glm::vec3 randomPos;
 
 	    // Orthographic particles (flags & 4 == 0): use 2D disk distribution in X/Y plane
-	    // Perspective particles (flags & 4 != 0): use 3D spherical shell distribution
-	    if ((m_particle.flags & 4) == 0) {
+	    // Perspective particles (flags & 4 != 0) and everything in 3D scenes: use 3D spherical shell distribution
+	    if ((m_particle.flags & 4) == 0 && getScene ().getCamera ().isOrthogonal ()) {
 		// 2D disk distribution with random Z offset
 		float angle = WallpaperEngine::Maths::randomFloat (m_rng, 0.0f, glm::two_pi<float> ());
 		float minRadius = emitter.distanceMin.x;
@@ -1177,7 +1177,7 @@ InitializerFunc CParticle::createTurbulentVelocityRandomInitializer (const Turbu
 	// For 2D/orthographic particles (flags & 4 == 0), project direction onto XY plane.
 	// curlNoise is 3D but z-drift is meaningless for 2D particles and causes
 	// rope segments to diverge in depth, breaking visual connectivity.
-	if ((m_particle.flags & 4) == 0) {
+	if ((m_particle.flags & 4) == 0 && getScene ().getCamera ().isOrthogonal ()) {
 	    result.z = 0.0f;
 	    float len2d = glm::length (result);
 	    if (len2d > 0.0001f) {
@@ -2136,6 +2136,18 @@ void CParticle::updateMatrices () {
     m_viewUp = glm::vec3 (0.0f, -1.0f, 0.0f);
     m_viewRight = glm::vec3 (1.0f, 0.0f, 0.0f);
 
+    if (const auto& camera = getScene ().getCamera (); !camera.isOrthogonal ()) {
+	// measured: sprites look at the camera, but which way is up depends on their system
+	const glm::mat3 toWorld = glm::transpose (glm::mat3 (camera.getLookAt ()));
+	m_orientationForward = glm::normalize (glm::mat3 (m_modelMatrixInverse) * toWorld[2]);
+	const glm::vec3 right = glm::cross (m_orientationForward, m_orientationUp);
+	// there is no right when looking straight from above
+	m_orientationRight = glm::length (right) > 0.0001f ? glm::normalize (right) : glm::vec3 (1.0f, 0.0f, 0.0f);
+	m_orientationUp = glm::cross (m_orientationRight, m_orientationForward);
+	m_viewRight = toWorld[0];
+	m_viewUp = toWorld[1];
+    }
+
     this->updateParticleRenderVars ();
 }
 
@@ -2150,6 +2162,14 @@ void CParticle::updateModelMatrix () {
 	m_modelMatrix = glm::scale (m_modelMatrix, m_child->scale);
 	m_modelMatrixInverse = glm::inverse (m_modelMatrix);
 	m_transformedOrigin = glm::vec3 (m_modelMatrix[3]);
+	return;
+    }
+
+    // particles have their y axis downwards everywhere
+    if (!getScene ().getCamera ().isOrthogonal ()) {
+	m_modelMatrix = glm::scale (this->worldMatrix (m_particle), glm::vec3 (1.0f, -1.0f, 1.0f));
+	m_modelMatrixInverse = glm::inverse (m_modelMatrix);
+	m_transformedOrigin = glm::vec3 (m_modelMatrix[3]) * glm::vec3 (1.0f, -1.0f, 1.0f);
 	return;
     }
 
@@ -2177,7 +2197,10 @@ void CParticle::updateParticleViewProjection () {
 	system = system->m_parent;
     }
 
-    if ((system->m_particle.flags & 4) != 0) {
+    if (const auto& camera = getScene ().getCamera (); !camera.isOrthogonal ()) {
+	m_viewProjectionMatrix = camera.getProjection () * camera.getLookAt ();
+	m_eyePosition = camera.getEye ();
+    } else if ((system->m_particle.flags & 4) != 0) {
 	// Perspective particles use a dedicated perspective projection
 	float width = getScene ().getCamera ().getWidth ();
 	float height = getScene ().getCamera ().getHeight ();
