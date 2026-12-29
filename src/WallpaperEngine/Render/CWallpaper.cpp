@@ -429,7 +429,17 @@ void CWallpaper::setupFramebuffers () {
 	"_rt_FullFrameBuffer", TextureFormat_ARGB8888, clamp, 1.0, { width, height }, { width, height }
     );
 
-    this->alias ("_rt_MipMappedFrameBuffer", "_rt_FullFrameBuffer");
+    // measured: this always has the whole frame before, no matter when it's used
+    this->m_previousFrame = this->create (
+	"_rt_MipMappedFrameBuffer", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0, { 1, 1 }, { 1, 1 }
+    );
+}
+
+void CWallpaper::keepPreviousFrame () const {
+    // one is ours and one is in the list, anything more belongs to a shader
+    if (this->m_previousFrame.use_count () > 2) {
+	this->m_previousFrame->copyWithMipmaps (*this->m_sceneFBO);
+    }
 }
 
 AudioContext& CWallpaper::getAudioContext () const { return this->m_audioContext; }

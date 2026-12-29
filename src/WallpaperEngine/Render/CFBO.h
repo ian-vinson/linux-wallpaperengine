@@ -46,6 +46,9 @@ public:
      */
     void resize (uint32_t realWidth, uint32_t realHeight, uint32_t textureWidth, uint32_t textureHeight);
 
+    /** Takes the picture and the size of the other one, and also makes the smaller versions of it */
+    void copyWithMipmaps (const CFBO& other);
+
     /** Exchanges the pictures of both, everyone who uses one of them gets the other picture */
     void swap (CFBO& other);
 

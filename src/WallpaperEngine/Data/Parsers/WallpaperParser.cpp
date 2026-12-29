@@ -37,6 +37,17 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
 	return places != lightConfig->end () && places->is_number () ? places->get<int> () : 0;
     };
 
+    const auto parseFog = [&] (const std::string& name, const float end) {
+	return SceneData::Fog {
+	    .enabled = general.user (name, properties, false),
+	    .start = general.user (name + "start", properties, 1.0f),
+	    .end = general.user (name + "end", properties, end),
+	    .startDensity = general.user (name + "startdensity", properties, 0.0f),
+	    .endDensity = general.user (name + "enddensity", properties, 1.0f),
+	    .color = general.user (name + "color", properties, glm::vec3 (0.0f)),
+	};
+    };
+
     // TODO: FIND IF THESE DEFAULTS ARE SENSIBLE OR NOT AND PERFORM PROPER VALIDATION WHEN CAMERA PREVIEW AND CAMERA
     // PARALLAX ARE PRESENT
 
@@ -55,6 +66,8 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
                 .directional = lightPlaces ("directional"),
                 .directionalShadow = lightPlaces ("directionalshadow"),
             },
+            .fogDistance = parseFog ("fogdistance", 5.0f),
+            .fogHeight = parseFog ("fogheight", -3.0f),
             .camera = {
                 .fade = general.user ("camerafade", properties, false),
                 .preview = general.optional ("camerapreview", false),

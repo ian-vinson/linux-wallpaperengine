@@ -235,7 +235,8 @@ std::string makeFragment (const Unit& unit, const std::vector<Variable>& varying
     return makeCopies (varyings)
 	+ "static float4 lwe_FragCoord = (float4)0;\nstatic float4 lwe_FragColor = (float4)0;\n" + unit.code
 	+ "\nvoid main (" + parameters + ", out float4 lwe_out : SV_Target0) {\n\tlwe_FragCoord = lwe_inPosition;\n"
-	+ before + "\tlwe_main ();\n\tlwe_out = lwe_FragColor;\n}\n";
+	+ before + "\tlwe_main ();\n"
+	+ "#if NATIVEBLENDPREP == 2\n\tif (lwe_FragColor.a < 0.5) discard;\n#endif\n\tlwe_out = lwe_FragColor;\n}\n";
 }
 
 std::unique_ptr<glslang::TShader> parse (EShLanguage stage, const std::string& source) {

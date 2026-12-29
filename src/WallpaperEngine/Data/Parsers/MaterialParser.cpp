@@ -112,6 +112,18 @@ BlendingMode MaterialParser::parseBlendMode (const std::string& mode) {
 	return BlendingMode_Translucent;
     }
 
+    if (mode == "alphatocoverage") {
+	return BlendingMode_AlphaToCoverage;
+    }
+
+    if (mode == "multiply") {
+	return BlendingMode_Multiply;
+    }
+
+    if (mode == "screen") {
+	return BlendingMode_Screen;
+    }
+
     sLog.error ("Unknown blending mode: ", mode, " defaulting to normal");
     return BlendingMode_Normal;
 }

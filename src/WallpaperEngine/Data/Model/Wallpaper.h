@@ -50,6 +50,19 @@ struct SceneData {
 	int directional;
 	int directionalShadow;
     } lights;
+    /** Between start and end it goes from one density to the other */
+    struct Fog {
+	UserSettingUniquePtr enabled;
+	UserSettingUniquePtr start;
+	UserSettingUniquePtr end;
+	UserSettingUniquePtr startDensity;
+	UserSettingUniquePtr endDensity;
+	UserSettingUniquePtr color;
+    };
+    /** By the distance to the camera */
+    Fog fogDistance;
+    /** By the height in the scene */
+    Fog fogHeight;
     /**
      * Camera configuration
      */

@@ -122,6 +122,26 @@ CFBO::~CFBO () {
     glDeleteRenderbuffers (1, &this->m_depthbuffer);
 }
 
+void CFBO::copyWithMipmaps (const CFBO& other) {
+    this->resize (other.getRealWidth (), other.getRealHeight (), other.getTextureWidth (0), other.getTextureHeight (0));
+
+    GLint previousTexture = 0;
+    GLint previousRead = 0;
+    glGetIntegerv (GL_TEXTURE_BINDING_2D, &previousTexture);
+    glGetIntegerv (GL_READ_FRAMEBUFFER_BINDING, &previousRead);
+
+    glBindFramebuffer (GL_READ_FRAMEBUFFER, other.m_framebuffer);
+    glBindTexture (GL_TEXTURE_2D, this->m_texture);
+    glCopyTexSubImage2D (
+	GL_TEXTURE_2D, 0, 0, 0, 0, 0, static_cast<GLsizei> (this->m_resolution.x), static_cast<GLsizei> (this->m_resolution.y)
+    );
+    glGenerateMipmap (GL_TEXTURE_2D);
+    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+
+    glBindFramebuffer (GL_READ_FRAMEBUFFER, previousRead);
+    glBindTexture (GL_TEXTURE_2D, previousTexture);
+}
+
 void CFBO::swap (CFBO& other) {
     std::swap (this->m_framebuffer, other.m_framebuffer);
     std::swap (this->m_texture, other.m_texture);

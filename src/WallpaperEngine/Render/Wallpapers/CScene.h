@@ -65,6 +65,13 @@ public:
     /** What shines in this frame. Stays at the same address */
     [[nodiscard]] const Lights& getLights () const;
 
+    /** What shaders get to know about the fog: where it starts, how far it goes, and the same for how dense it is */
+    struct Fog {
+	glm::vec4 distanceParams = {};
+	glm::vec4 heightParams = {};
+    };
+    [[nodiscard]] const Fog& getFog () const { return this->m_fog; }
+
     /** Cursor position in WE world-space (top-left origin, Y-down), accounting for any active camera zoom/pan. */
     [[nodiscard]] glm::vec3 getCursorWorldPosition () const;
     /** Cursor position in WE scene-pixel space (top-left origin, Y-down), ignoring camera zoom/pan. */
@@ -203,6 +210,8 @@ private:
     glm::vec2 m_parallaxMouse = {};
     glm::vec2 m_parallaxPosition = glm::vec2 (0.5f);
     Lights m_lights;
+    Fog m_fog = {};
+    void updateFog ();
     std::shared_ptr<const CFBO> _rt_4FrameBuffer = nullptr;
     std::shared_ptr<const CFBO> _rt_8FrameBuffer = nullptr;
     std::shared_ptr<const CFBO> _rt_Bloom = nullptr;

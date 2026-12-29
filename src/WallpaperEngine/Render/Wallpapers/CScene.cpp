@@ -777,6 +777,7 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 
     this->updateCamera ();
     this->updateLights ();
+    this->updateFog ();
 
     const bool bloom = this->getScene ().camera.bloom.enabled->value->getBool ();
     if (bloom && this->m_bloomObjectData == nullptr) {
@@ -841,6 +842,7 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
     for (const auto& cur : this->m_objectsByRenderOrder) {
 	render (cur);
     }
+    this->keepPreviousFrame ();
     if (bloom && this->m_bloomObject != nullptr) {
 	render (this->m_bloomObject);
     }
@@ -882,6 +884,16 @@ void CScene::updateLights () {
 	    object->as<Objects::CLight> ()->collect (this->m_lights);
 	}
     }
+}
+
+void CScene::updateFog () {
+    const auto params = [] (const SceneData::Fog& fog) {
+	const float start = fog.start->value->getFloat ();
+	const float density = fog.startDensity->value->getFloat ();
+	return glm::vec4 (start, fog.end->value->getFloat () - start, density, fog.endDensity->value->getFloat () - density);
+    };
+    this->m_fog = { .distanceParams = params (this->getScene ().fogDistance),
+		    .heightParams = params (this->getScene ().fogHeight) };
 }
 
 void CScene::updateMouse (const glm::ivec4& viewport) {

@@ -143,6 +143,16 @@ void CPass::setupRenderFramebuffer () const {
 	    glEnable (GL_BLEND);
 	    glBlendFuncSeparate (GL_SRC_ALPHA, GL_ONE, GL_SRC_ALPHA, GL_ONE);
 	    break;
+	case BlendingMode_Multiply:
+	    glEnable (GL_BLEND);
+	    glBlendFunc (GL_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA);
+	    break;
+	case BlendingMode_Screen:
+	    glEnable (GL_BLEND);
+	    glBlendFunc (GL_ONE, GL_ONE_MINUS_SRC_COLOR);
+	    break;
+	case BlendingMode_AlphaToCoverage:
+	    // the shader leaves out what can't be seen
 	case BlendingMode_Normal:
 	    glEnable (GL_BLEND);
 	    glBlendFuncSeparate (GL_ONE, GL_ZERO, GL_ONE, GL_ZERO);
@@ -729,6 +739,30 @@ void CPass::setupShaders () {
     // flat scenes are looked at straight from the front everywhere, lit layers would shine in the wrong places otherwise
     this->m_combos.emplace ("SCENE_ORTHO", this->m_renderable.getScene ().getCamera ().isOrthogonal () ? 1 : 0);
 
+    const auto& sceneData = this->m_renderable.getScene ().getScene ();
+    if (sceneData.fogDistance.enabled->value->getBool ()) {
+	this->m_combos.emplace ("SCENE_FOG_DIST", 1);
+    }
+    if (sceneData.fogHeight.enabled->value->getBool ()) {
+	this->m_combos.emplace ("SCENE_FOG_HEIGHT", 1);
+    }
+
+    // some have to prepare their color for how it's blended
+    switch (this->m_pass.blending) {
+	case BlendingMode_Additive:
+	    this->m_combos.emplace ("NATIVEBLENDPREP", 1);
+	    break;
+	case BlendingMode_AlphaToCoverage:
+	    this->m_combos.emplace ("NATIVEBLENDPREP", 2);
+	    break;
+	case BlendingMode_Multiply:
+	case BlendingMode_Screen:
+	    this->m_combos.emplace ("NATIVEBLENDPREP", 3);
+	    break;
+	default:
+	    break;
+    }
+
     // TODO: THE VALUES ARE THE SAME AS THE ENUMERATION, SO MAYBE IT HAS TO BE SPECIFIED FOR THE TEXTURE 0 OF ALL
     // ELEMENTS?
     if (texture0 != nullptr) {
@@ -1020,6 +1054,12 @@ void CPass::setupUniforms () {
 	"g_LightsColorPremultiplied", lights.legacyColors.data (), static_cast<int> (lights.legacyColors.size ())
     );
     this->addUniform ("g_EyePosition", &scene.getCamera ().getEye ());
+    this->addUniform ("g_FogDistanceParams", &scene.getFog ().distanceParams);
+    this->addUniform ("g_FogDistanceColor", &sceneData.fogDistance.color->value->getVec3 ());
+    this->addUniform ("g_FogHeightParams", &scene.getFog ().heightParams);
+    this->addUniform ("g_FogHeightColor", &sceneData.fogHeight.color->value->getVec3 ());
+    // measured: 1 for the frame before, which has all its smaller versions
+    this->addUniform ("g_Texture3MipMapInfo", 1.0f);
     // g_Brightness/g_UserAlpha/g_Alpha/g_Color/g_Color4 are intentionally NOT bound here via
     // addUniform(name, value) -- that overload heap-copies a one-time snapshot and never
     // refreshes it, silently freezing anything meant to change at runtime (a script, or a

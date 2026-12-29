@@ -1015,6 +1015,13 @@ std::string ShaderUnit::defineCombos () const {
 	add (this->m_link->getDiscoveredCombos ());
     }
 
+    // materials choose whether they are in the fog, if the scene has any
+    for (const std::string fog : { "FOG_DIST", "FOG_HEIGHT" }) {
+	if (added.contains ("SCENE_" + fog)) {
+	    result += "#if FOG\n#define " + fog + " 1\n#endif\n";
+	}
+    }
+
     return result;
 }
 

@@ -112,7 +112,12 @@ void CModel::setup () {
 	// own material (including "_rt_"/"_alias_" FBO references, which a plain resolveTexture(name)
 	// call can't handle) -- reusing it here instead of duplicating that resolution logic. Without
 	// this, CModel never drew a single pixel regardless of correct geometry.
-	sub.pass->setInput (sub.pass->resolveTexture0 ());
+	auto input = sub.pass->resolveTexture0 ();
+	if (input == nullptr) {
+	    // shaders don't need to have any
+	    input = this->getContext ().resolveTexture ("util/white", this->getAssetLocator ());
+	}
+	sub.pass->setInput (input);
 	sub.pass->setModelMatrix (&this->m_modelMatrix);
 	sub.pass->setViewProjectionMatrix (&this->m_viewProjectionMatrix);
 	// See m_modelViewProjectionMatrix's declaration in CModel.h -- without these, any shader

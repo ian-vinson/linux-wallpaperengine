@@ -197,6 +197,10 @@ protected:
 
     /** The FBO used for scene output */
     std::shared_ptr<const CFBO> m_sceneFBO = nullptr;
+    /** For reflections. Tiny as long as nothing uses it */
+    std::shared_ptr<CFBO> m_previousFrame = nullptr;
+    /** Has to be called when the picture is finished */
+    void keepPreviousFrame () const;
 
     GLuint m_vaoBuffer = GL_NONE;
 
