@@ -259,7 +259,9 @@ void TextureParser::parseTextureHeader (Texture& header, const BinaryReader& fil
     }
 
     header.format = parseTextureFormat (file.nextUInt32 ());
-    header.flags = parseTextureFlags (file.nextUInt32 ());
+    const uint32_t flags = file.nextUInt32 ();
+    header.flags = parseTextureFlags (flags);
+    header.components = (flags >> 20) & 0xF;
     header.textureWidth = file.nextUInt32 ();
     header.textureHeight = file.nextUInt32 ();
     header.width = file.nextUInt32 ();
@@ -298,6 +300,12 @@ bool skipVariants (const BinaryReader& file, const uint32_t count) {
     }
     return true;
 }
+}
+
+Texture TextureParser::parseHeader (const BinaryReader& file) {
+    Texture result;
+    parseTextureHeader (result, file);
+    return result;
 }
 
 void TextureParser::parseContainer (Texture& header, const BinaryReader& file) {

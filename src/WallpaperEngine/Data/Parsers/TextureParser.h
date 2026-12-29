@@ -18,6 +18,8 @@ using namespace WallpaperEngine::Data::Model;
 class TextureParser {
 public:
     static TextureUniquePtr parse (const BinaryReader& file);
+    /** Only what comes before the pictures: sizes, format, flags */
+    static Texture parseHeader (const BinaryReader& file);
     static TextureUniquePtr parse (
 	const BinaryReader& file, const std::string& filename,
 	std::function<std::string (const std::string&)> metadataLoader

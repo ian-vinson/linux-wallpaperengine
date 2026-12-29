@@ -156,6 +156,8 @@ private:
      * @param content The parameter configuration
      */
     void parseParameterConfiguration (const std::string& type, const std::string& name, const std::string& content);
+    /** Lets the shader know the format of a texture, and which parts a combined one has, if it wants to */
+    void parseTextureCombos (const Data::JSON::JSON& data, size_t index);
     /**
      * The type of shder unit we have
      */

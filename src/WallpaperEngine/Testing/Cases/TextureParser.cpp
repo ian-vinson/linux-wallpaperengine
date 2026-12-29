@@ -53,3 +53,17 @@ TEST_CASE ("Textures with other pictures for some options show the usual one") {
 	REQUIRE (static_cast<unsigned char> (picture.uncompressedData[7]) == 255);
     }
 }
+
+TEST_CASE ("The header of a texture tells its format and the parts of a combined mask") {
+    std::string data ("TEXV0005\0TEXI0001\0", 18);
+    // roughness is the second part and emissive the fourth
+    const uint32_t numbers[] = { TextureFormat_RG88, TextureFlags_ClampUVs | (0b1010u << 20), 4, 4, 3, 2, 0 };
+    data.append (reinterpret_cast<const char*> (numbers), sizeof (numbers));
+
+    const auto header = TextureParser::parseHeader (BinaryReader (std::make_shared<std::stringstream> (data)));
+    REQUIRE (header.format == TextureFormat_RG88);
+    REQUIRE (header.flags == TextureFlags_ClampUVs);
+    REQUIRE (header.components == 0b1010);
+    REQUIRE (header.width == 3);
+    REQUIRE (header.height == 2);
+}

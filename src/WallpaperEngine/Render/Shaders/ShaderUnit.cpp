@@ -24,6 +24,8 @@
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariableVector4.h"
 
 #include "WallpaperEngine/Data/Builders/VectorBuilder.h"
+#include "WallpaperEngine/Data/Parsers/TextureParser.h"
+#include "WallpaperEngine/Data/Utils/BinaryReader.h"
 #include "WallpaperEngine/FileSystem/Container.h"
 
 #define SHADER_HEADER(filename)                                                                                        \
@@ -784,6 +786,50 @@ void ShaderUnit::parseComboConfiguration (const std::string& content, const int 
     }
 }
 
+void ShaderUnit::parseTextureCombos (const JSON& data, const size_t index) {
+    const auto format = data.find ("formatcombo");
+    const bool needsFormat = format != data.end () && format->is_boolean () && format->get<bool> ();
+    const auto components = data.find ("components");
+    const bool hasComponents = components != data.end () && components->is_array ();
+
+    if (!needsFormat && !hasComponents) {
+	return;
+    }
+
+    std::string texture;
+    if (const auto it = this->m_overrideTextures.find (static_cast<int> (index)); it != this->m_overrideTextures.end ()) {
+	texture = it->second;
+    } else if (const auto used = this->m_passTextures.find (static_cast<int> (index)); used != this->m_passTextures.end ()) {
+	texture = used->second;
+    } else if (const auto original = this->m_defaultTextures.find (static_cast<int> (index)); original != this->m_defaultTextures.end ()) {
+	texture = original->second;
+    }
+
+    // framebuffers have the usual format
+    if (texture.empty () || texture.starts_with ("_rt_") || texture.starts_with ("_alias_")) {
+	return;
+    }
+
+    try {
+	const auto header = Data::Parsers::TextureParser::parseHeader (Data::Utils::BinaryReader (this->m_assetLocator.texture (texture)));
+
+	if (needsFormat) {
+	    this->m_discoveredCombos.emplace ("TEX" + std::to_string (index) + "FORMAT", static_cast<int> (header.format));
+	}
+	if (!hasComponents) {
+	    return;
+	}
+	for (size_t part = 0; part < components->size (); part++) {
+	    const auto combo = (*components)[part].find ("combo");
+	    if (combo != (*components)[part].end () && combo->is_string () && (header.components >> part) & 1) {
+		this->m_discoveredCombos.emplace (combo->get<std::string> (), 1);
+	    }
+	}
+    } catch (const std::exception&) {
+	// not a texture of the editor, or missing. Loading it for the pass says so
+    }
+}
+
 void ShaderUnit::parseParameterConfiguration (
     const std::string& type, const std::string& name, const std::string& content
 ) {
@@ -905,6 +951,7 @@ void ShaderUnit::parseParameterConfiguration (
 	if (textureName != data.end ()) {
 	    this->m_defaultTextures.emplace (index, *textureName);
 	}
+	this->parseTextureCombos (data, index);
 
 	// samplers are not saved, we can ignore them for now
 	return;

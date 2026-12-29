@@ -140,6 +140,8 @@ struct Texture {
     AnimatedVersion animatedVersion = AnimatedVersion_UNKNOWN;
     /** Flags with extra texture information @see TextureFlags */
     uint32_t flags = TextureFlags_NoFlags;
+    /** Which parts a combined mask has, the first bit belongs to the first part in the comment of the shader */
+    uint32_t components = 0;
     /** Real width of the texture */
     uint32_t width = 0;
     /** Real height of the texture */
