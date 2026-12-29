@@ -1169,6 +1169,9 @@ ObjectParser::parseLight (const JSON& it, const Project& project, ObjectData bas
 	    .outerCone = it.user ("outercone", properties, 0.0f),
 	    .controlPoint = it.user ("controlpoint", properties, glm::vec3 (0.0f)),
 	    .castShadow = it.user ("castshadow", properties, false),
+	    .cascadeDistances = { it.user ("cascadedistance0", properties, 3.0f),
+				  it.user ("cascadedistance1", properties, 10.0f),
+				  it.user ("cascadedistance2", properties, 100.0f) },
 	    .castVolumetrics = it.user ("castvolumetrics", properties, false),
 	    .density = it.user ("density", properties, 2.0f),
 	    .volumetricsExponent = it.user ("volumetricsexponent", properties, 1.0f),
@@ -1272,6 +1275,7 @@ ObjectParser::parseModel3D (const JSON& it, const Project& project, ObjectData b
 	    .angles = it.user ("angles", project.properties, glm::vec3 (0.0f)),
 	    .visible = it.user ("visible", project.properties, true),
 	    .modelPath = modelPath,
+	    .castShadow = it.user ("castshadow", project.properties, true),
 	    .subMeshes = std::move (subMeshes),
 	    .skeleton = std::move (skeleton),
 	    .animationLayers = animationLayers.has_value () ? parseAnimationLayers (*animationLayers, project)

@@ -84,7 +84,7 @@ public:
     void addUniform (const std::string& name, const glm::vec3* value, int count = 1);
     void addUniform (const std::string& name, const glm::vec4* value, int count = 1);
     void addUniform (const std::string& name, const glm::mat4x3* value, int count);
-    void addUniform (const std::string& name, const glm::mat4* value);
+    void addUniform (const std::string& name, const glm::mat4* value, int count = 1);
 
 private:
     struct TextureChainEntry {

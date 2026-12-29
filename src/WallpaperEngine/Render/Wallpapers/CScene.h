@@ -7,6 +7,7 @@
 
 #include "WallpaperEngine/Data/JSON.h"
 #include "WallpaperEngine/Render/Beams.h"
+#include "WallpaperEngine/Render/Shadows.h"
 #include "WallpaperEngine/Render/Camera.h"
 
 #include "WallpaperEngine/Render/CWallpaper.h"
@@ -220,6 +221,8 @@ private:
     Lights m_lights;
     /** Only there once a light needs it */
     std::unique_ptr<Beams> m_beams = nullptr;
+    std::unique_ptr<Shadows> m_shadows = nullptr;
+    void drawShadows ();
     Fog m_fog = {};
     void updateFog ();
     std::shared_ptr<const CFBO> _rt_4FrameBuffer = nullptr;

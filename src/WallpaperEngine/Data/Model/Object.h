@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <map>
 #include <optional>
 #include <string>
@@ -718,6 +719,8 @@ struct LightObjectData {
     /** The other end of a tube, seen from the light */
     UserSettingUniquePtr controlPoint;
     UserSettingUniquePtr castShadow;
+    /** How far the shadows of directional ones reach: the closer, the finer they are */
+    std::array<UserSettingUniquePtr, 3> cascadeDistances;
     /** Whether the light itself can be seen in the air, how thick that is and how fast it gets darker */
     UserSettingUniquePtr castVolumetrics;
     UserSettingUniquePtr density;
@@ -754,6 +757,8 @@ struct Model3DData {
     UserSettingUniquePtr visible;
     /** Original .mdl asset path, kept for diagnostics/logging */
     std::string modelPath;
+    /** Whether it keeps directional light from what is behind it */
+    UserSettingUniquePtr castShadow;
     /** One entry per material/texture used by the model; material.passes has the same length and
      * index correspondence (subMeshes[i] renders with *material.passes[i]). */
     std::vector<Model3DSubMesh> subMeshes;

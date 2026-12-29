@@ -14,6 +14,7 @@
 #include "WallpaperEngine/Scripting/ScriptableObject.h"
 
 #include "WallpaperEngine/Render/Shaders/HlslTranslator.h"
+#include "WallpaperEngine/Render/Shadows.h"
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariable.h"
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariableFloat.h"
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariableInteger.h"
@@ -410,7 +411,7 @@ void CPass::setupRenderUniforms () {
 		break;
 	    case Matrix4:
 		glUniformMatrix4fv (
-		    value->id, 1, GL_FALSE, glm::value_ptr (*static_cast<const glm::mat4*> (value->value))
+		    value->id, value->count, GL_FALSE, glm::value_ptr (*static_cast<const glm::mat4*> (value->value))
 		);
 		break;
 	    case Matrix3:
@@ -1057,6 +1058,10 @@ void CPass::setupUniforms () {
     const auto& lights = scene.getLights ();
     this->addUniform ("g_LightsV1Count", &lights.count);
     this->addUniform ("g_LightsV1", lights.data.data (), static_cast<int> (lights.data.size ()));
+    this->addUniform ("g_Shadows", Shadows::TextureUnit);
+    this->addUniform (
+	"g_ShadowProjections", lights.shadowProjections.data (), static_cast<int> (lights.shadowProjections.size ())
+    );
     this->addUniform ("g_LightsPosition", lights.legacyPositions.data (), static_cast<int> (lights.legacyPositions.size ()));
     this->addUniform (
 	"g_LightsColorPremultiplied", lights.legacyColors.data (), static_cast<int> (lights.legacyColors.size ())
@@ -1353,8 +1358,8 @@ void CPass::addUniform (const std::string& name, const glm::mat4 value) {
     this->addUniform (name, UniformType::Matrix4, value);
 }
 
-void CPass::addUniform (const std::string& name, const glm::mat4* value) {
-    this->addUniform (name, UniformType::Matrix4, value, 1);
+void CPass::addUniform (const std::string& name, const glm::mat4* value, const int count) {
+    this->addUniform (name, UniformType::Matrix4, value, count);
 }
 
 void CPass::addUniform (const std::string& name, const glm::mat4** value) {

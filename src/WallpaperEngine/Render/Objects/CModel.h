@@ -4,6 +4,7 @@
 #include "WallpaperEngine/Data/Model/Object.h"
 #include "WallpaperEngine/Render/Objects/Effects/CPass.h"
 #include "WallpaperEngine/Render/Objects/Skeleton.h"
+#include "WallpaperEngine/Render/Shadows.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
 #include "WallpaperEngine/Scripting/ScriptableObject.h"
 
@@ -37,6 +38,10 @@ public:
     /** Draws the rest, only after renderOpaque in the same frame */
     void renderTransparent ();
     [[nodiscard]] bool hasTransparentParts () const;
+    /** Gets ready for this frame before anything is drawn. Otherwise that happens with renderOpaque */
+    void prepare ();
+    /** Draws what keeps light away, only after prepare in the same frame */
+    void renderShadow (Shadows& shadows) const;
 
     [[nodiscard]] const float& getBrightness () const override;
     [[nodiscard]] const float& getUserAlpha () const override;
@@ -48,6 +53,8 @@ public:
 private:
     struct SubMesh {
 	GLuint vao = 0;
+	/** The same with the places Shadows has for everything */
+	GLuint shadowVao = 0;
 	GLuint vboPositions = 0;
 	GLuint vboNormals = 0;
 	GLuint vboTangents = 0;
@@ -66,6 +73,7 @@ private:
     void renderParts (bool opaque);
 
     bool m_shown = false;
+    bool m_prepared = false;
 
     const Model3D& m_model;
     mutable Skeleton m_skeleton;

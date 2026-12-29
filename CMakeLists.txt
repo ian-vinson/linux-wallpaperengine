@@ -461,6 +461,8 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Render/Backdrop.h
     src/WallpaperEngine/Render/Beams.cpp
     src/WallpaperEngine/Render/Beams.h
+    src/WallpaperEngine/Render/Shadows.cpp
+    src/WallpaperEngine/Render/Shadows.h
     src/WallpaperEngine/Render/TextTexture.cpp
     src/WallpaperEngine/Render/TextTexture.h
     src/WallpaperEngine/Render/AlbumTexture.h

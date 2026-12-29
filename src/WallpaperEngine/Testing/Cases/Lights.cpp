@@ -4,6 +4,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "WallpaperEngine/Render/Lights.h"
+#include "WallpaperEngine/Render/Shadows.h"
 
 using namespace WallpaperEngine::Render;
 using WallpaperEngine::Data::Model::LightType;
@@ -94,6 +95,11 @@ TEST_CASE ("Lights are handed to shaders like in Wallpaper Engine") {
 	lights.add (shadow);
 	REQUIRE (lights.count == 2);
 
+	// the shader has to know which shadows are whose
+	REQUIRE (lights.data[3].x == 0.0f);
+	REQUIRE (lights.data[7].x == 1.0f);
+	REQUIRE (lights.shadowCasters.size () == 1);
+
 	lights.clear ();
 	lights.add (shadow);
 	lights.add (shadow);
@@ -123,5 +129,51 @@ TEST_CASE ("Lights are handed to shaders like in Wallpaper Engine") {
 	REQUIRE (lights.legacyColors[0].w == 4.0f * 250000.0f);
 	REQUIRE (lights.legacyColors[1].w == 0.5f * 250000.0f);
 	REQUIRE (lights.legacyColors[2].w == 0.25f * 250000.0f);
+    }
+}
+
+TEST_CASE ("Shadows are drawn where Wallpaper Engine draws them") {
+    LightState sun = {
+	.type = LightType::Directional,
+	.world = glm::rotate (glm::mat4 (1.0f), 1.2f, glm::vec3 (0.0f, 1.0f, 0.0f)),
+	.castShadow = true,
+	.cascadeDistances = glm::vec3 (5.0f, 15.0f, 50.0f),
+    };
+    const glm::mat4 view = glm::lookAt (glm::vec3 (0.0f, 0.0f, 7.72f), glm::vec3 (0.0f), glm::vec3 (0.0f, 1.0f, 0.0f));
+    const auto near = [] (const glm::vec3& is, const float x, const float y, const float z) {
+	REQUIRE (is.x == Approx (x).margin (0.0015f));
+	REQUIRE (is.y == Approx (y).margin (0.0015f));
+	REQUIRE (is.z == Approx (z).margin (0.0005f));
+    };
+
+    SECTION ("three squares, each farther along what the camera sees") {
+	const auto squares = Shadows::project (sun, view);
+	near (squares[0][3], -0.7546f, 0.0f, 0.3803f);
+	near (squares[0][0], 0.3722f, 0.0f, -0.0060f);
+	near (squares[0][1], 0.0f, 0.3993f, 0.0f);
+	near (squares[0][2], 0.1447f, 0.0f, 0.0155f);
+	near (squares[1][3], -0.0098f, 0.0f, 0.3803f);
+	near (squares[1][0], 0.1241f, 0.0f, -0.0060f);
+	near (squares[2][3], 0.2496f, 0.0f, 0.4042f);
+	near (squares[2][2], 0.0145f, 0.0f, 0.0124f);
+    }
+
+    SECTION ("turned in every direction, and the squares only move by whole points") {
+	sun.world = glm::rotate (glm::mat4 (1.0f), -1.9f, glm::vec3 (0.0f, 0.0f, 1.0f));
+	sun.world = glm::rotate (sun.world, 0.5f, glm::vec3 (0.0f, 1.0f, 0.0f));
+	sun.world = glm::rotate (sun.world, 0.4f, glm::vec3 (1.0f, 0.0f, 0.0f));
+	const auto from = [&sun] (const glm::vec3& eye) {
+	    const glm::vec3 center = eye - glm::vec3 (3.0f, 3.0f, 8.0f);
+	    return Shadows::project (sun, glm::lookAt (eye, center, glm::vec3 (0.0f, 1.0f, 0.0f)));
+	};
+	const auto before = from (glm::vec3 (3.0f, 4.0f, 8.0f));
+	near (before[1][0], -0.0681f, 0.1080f, 0.0047f);
+	near (before[1][2], 0.1076f, 0.0455f, 0.0080f);
+	near (before[1][3], -0.0526f, -0.0215f, 0.3668f);
+	near (before[2][3], 0.2964f, 0.2808f, 0.3934f);
+
+	const auto after = from (glm::vec3 (3.013f, 4.02f, 8.0f));
+	near (after[1][3], -0.0507f, -0.0215f, 0.3664f);
+	near (after[2][3], 0.2964f, 0.2808f, 0.3931f);
     }
 }

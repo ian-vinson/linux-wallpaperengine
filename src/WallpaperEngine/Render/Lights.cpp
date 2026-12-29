@@ -14,6 +14,7 @@ void Lights::clear () {
     this->legacyCount = 0;
     this->m_directionalUsed = 0;
     this->m_directionalShadowUsed = 0;
+    this->shadowCasters.clear ();
     this->legacyPositions = {};
     this->legacyColors = {};
 }
@@ -39,7 +40,9 @@ void Lights::add (const LightState& light) {
     if (this->count >= Max) {
 	return;
     }
-    if (light.type == Data::Model::LightType::Directional && !this->takeDirectionalPlace (light.castShadow)) {
+    const bool directional = light.type == Data::Model::LightType::Directional;
+    const Place place = directional ? this->takeDirectionalPlace (light.castShadow) : Place::Plain;
+    if (place == Place::None) {
 	return;
     }
 
@@ -53,6 +56,12 @@ void Lights::add (const LightState& light) {
 
     if (light.type == Data::Model::LightType::Tube) {
 	target[3] = light.world * glm::vec4 (light.controlPoint, 1.0f);
+    } else if (directional) {
+	const bool shadows = place == Place::Shadow && this->shadowCasters.size () < MaxShadows;
+	if (shadows) {
+	    this->shadowCasters.push_back (light);
+	}
+	target[3] = glm::vec4 (shadows ? static_cast<float> (this->shadowCasters.size ()) : 0.0f, 0.0f, 0.0f, 0.0f);
     } else {
 	// the part in the middle can't be larger than the whole
 	const float outer = std::cos (glm::radians (light.outerCone));
@@ -61,14 +70,14 @@ void Lights::add (const LightState& light) {
     }
 }
 
-bool Lights::takeDirectionalPlace (const bool castShadow) {
+Lights::Place Lights::takeDirectionalPlace (const bool castShadow) {
     if (castShadow && this->m_directionalShadowUsed < std::min (this->directionalShadowPlaces, this->directionalPlaces)) {
 	this->m_directionalShadowUsed++;
-	return true;
+	return Place::Shadow;
     }
     if (this->m_directionalUsed < this->directionalPlaces - this->directionalShadowPlaces) {
 	this->m_directionalUsed++;
-	return true;
+	return Place::Plain;
     }
-    return false;
+    return Place::None;
 }

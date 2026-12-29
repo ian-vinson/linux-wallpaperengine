@@ -2,6 +2,7 @@
 
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Render/Lights.h"
+#include "WallpaperEngine/Render/Shadows.h"
 #include <algorithm>
 #include <cstdlib>
 #include <exception>
@@ -454,6 +455,39 @@ std::string ShaderUnit::generateLightingV1 () const {
 	   "uniform vec4 g_LightsV1["
 	+ std::to_string (Lights::Max * Lights::VectorsPerLight)
 	+ "];\n"
+	  "uniform sampler2DArrayShadow g_Shadows;\n"
+	  "uniform mat4 g_ShadowProjections["
+	+ std::to_string (Lights::MaxShadows * Lights::Cascades)
+	+ "];\n"
+	  "float ShadowLight_V1(vec3 worldPos, int index)\n"
+	  "{\n"
+	  "    const int cascades = "
+	+ std::to_string (Lights::Cascades)
+	+ ";\n"
+	  "    const float texel = 1.0 / "
+	+ std::to_string (Shadows::Size)
+	+ ".0;\n"
+	  "    for (int i = 0; i < cascades; i++) {\n"
+	  "        int layer = index * cascades + i;\n"
+	  "        vec3 place = (g_ShadowProjections[layer] * vec4(worldPos, 1.0)).xyz;\n"
+	  "        float edge = max(abs(place.x), abs(place.y));\n"
+	  "        if (edge >= 0.99 || place.z <= 0.01) {\n"
+	  "            continue;\n"
+	  "        }\n"
+	  "        vec2 middle = place.xy * 0.5 + 0.5;\n"
+	  "        float light = 0.0;\n"
+	  "        for (int x = -1; x <= 1; x++) {\n"
+	  "            for (int y = -1; y <= 1; y++) {\n"
+	  "                float distance = (x == 0 || y == 0) ? 1.02323 : 0.81616;\n"
+	  "                vec2 offset = vec2(float(x), float(y)) * distance * texel;\n"
+	  "                light += texture(g_Shadows, vec4(middle + offset, float(layer), place.z));\n"
+	  "            }\n"
+	  "        }\n"
+	  "        light /= 9.0;\n"
+	  "        return i == cascades - 1 ? mix(light, 1.0, smoothstep(0.89, 0.99, edge)) : light;\n"
+	  "    }\n"
+	  "    return 1.0;\n"
+	  "}\n"
 	  "vec3 PerformLighting_V1(vec3 worldPos, vec3 albedo, vec3 normal, vec3 viewDir,\n"
 	  "    vec3 specularTint, vec3 baseReflectance, float roughness, float metallic)\n"
 	  "{\n"
@@ -466,8 +500,9 @@ std::string ShaderUnit::generateLightingV1 () const {
 	  "        if (origin.w == "
 	+ type (LightType::Directional)
 	+ ") {\n"
+	  "            float light = shape.x > 0.0 ? ShadowLight_V1(worldPos, int(shape.x) - 1) : 1.0;\n"
 	  "            result += ComputePBRLightShadowInfinite(normal, -direction.xyz, viewDir, albedo, color.rgb,\n"
-	  "                specularTint, baseReflectance, roughness, metallic, 1.0);\n"
+	  "                specularTint, baseReflectance, roughness, metallic, light);\n"
 	  "            continue;\n"
 	  "        }\n"
 	  "        vec3 delta = origin.xyz - worldPos;\n"

@@ -34,6 +34,7 @@ CModel::~CModel () {
 	delete sub.pass;
 	if (sub.vao != 0) {
 	    glDeleteVertexArrays (1, &sub.vao);
+	    glDeleteVertexArrays (1, &sub.shadowVao);
 	}
 	if (sub.vboPositions != 0) {
 	    glDeleteBuffers (1, &sub.vboPositions);
@@ -212,6 +213,23 @@ void CModel::setup () {
 	    subMeshData.indices.data (), GL_STATIC_DRAW
 	);
 
+	glGenVertexArrays (1, &sub.shadowVao);
+	glBindVertexArray (sub.shadowVao);
+	glBindBuffer (GL_ELEMENT_ARRAY_BUFFER, sub.ebo);
+	const auto attribute = [] (const GLuint buffer, const GLuint place, const GLint size) {
+	    glBindBuffer (GL_ARRAY_BUFFER, buffer);
+	    glEnableVertexAttribArray (place);
+	    glVertexAttribPointer (place, size, GL_FLOAT, GL_FALSE, 0, nullptr);
+	};
+	attribute (sub.vboPositions, Shadows::Position, 3);
+	attribute (sub.vboUVs, Shadows::TexCoord, 2);
+	if (sub.vboBones != 0) {
+	    attribute (sub.vboBoneWeights, Shadows::BoneWeights, 4);
+	    glBindBuffer (GL_ARRAY_BUFFER, sub.vboBones);
+	    glEnableVertexAttribArray (Shadows::Bones);
+	    glVertexAttribIPointer (Shadows::Bones, 4, GL_UNSIGNED_INT, 0, nullptr);
+	}
+
 	glBindVertexArray (static_cast<GLuint> (prevVAO));
 
 	sub.pass->setGeometryCallback (
@@ -234,7 +252,8 @@ void CModel::render () {
     this->renderTransparent ();
 }
 
-void CModel::renderOpaque () {
+void CModel::prepare () {
+    this->m_prepared = true;
     this->advanceAnimationTime ();
 
     this->m_shown = this->getModel ().visible->value->getBool () && this->ancestorsVisible (this->getModel ());
@@ -247,8 +266,39 @@ void CModel::renderOpaque () {
 	// copied, the shader's uniform keeps the address
 	std::ranges::copy (this->m_skeleton.getModel ().skinMatrices (this->m_skeleton.getPlaying ()), this->m_bones.begin ());
     }
+}
 
-    this->renderParts (true);
+void CModel::renderOpaque () {
+    if (!this->m_prepared) {
+	this->prepare ();
+    }
+    this->m_prepared = false;
+
+    if (this->m_shown) {
+	this->renderParts (true);
+    }
+}
+
+void CModel::renderShadow (Shadows& shadows) const {
+    if (!this->m_shown || !this->m_model.castShadow->value->getBool ()) {
+	return;
+    }
+
+    for (const auto& sub : this->m_subMeshes) {
+	// measured: neither what can be seen through nor the lighting, culling or depth of the material matter otherwise
+	if (!sub.opaque) {
+	    continue;
+	}
+	GLuint cutout = GL_NONE;
+	if (sub.pass->getPass ().blending == BlendingMode_AlphaToCoverage) {
+	    const auto texture = sub.pass->resolveTexture0 ();
+	    cutout = texture != nullptr ? texture->getTextureID (0) : GL_NONE;
+	}
+	static const std::vector<glm::mat4x3> none = {};
+	shadows.use (this->m_modelMatrix, cutout, sub.vboBones != 0 ? this->m_bones : none);
+	glBindVertexArray (sub.shadowVao);
+	glDrawElements (GL_TRIANGLES, sub.indexCount, GL_UNSIGNED_INT, nullptr);
+    }
 }
 
 void CModel::renderTransparent () {

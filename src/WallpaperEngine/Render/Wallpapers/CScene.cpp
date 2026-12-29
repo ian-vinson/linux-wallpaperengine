@@ -827,6 +827,8 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
     // frame.
     this->getContext ().updateAllTextures ();
 
+    this->drawShadows ();
+
     // bind the vertex array
     glBindVertexArray (this->m_vaoBuffer);
     // use the scene's framebuffer by default
@@ -892,6 +894,37 @@ void CScene::drawBeams (const LightState& light) {
 	this->m_beams = std::make_unique<Beams> ();
     }
     this->m_beams->draw (light, *this->m_sceneFBO, this->getViewProjection (), this->m_camera->isOrthogonal ());
+}
+
+void CScene::drawShadows () {
+    // where they are in a flat scene wasn't measured
+    if (this->m_lights.shadowCasters.empty () || this->m_camera->isOrthogonal ()) {
+	return;
+    }
+    if (this->m_shadows == nullptr) {
+	this->m_shadows = std::make_unique<Shadows> ();
+    }
+
+    std::vector<Objects::CModel*> models;
+    for (auto* object : this->m_objectsByRenderOrder) {
+	if (object->is<Objects::CModel> ()) {
+	    models.push_back (object->as<Objects::CModel> ());
+	    models.back ()->prepare ();
+	}
+    }
+
+    this->m_shadows->begin (static_cast<int> (this->m_lights.shadowCasters.size ()) * Lights::Cascades);
+    int square = 0;
+    for (const auto& light : this->m_lights.shadowCasters) {
+	for (const auto& projection : Shadows::project (light, this->m_camera->getLookAt ())) {
+	    this->m_lights.shadowProjections[square] = projection;
+	    this->m_shadows->aim (projection, square++);
+	    for (const auto* model : models) {
+		model->renderShadow (*this->m_shadows);
+	    }
+	}
+    }
+    this->m_shadows->end ();
 }
 
 void CScene::sortByDepth () {

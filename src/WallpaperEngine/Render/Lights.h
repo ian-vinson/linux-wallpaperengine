@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <vector>
 
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
@@ -22,6 +23,8 @@ struct LightState {
     float outerCone = 0.0f;
     glm::vec3 controlPoint = {};
     bool castShadow = false;
+    /** How wide the squares are that directional ones draw shadows in, see Shadows */
+    glm::vec3 cascadeDistances = {};
     /** See Beams */
     bool castVolumetrics = false;
     float density = 0.0f;
@@ -33,12 +36,16 @@ struct Lights {
     static constexpr int Max = 64;
     static constexpr int VectorsPerLight = 4;
     static constexpr int MaxLegacy = 4;
+    /** Only directional lights throw shadows */
+    static constexpr int MaxShadows = 4;
+    static constexpr int Cascades = 3;
 
     /** How many of data are in use */
     int count = 0;
     /**
      * For shaders with "#require LightingV1", see ShaderUnit::generateLightingV1. For every light:
-     * position and type, color and radius, direction and exponent, and the cosines of the cone or the end of the tube
+     * position and type, color and radius, direction and exponent, and the cosines of the cone or the end of the tube.
+     * Directional ones have which shadows are theirs there, counted from 1
      */
     std::array<glm::vec4, Max * VectorsPerLight> data = {};
 
@@ -52,6 +59,10 @@ struct Lights {
     int directionalPlaces = 0;
     int directionalShadowPlaces = 0;
 
+    /** The lights that throw shadows, and what takes shaders from the scene to them */
+    std::vector<LightState> shadowCasters = {};
+    std::array<glm::mat4, MaxShadows * Cascades> shadowProjections = {};
+
     void clear ();
     void add (const LightState& light);
 
@@ -59,7 +70,8 @@ private:
     int m_directionalUsed = 0;
     int m_directionalShadowUsed = 0;
 
-    /** @return Whether there was a place left for another directional light */
-    bool takeDirectionalPlace (bool castShadow);
+    enum class Place { None, Plain, Shadow };
+    /** @return The place another directional light gets */
+    Place takeDirectionalPlace (bool castShadow);
 };
 }
