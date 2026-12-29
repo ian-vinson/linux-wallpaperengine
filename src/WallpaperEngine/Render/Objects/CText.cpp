@@ -347,8 +347,7 @@ void CText::render () {
     const glm::vec3 gl_origin = {
 	origin.x - scene_w * 0.5f + shift.x,
 	scene_h * 0.5f - origin.y + shift.y,
-	// flat scenes have no depth
-	getScene ().getCamera ().isOrthogonal () ? 0.0f : origin.z,
+	0.0f,
     };
 
     glm::mat4 model = glm::translate (glm::mat4 (1.0f), gl_origin);
@@ -357,6 +356,9 @@ void CText::render () {
 	model = glm::rotate (model, -transform.angle, glm::vec3 (0.0f, 0.0f, 1.0f));
     }
     model = glm::scale (model, scale);
+    if (!getScene ().getCamera ().isOrthogonal ()) {
+	model = glm::scale (this->worldMatrix (this->getObject ()), glm::vec3 (1.0f, -1.0f, 1.0f));
+    }
 
     const glm::mat4 mvp = getScene ().getCamera ().getProjection () * getScene ().getCamera ().getLookAt () * model;
 

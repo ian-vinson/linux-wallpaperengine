@@ -131,7 +131,11 @@ protected:
     void buildPuppetPass ();
     void buildColorBlendPass ();
 
-    void updateScreenSpacePosition ();
+/** Whether this is a layer that stands somewhere in a 3D scene */
+    [[nodiscard]] bool isInSpace () const;
+    /** Where the corners go. In 3D scenes they only have the size of the layer, its matrix does the rest */
+    [[nodiscard]] ResolvedTransform findPlace () const;
+        void updateScreenSpacePosition ();
 
     // ResolvedTransform/resolveTransform()/localTransform() moved to CObject so CText (and any
     // other CObject-derived render type) can walk the parent chain the same way CImage does --

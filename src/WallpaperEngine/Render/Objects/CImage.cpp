@@ -110,7 +110,7 @@ CImage::CImage (
     auto scene_width = static_cast<float> (scene.getWidth ());
     auto scene_height = static_cast<float> (scene.getHeight ());
 
-    const auto transform = this->resolveTransform (this->getImage ());
+    const auto transform = this->findPlace ();
     glm::vec3 origin = transform.origin;
     glm::vec2 size = this->getSize ();
     glm::vec3 scale = transform.scale;
@@ -1450,7 +1450,7 @@ void CImage::uploadGeometryBuffers (const glm::vec2& size) {
 CImage::ResolvedTransform CImage::updateGeometryBuffers () {
     auto sceneWidth = static_cast<float> (this->getScene ().getWidth ());
     auto sceneHeight = static_cast<float> (this->getScene ().getHeight ());
-    const auto transform = this->resolveTransform (this->getImage ());
+    const auto transform = this->findPlace ();
     glm::vec3 origin = transform.origin;
     const glm::vec3 scale = transform.scale;
     const glm::vec2 size = this->resolveGeometrySize (sceneWidth, sceneHeight, origin);
@@ -1474,6 +1474,18 @@ CImage::ResolvedTransform CImage::updateGeometryBuffers () {
     return transform;
 }
 
+bool CImage::isInSpace () const {
+    return !this->getScene ().getCamera ().isOrthogonal () && !this->getImage ().model->fullscreen;
+}
+
+CImage::ResolvedTransform CImage::findPlace () const {
+    if (!this->isInSpace ()) {
+	return this->resolveTransform (this->getImage ());
+    }
+    const glm::vec2 middle = glm::vec2 (this->getScene ().getWidth (), this->getScene ().getHeight ()) / 2.0f;
+    return { .origin = glm::vec3 (middle, 0.0f), .scale = glm::vec3 (1.0f), .angle = 0.0f };
+}
+
 void CImage::updateScreenSpacePosition () {
     const ResolvedTransform transform = this->updateGeometryBuffers ();
 
@@ -1489,7 +1501,12 @@ void CImage::updateScreenSpacePosition () {
 	rotModel = glm::translate (rotModel, -origin);
     }
 
-    if (!this->getImage ().model->fullscreen) {
+    // shaders know the layer and the scene with y up, unlike everything here
+    const glm::mat4 flip = glm::scale (glm::mat4 (1.0f), glm::vec3 (1.0f, -1.0f, 1.0f));
+
+    if (this->isInSpace ()) {
+	rotModel = this->worldMatrix (this->getImage ()) * flip;
+    } else if (!this->getImage ().model->fullscreen) {
 	rotModel = glm::translate (glm::mat4 (1.0f), glm::vec3 (this->parallaxShift (this->getImage ()), 0.0f)) * rotModel;
     }
 
@@ -1506,10 +1523,8 @@ void CImage::updateScreenSpacePosition () {
     this->m_modelViewProjectionScreen = mvp;
     this->m_modelViewProjectionScreenInverse = glm::inverse (mvp);
 
-    // shaders know the layer and the scene with y up, unlike everything here
-    const glm::mat4 flip = glm::scale (glm::mat4 (1.0f), glm::vec3 (1.0f, -1.0f, 1.0f));
     const glm::vec3 corner (this->getScene ().getWidth () / 2.0f, this->getScene ().getHeight () / 2.0f, 0.0f);
-    const glm::mat4 toCorner = glm::translate (glm::mat4 (1.0f), corner) * flip;
+    const glm::mat4 toCorner = this->isInSpace () ? glm::mat4 (1.0f) : glm::translate (glm::mat4 (1.0f), corner) * flip;
     const glm::vec3 half (glm::max (this->m_size, glm::vec2 (0.001f)) / 2.0f, 1.0f);
     const glm::vec3 scale ((this->m_pos.z - this->m_pos.x) / 2.0f / half.x, (this->m_pos.y - this->m_pos.w) / 2.0f / half.y, 1.0f);
     const glm::mat4 place = rotModel * glm::translate (glm::mat4 (1.0f), this->m_sceneCenter) * flip
