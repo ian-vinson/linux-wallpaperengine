@@ -59,6 +59,12 @@ CModel::~CModel () {
 
 const Model3D& CModel::getModel () const { return this->m_model; }
 
+bool CModel::isOpaque () const {
+    return std::ranges::all_of (this->m_model.material->passes, [] (const auto& pass) {
+	return pass->blending == BlendingMode_Normal || pass->blending == BlendingMode_AlphaToCoverage;
+    });
+}
+
 const float& CModel::getBrightness () const { return this->m_brightness; }
 const float& CModel::getUserAlpha () const { return this->m_alpha; }
 const float& CModel::getAlpha () const { return this->m_alpha; }

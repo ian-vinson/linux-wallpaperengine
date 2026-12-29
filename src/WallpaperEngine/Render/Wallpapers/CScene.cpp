@@ -15,7 +15,10 @@
 #include "WallpaperEngine/Data/Model/Wallpaper.h"
 #include "WallpaperEngine/Data/Parsers/ObjectParser.h"
 
+#include <algorithm>
 #include <glm/glm.hpp>
+#include <limits>
+#include <map>
 #include <ranges>
 
 #include "WallpaperEngine/Input/InputContext.h"
@@ -839,13 +842,37 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 	object->render ();
     };
 
-    for (const auto& cur : this->m_objectsByRenderOrder) {
+    const bool sorted = !this->m_camera->isOrthogonal () && this->getScene ().transparentSorting->value->getBool ();
+    if (sorted) {
+	this->sortByDepth ();
+    }
+    for (const auto& cur : sorted ? this->m_objectsByDepth : this->m_objectsByRenderOrder) {
 	render (cur);
     }
     this->keepPreviousFrame ();
     if (bloom && this->m_bloomObject != nullptr) {
 	render (this->m_bloomObject);
     }
+}
+
+void CScene::sortByDepth () {
+    this->m_objectsByDepth = this->m_objectsByRenderOrder;
+
+    // measured: only models can be opaque, they come first and in the usual order
+    const auto transparent = std::ranges::stable_partition (this->m_objectsByDepth, [] (const CObject* object) {
+	return object->is<Objects::CModel> () && object->as<Objects::CModel> ()->isOpaque ();
+    });
+
+    std::map<const CObject*, float> depths;
+    for (const auto* object : transparent) {
+	// those that cover the screen have no place, what they cover has to be there already
+	const auto* image = object->is<Objects::CImage> () ? object->as<Objects::CImage> () : nullptr;
+	const bool covers = image != nullptr && image->getImage ().model->fullscreen;
+	const glm::vec4 place = this->m_camera->getLookAt () * glm::vec4 (object->getPlace (), 1.0f);
+	depths.emplace (object, covers ? std::numeric_limits<float>::max () : place.z);
+    }
+    // the camera looks along the negative z axis
+    std::ranges::stable_sort (transparent, {}, [&depths] (const CObject* object) { return depths.at (object); });
 }
 
 void CScene::updateCamera () {

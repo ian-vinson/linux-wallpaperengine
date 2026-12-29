@@ -196,6 +196,9 @@ private:
      * so isn't yet in m_objects) be detected and broken instead of recursing forever. */
     std::unordered_set<int> m_objectsBeingResolved = {};
     std::vector<CObject*> m_objectsByRenderOrder = {};
+    /** The same from back to front, for 3D scenes that want that */
+    std::vector<CObject*> m_objectsByDepth = {};
+    void sortByDepth ();
     std::unordered_set<int> m_pendingDestruction = {};
     std::vector<DynamicValue*> m_scriptedValues = {};
     std::vector<Timeline> m_timelines = {};

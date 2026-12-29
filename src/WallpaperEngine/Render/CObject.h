@@ -34,6 +34,8 @@ public:
 
     /** The bones and their animations, only puppets and 3D models have them */
     [[nodiscard]] virtual Objects::Skeleton* getSkeleton () const { return nullptr; }
+    /** Where the middle of the object is in a 3D scene */
+    [[nodiscard]] glm::vec3 getPlace () const { return this->worldMatrix (this->getObject ())[3]; }
 
 protected:
     struct ResolvedTransform {

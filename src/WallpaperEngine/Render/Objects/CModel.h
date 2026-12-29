@@ -32,6 +32,8 @@ public:
     [[nodiscard]] Skeleton* getSkeleton () const override { return &this->m_skeleton; }
 
     [[nodiscard]] const Model3D& getModel () const;
+    /** Whether nothing behind it can be seen through any part of it */
+    [[nodiscard]] bool isOpaque () const;
 
     [[nodiscard]] const float& getBrightness () const override;
     [[nodiscard]] const float& getUserAlpha () const override;

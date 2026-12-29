@@ -63,6 +63,8 @@ struct SceneData {
     Fog fogDistance;
     /** By the height in the scene */
     Fog fogHeight;
+    /** Whether everything that can be seen through is drawn from back to front, only for 3D scenes */
+    UserSettingUniquePtr transparentSorting;
     /**
      * Camera configuration
      */

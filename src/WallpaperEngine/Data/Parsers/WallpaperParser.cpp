@@ -68,6 +68,7 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
             },
             .fogDistance = parseFog ("fogdistance", 5.0f),
             .fogHeight = parseFog ("fogheight", -3.0f),
+            .transparentSorting = general.user ("transparentsorting", properties, false),
             .camera = {
                 .fade = general.user ("camerafade", properties, false),
                 .preview = general.optional ("camerapreview", false),
