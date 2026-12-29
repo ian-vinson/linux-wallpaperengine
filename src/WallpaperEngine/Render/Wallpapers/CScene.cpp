@@ -831,48 +831,55 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
     glClear (GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     const auto& debug = this->getContext ().getApp ().getContext ().settings.render.debug;
-    const auto render = [&debug] (CObject* object) {
-	if (debug.objectFilter.has_value () && object->getId () != debug.objectFilter.value ()) {
-	    return;
-	}
-	if (std::ranges::find (debug.skipObjects, object->getId ()) != debug.skipObjects.end ()) {
-	    return;
-	}
-
-	object->render ();
+    const auto wanted = [&debug] (const CObject* object) {
+	return (!debug.objectFilter.has_value () || object->getId () == debug.objectFilter.value ())
+	    && std::ranges::find (debug.skipObjects, object->getId ()) == debug.skipObjects.end ();
     };
 
     const bool sorted = !this->m_camera->isOrthogonal () && this->getScene ().transparentSorting->value->getBool ();
     if (sorted) {
+	// measured: only models can be opaque, they come first and in the usual order
+	for (auto* object : this->m_objectsByRenderOrder | std::views::filter (wanted)) {
+	    if (object->is<Objects::CModel> ()) {
+		object->as<Objects::CModel> ()->renderOpaque ();
+	    }
+	}
 	this->sortByDepth ();
-    }
-    for (const auto& cur : sorted ? this->m_objectsByDepth : this->m_objectsByRenderOrder) {
-	render (cur);
+	for (auto* object : this->m_objectsByDepth | std::views::filter (wanted)) {
+	    if (object->is<Objects::CModel> ()) {
+		object->as<Objects::CModel> ()->renderTransparent ();
+	    } else {
+		object->render ();
+	    }
+	}
+    } else {
+	for (auto* object : this->m_objectsByRenderOrder | std::views::filter (wanted)) {
+	    object->render ();
+	}
     }
     this->keepPreviousFrame ();
-    if (bloom && this->m_bloomObject != nullptr) {
-	render (this->m_bloomObject);
+    if (bloom && this->m_bloomObject != nullptr && wanted (this->m_bloomObject)) {
+	this->m_bloomObject->render ();
     }
 }
 
 void CScene::sortByDepth () {
-    this->m_objectsByDepth = this->m_objectsByRenderOrder;
-
-    // measured: only models can be opaque, they come first and in the usual order
-    const auto transparent = std::ranges::stable_partition (this->m_objectsByDepth, [] (const CObject* object) {
-	return object->is<Objects::CModel> () && object->as<Objects::CModel> ()->isOpaque ();
-    });
-
+    this->m_objectsByDepth.clear ();
     std::map<const CObject*, float> depths;
-    for (const auto* object : transparent) {
+
+    for (auto* object : this->m_objectsByRenderOrder) {
+	if (object->is<Objects::CModel> () && !object->as<Objects::CModel> ()->hasTransparentParts ()) {
+	    continue;
+	}
 	// those that cover the screen have no place, what they cover has to be there already
 	const auto* image = object->is<Objects::CImage> () ? object->as<Objects::CImage> () : nullptr;
 	const bool covers = image != nullptr && image->getImage ().model->fullscreen;
 	const glm::vec4 place = this->m_camera->getLookAt () * glm::vec4 (object->getPlace (), 1.0f);
 	depths.emplace (object, covers ? std::numeric_limits<float>::max () : place.z);
+	this->m_objectsByDepth.push_back (object);
     }
     // the camera looks along the negative z axis
-    std::ranges::stable_sort (transparent, {}, [&depths] (const CObject* object) { return depths.at (object); });
+    std::ranges::stable_sort (this->m_objectsByDepth, {}, [&depths] (const CObject* object) { return depths.at (object); });
 }
 
 void CScene::updateCamera () {

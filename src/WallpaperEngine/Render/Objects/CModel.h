@@ -32,8 +32,11 @@ public:
     [[nodiscard]] Skeleton* getSkeleton () const override { return &this->m_skeleton; }
 
     [[nodiscard]] const Model3D& getModel () const;
-    /** Whether nothing behind it can be seen through any part of it */
-    [[nodiscard]] bool isOpaque () const;
+    /** Draws what nothing can be seen through. Always comes before the other parts, also of the same model */
+    void renderOpaque ();
+    /** Draws the rest, only after renderOpaque in the same frame */
+    void renderTransparent ();
+    [[nodiscard]] bool hasTransparentParts () const;
 
     [[nodiscard]] const float& getBrightness () const override;
     [[nodiscard]] const float& getUserAlpha () const override;
@@ -54,11 +57,15 @@ private:
 	GLuint ebo = 0;
 	GLsizei indexCount = 0;
 	Effects::CPass* pass = nullptr;
+	bool opaque = true;
 	std::shared_ptr<FBOProvider> fboProvider;
 	GLint prevVAO = 0;
     };
 
     void updateModelMatrix ();
+    void renderParts (bool opaque);
+
+    bool m_shown = false;
 
     const Model3D& m_model;
     mutable Skeleton m_skeleton;

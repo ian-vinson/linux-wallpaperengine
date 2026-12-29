@@ -87,12 +87,14 @@ void main() {
 """
 
 
-def model(material, corners, normal):
-    """A square in the format of the editor, see MdlvMeshParser.h"""
+def model(materials, corners, normal):
+    """A square in the format of the editor for every material, see MdlvMeshParser.h"""
+    materials = [materials] if isinstance(materials, str) else materials
     vertices = b"".join(struct.pack("<12f", *corner, *normal, 1, 0, 0, 1, 0, 0) for corner in corners)
     indices = struct.pack("<6H", 0, 1, 2, 0, 2, 3)
-    return (b"MDLV0023\0" + struct.pack("<3I", 15, 1, 1) + material.encode() + b"\0" + struct.pack("<I6f", 0, *[0] * 6)
-            + struct.pack("<2I", 15, len(vertices)) + vertices + struct.pack("<I", len(indices)) + indices + bytes(6))
+    return b"MDLV0023\0" + struct.pack("<3I", 15, 1, len(materials)) + b"".join(
+        material.encode() + b"\0" + struct.pack("<I6f", 0, *[0] * 6) + struct.pack("<2I", 15, len(vertices)) + vertices
+        + struct.pack("<I", len(indices)) + indices + bytes(6) for material in materials)
 
 
 def save(folder, scene, files=()):
@@ -1179,6 +1181,14 @@ void main() { gl_Position = mul(vec4(a_Position, 1.0), g_ModelViewProjectionMatr
                       (f"materials/{name}.json", {"passes": [{
                           "shader": name, "blending": blending, "cullmode": "nocull", "depthtest": "disabled",
                           "depthwrite": "disabled", **settings}]})]
+
+    # the second part of the model is opaque, so it's drawn first. These two are the same as in the first column
+    size = unit(0)
+    objects.append({"id": 49, "name": "Parts", "model": "models/parts.mdl", "origin": f"{510 * size} 0 0",
+                    "scale": " ".join([str(100 * size)] * 3)})
+    files += [("models/parts.mdl", model(["materials/square0.json", "materials/opaque.json"], corners, (0, 0, 1))),
+              ("materials/opaque.json", {"passes": [{"shader": "square1", "blending": "normal", "cullmode": "nocull"}]})]
+    expected[1150, 360] = GREEN
 
     # a sprite in a group that is turned and scaled
     objects += [{"id": 50, "name": "Group", "origin": "0 1 0", "angles": "0 1.5707963 0", "scale": "0.5 0.5 0.5"},

@@ -59,11 +59,7 @@ CModel::~CModel () {
 
 const Model3D& CModel::getModel () const { return this->m_model; }
 
-bool CModel::isOpaque () const {
-    return std::ranges::all_of (this->m_model.material->passes, [] (const auto& pass) {
-	return pass->blending == BlendingMode_Normal || pass->blending == BlendingMode_AlphaToCoverage;
-    });
-}
+bool CModel::hasTransparentParts () const { return !std::ranges::all_of (this->m_subMeshes, &SubMesh::opaque); }
 
 const float& CModel::getBrightness () const { return this->m_brightness; }
 const float& CModel::getUserAlpha () const { return this->m_alpha; }
@@ -106,6 +102,7 @@ void CModel::setup () {
 	SubMesh& sub = this->m_subMeshes[index];
 
 	sub.fboProvider = fboProvider;
+	sub.opaque = materialPass.blending == BlendingMode_Normal || materialPass.blending == BlendingMode_AlphaToCoverage;
 	sub.indexCount = static_cast<GLsizei> (subMeshData.indices.size ());
 
 	sub.pass = new CPass (*this, fboProvider, materialPass, std::nullopt, std::nullopt, std::nullopt);
@@ -240,9 +237,15 @@ void CModel::setup () {
 }
 
 void CModel::render () {
+    this->renderOpaque ();
+    this->renderTransparent ();
+}
+
+void CModel::renderOpaque () {
     this->advanceAnimationTime ();
 
-    if (!this->getModel ().visible->value->getBool () || !this->ancestorsVisible (this->getModel ())) {
+    this->m_shown = this->getModel ().visible->value->getBool () && this->ancestorsVisible (this->getModel ());
+    if (!this->m_shown) {
 	return;
     }
 
@@ -252,10 +255,22 @@ void CModel::render () {
 	std::ranges::copy (this->m_skeleton.getModel ().skinMatrices (this->m_skeleton.getPlaying ()), this->m_bones.begin ());
     }
 
+    this->renderParts (true);
+}
+
+void CModel::renderTransparent () {
+    if (this->m_shown) {
+	this->renderParts (false);
+    }
+}
+
+void CModel::renderParts (const bool opaque) {
     // the scene is drawn upside down, which also turns the triangles around
     glFrontFace (GL_CW);
     for (const auto& sub : this->m_subMeshes) {
-	sub.pass->render ();
+	if (sub.opaque == opaque) {
+	    sub.pass->render ();
+	}
     }
     glFrontFace (GL_CCW);
 }
