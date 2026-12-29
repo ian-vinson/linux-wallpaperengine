@@ -24,6 +24,8 @@ struct TextStyle {
     bool ellipsis = false;
     /** Words are spread over the whole maxWidth */
     bool justify = false;
+    /** How wide the line around the letters is, 0 is none. It takes no room */
+    float outline = 0.0f;
 
     bool operator== (const TextStyle&) const = default;
 };
@@ -33,8 +35,12 @@ struct TextPicture {
     int height = 0;
     /** From the baseline of the last row to the bottom */
     int below = 0;
+    /** What pixels has more on every side than width and height say, for the outline */
+    int margin = 0;
     /** How much of each pixel is covered, row by row from the top */
     std::vector<uint8_t> pixels = {};
+    /** How much of that is a letter and not its outline, empty if there is none */
+    std::vector<uint8_t> letters = {};
 };
 
 /** Arranges and draws text with a font. Characters it doesn't have come from fonts of the system */

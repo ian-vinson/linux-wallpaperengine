@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <memory>
 #include <optional>
 #include <string>
@@ -60,6 +61,11 @@ private:
     std::optional<std::string> m_lastText = std::nullopt;
     TextStyle m_lastStyle = {};
     glm::vec2 m_lastPadding = {};
+    /** The colors in the texture if there is an outline: of the letters, and of the outline */
+    std::array<glm::vec3, 2> m_lastColors = {};
+    /** How much larger than the text the texture is on every side if it's drawn without an image */
+    int m_margin = 0;
+    [[nodiscard]] bool isOutlined () const { return m_lastStyle.outline > 0.0f; }
 
     bool m_usedByOthers = false;
     glm::vec2 m_size = {};

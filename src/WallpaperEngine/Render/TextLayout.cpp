@@ -8,10 +8,14 @@
 
 #include <ft2build.h>
 #include FT_FREETYPE_H
+#include FT_GLYPH_H
+#include FT_STROKER_H
 
 #include <fontconfig/fontconfig.h>
 #include <hb-ft.h>
 #include <hb.h>
+
+#include <glm/common.hpp>
 
 using namespace WallpaperEngine::Render;
 
@@ -98,10 +102,43 @@ std::string findFontFile (const std::string& family, const char32_t character, i
     FcPatternDestroy (pattern);
     return result;
 }
+
+/**
+ * A letter with a line around it, in the same way as FreeType draws the letter alone
+ *
+ * @param use Gets both pictures and where their upper left corners are, seen from the start of the baseline
+ */
+template <typename Use> void drawOutlined (const FT_GlyphSlot slot, FT_Stroker stroker, const Use& use) {
+    FT_Glyph letter = nullptr;
+    FT_Glyph whole = nullptr;
+    if (FT_Get_Glyph (slot, &letter) != 0) {
+	return;
+    }
+    if (FT_Glyph_Copy (letter, &whole) == 0) {
+	if (FT_Glyph_StrokeBorder (&whole, stroker, false, true) == 0
+	    && FT_Glyph_To_Bitmap (&whole, FT_RENDER_MODE_NORMAL, nullptr, true) == 0
+	    && FT_Glyph_To_Bitmap (&letter, FT_RENDER_MODE_NORMAL, nullptr, true) == 0) {
+	    use (*reinterpret_cast<FT_BitmapGlyph> (letter), *reinterpret_cast<FT_BitmapGlyph> (whole));
+	}
+	FT_Done_Glyph (whole);
+    }
+    FT_Done_Glyph (letter);
+}
+
+/** How much of a pixel of the picture a letter covers */
+float coverage (const FT_BitmapGlyphRec& glyph, const glm::ivec2& start, const int x, const int y) {
+    const int column = x - start.x - glyph.left;
+    const int row = y - start.y + glyph.top;
+    if (column < 0 || row < 0 || column >= static_cast<int> (glyph.bitmap.width) || row >= static_cast<int> (glyph.bitmap.rows)) {
+	return 0.0f;
+    }
+    return static_cast<float> (glyph.bitmap.buffer[row * glyph.bitmap.pitch + column]) / 255.0f;
+}
 }
 
 struct TextLayout::Fonts {
     FT_Library library = nullptr;
+    FT_Stroker stroker = nullptr;
     std::vector<std::unique_ptr<Face>> faces = {};
     std::string family = {};
     /** The face of characters that the first one doesn't have */
@@ -113,6 +150,7 @@ struct TextLayout::Fonts {
 	if (FT_Init_FreeType (&this->library) != 0) {
 	    throw std::runtime_error ("Cannot start FreeType");
 	}
+	FT_Stroker_New (this->library, &this->stroker);
     }
 
     ~Fonts () {
@@ -120,6 +158,7 @@ struct TextLayout::Fonts {
 	    hb_font_destroy (face->shaper);
 	    FT_Done_Face (face->face);
 	}
+	FT_Stroker_Done (this->stroker);
 	FT_Done_FreeType (this->library);
     }
 
@@ -341,7 +380,20 @@ TextPicture TextLayout::draw (const std::string& text, const TextStyle& style) {
     picture.below = step - ascent;
     picture.width = std::min (picture.width, MAX_SIDE);
     picture.height = std::clamp (step * static_cast<int> (rows.size ()), 1, MAX_SIDE);
-    picture.pixels.resize (static_cast<size_t> (picture.width) * picture.height);
+
+    const bool outlined = style.outline > 0.0f;
+    if (outlined) {
+	// corners can be longer than the line is wide
+	constexpr int LongestCorner = 4;
+	picture.margin = static_cast<int> (std::ceil (style.outline * LongestCorner)) + 1;
+	FT_Stroker_Set (
+	    fonts.stroker, std::lround (style.outline * 64.0f), FT_STROKER_LINECAP_BUTT, FT_STROKER_LINEJOIN_MITER_FIXED,
+	    LongestCorner << 16
+	);
+    }
+    const glm::ivec2 size (picture.width + picture.margin * 2, picture.height + picture.margin * 2);
+    picture.pixels.resize (static_cast<size_t> (size.x) * size.y);
+    picture.letters.resize (outlined ? picture.pixels.size () : 0);
 
     for (size_t r = 0; r < rows.size (); r++) {
 	const auto& row = rows[r];
@@ -350,6 +402,37 @@ TextPicture TextLayout::draw (const std::string& text, const TextStyle& style) {
 	const int baseline = static_cast<int> (r) * step + ascent;
 
 	for (const auto& glyph : row.glyphs) {
+	    if (outlined) {
+		if (FT_Load_Glyph (glyph.face->face, glyph.index, FT_LOAD_NO_BITMAP) != 0) {
+		    continue;
+		}
+		const glm::ivec2 start (picture.margin + x + glyph.place.x, picture.margin + baseline - glyph.place.y);
+		drawOutlined (glyph.face->face->glyph, fonts.stroker, [&] (const auto& letter, const auto& whole) {
+		    const glm::ivec2 from = glm::max (start + glm::ivec2 (whole.left, -whole.top), 0);
+		    const glm::ivec2 to = glm::min (
+			start + glm::ivec2 (whole.left, -whole.top)
+			    + glm::ivec2 (static_cast<int> (whole.bitmap.width), static_cast<int> (whole.bitmap.rows)),
+			size
+		    );
+		    for (int py = from.y; py < to.y; py++) {
+			for (int px = from.x; px < to.x; px++) {
+			    const size_t at = static_cast<size_t> (py) * size.x + px;
+			    const float inside = coverage (letter, start, px, py);
+			    const float covered = std::max (inside, coverage (whole, start, px, py));
+			    // it's drawn over the letters before it
+			    const float before = static_cast<float> (picture.pixels[at]) / 255.0f * (1.0f - covered);
+			    const float insideBefore = static_cast<float> (picture.letters[at]) / 255.0f;
+			    const float all = covered + before;
+			    if (all > 0.0f) {
+				picture.letters[at]
+				    = static_cast<uint8_t> (std::lround ((inside + before * insideBefore) / all * 255.0f));
+				picture.pixels[at] = static_cast<uint8_t> (std::lround (all * 255.0f));
+			    }
+			}
+		    }
+		});
+		continue;
+	    }
 	    if (FT_Load_Glyph (glyph.face->face, glyph.index, FT_LOAD_NO_BITMAP | FT_LOAD_RENDER) != 0) {
 		continue;
 	    }

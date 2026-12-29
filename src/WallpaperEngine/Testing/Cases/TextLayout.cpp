@@ -2,6 +2,7 @@
 #include <filesystem>
 #include <fstream>
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <optional>
 
@@ -116,4 +117,36 @@ TEST_CASE ("Rows of text are where the alignment says") {
     CHECK (edges ("left") == std::pair (13, 86));
     CHECK (edges ("right") == std::pair (213, 286));
     CHECK (edges ("center") == std::pair (113, 186));
+}
+
+TEST_CASE ("The outline of a text takes no room and goes around the letters") {
+    auto layout = dejaVu ();
+    if (!layout.has_value ()) {
+	SKIP ("DejaVu Sans isn't installed");
+    }
+
+    const auto plain = layout->draw ("I", {});
+    const auto outlined = layout->draw ("I", { .outline = 8.0f });
+    REQUIRE (plain.letters.empty ());
+    REQUIRE (plain.margin == 0);
+    REQUIRE (outlined.width == plain.width);
+    REQUIRE (outlined.height == plain.height);
+    REQUIRE (outlined.margin > 8);
+
+    // one row through the middle of the letter
+    const int width = outlined.width + outlined.margin * 2;
+    const size_t row = static_cast<size_t> (outlined.margin + outlined.height / 2) * width;
+    float letter = 0.0f, line = 0.0f;
+    for (int x = 0; x < width; x++) {
+	const float covered = static_cast<float> (outlined.pixels[row + x]) / 255.0f;
+	const float inside = static_cast<float> (outlined.letters[row + x]) / 255.0f;
+	letter += covered * inside;
+	line += covered * (1.0f - inside);
+    }
+    float before = 0.0f;
+    for (int x = 0; x < plain.width; x++) {
+	before += static_cast<float> (plain.pixels[static_cast<size_t> (plain.height / 2) * plain.width + x]) / 255.0f;
+    }
+    REQUIRE (std::abs (letter - before) < 0.2f);
+    REQUIRE (std::abs (line - 16.0f) < 0.2f);
 }

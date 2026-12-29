@@ -3,15 +3,24 @@
 #include "TextLayout.h"
 #include "TextureProvider.h"
 
+#include <glm/vec3.hpp>
+
 namespace WallpaperEngine::Render {
-/** The picture of a text as a texture: white everywhere, and as opaque as the letters cover it */
+/** The picture of a text as a texture: as opaque as the letters cover it, and white unless they have an outline */
 class TextTexture final : public TextureProvider {
 public:
     TextTexture ();
     ~TextTexture () override;
 
-    /** @param padding Empty pixels on the left and right, and on the top and bottom */
-    void upload (const TextPicture& picture, const glm::ivec2& padding);
+    /**
+     * @param padding Pixels around the text on the left and right, and on the top and bottom. An outline that doesn't fit in
+     * there is cut off
+     * @param letters The color of the letters, only used if they have an outline
+     */
+    void upload (
+	const TextPicture& picture, const glm::ivec2& padding, const glm::vec3& letters = glm::vec3 (1.0f),
+	const glm::vec3& outline = glm::vec3 (0.0f)
+    );
 
     [[nodiscard]] GLuint getTextureID (uint32_t) const override { return this->m_texture; }
     [[nodiscard]] uint32_t getTextureWidth (uint32_t) const override { return this->getRealWidth (); }

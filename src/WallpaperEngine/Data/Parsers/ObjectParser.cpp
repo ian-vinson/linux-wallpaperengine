@@ -297,6 +297,10 @@ ObjectParser::parseText (const JSON& it, const Project& project, ObjectData base
 		.maxWidth = it.user ("maxwidth", project.properties, 500.0f),
 		.ellipsis = it.user ("limituseellipsis", project.properties, false),
 		.blockAlign = it.user ("blockalign", project.properties, false),
+		// measured: black, and four pixels wide
+		.outline = it.user ("outline", project.properties, false),
+		.outlineColor = it.user ("outlinecolor", project.properties, glm::vec3 (0.0f)),
+		.outlineThickness = it.user ("outlinethickness", project.properties, 4.0f),
 		.image = std::move (image),
 	    }
 	);

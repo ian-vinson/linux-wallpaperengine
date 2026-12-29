@@ -1,6 +1,7 @@
 #include "CText.h"
 #include "CImage.h"
 
+#include <algorithm>
 #include <map>
 #include <vector>
 
@@ -47,8 +48,8 @@ uniform vec4 uColor;
 uniform bool uBackground;
 out vec4 FragColor;
 void main() {
-    float coverage = uBackground ? 1.0 : texture(uTexture, vUV).a;
-    FragColor = vec4(uColor.rgb, uColor.a * coverage);
+    vec4 letters = uBackground ? vec4(1.0) : texture(uTexture, vUV);
+    FragColor = uColor * letters;
 }
 )glsl";
 
@@ -101,6 +102,9 @@ CText::CText (Wallpapers::CScene& scene, const Text& text) :
     this->registerProperty ("spacing", *text.spacing->value);
     this->registerProperty ("limituseellipsis", *text.ellipsis->value);
     this->registerProperty ("blockalign", *text.blockAlign->value);
+    this->registerProperty ("outline", *text.outline->value);
+    this->registerProperty ("outlinecolor", *text.outlineColor->value);
+    this->registerProperty ("outlinethickness", *text.outlineThickness->value);
 }
 
 CText::~CText () {
@@ -167,6 +171,8 @@ TextStyle CText::readStyle () const {
 	.maxRows = m_text.limitRows->value->getBool () ? m_text.maxRows->value->getInt () : 0,
 	.ellipsis = m_text.ellipsis->value->getBool (),
 	.justify = m_text.blockAlign->value->getBool (),
+	// measured: never less than a pixel
+	.outline = m_text.outline->value->getBool () ? std::max (1.0f, m_text.outlineThickness->value->getFloat ()) : 0.0f,
     };
 }
 
@@ -187,7 +193,12 @@ void CText::updateImage () {
     copy (m_text.parallaxDepth, image.parallaxDepth);
     copy (m_text.visible, image.visible);
     copy (m_text.alpha, image.alpha);
-    copy (m_text.color, image.color);
+    if (this->isOutlined ()) {
+	// the texture has the colors in it
+	image.color->value->update (glm::vec3 (1.0f), DynamicValue::UpdateSource::Initialization);
+    } else {
+	copy (m_text.color, image.color);
+    }
     m_text.image->parent = m_text.parent;
     m_text.image->attachment = m_text.attachment;
     m_image->setMiddle (this->findMiddle ());
@@ -264,7 +275,9 @@ bool CText::refresh () {
     auto text = this->readText ();
     auto style = this->readStyle ();
     const auto padding = this->readPadding ();
-    if (m_lastText != text || m_lastStyle != style || m_lastPadding != padding) {
+    const std::array colors = { m_text.color->value->getVec3 (), m_text.outlineColor->value->getVec3 () };
+    if (m_lastText != text || m_lastStyle != style || m_lastPadding != padding
+	|| (this->isOutlined () && m_lastColors != colors)) {
 	const auto picture = m_layout->draw (text, style);
 	m_size = { picture.width, picture.height };
 	m_below = static_cast<float> (picture.below);
@@ -272,7 +285,11 @@ bool CText::refresh () {
 	    m_texture = std::make_shared<TextTexture> ();
 	}
 	// the background is drawn on its own, but effects need the room
-	m_texture->upload (picture, m_text.image != nullptr ? glm::ivec2 (padding) : glm::ivec2 (0));
+	m_margin = picture.margin;
+	m_texture->upload (
+	    picture, m_text.image != nullptr ? glm::ivec2 (padding) : glm::ivec2 (m_margin), colors[0], colors[1]
+	);
+	m_lastColors = colors;
 	m_lastPadding = padding;
 	m_lastText = std::move (text);
 	m_lastStyle = std::move (style);
@@ -397,7 +414,9 @@ void CText::render () {
 	this->drawQuad (from - padding, to + padding, glm::vec4 (m_text.backgroundColor->value->getVec3 (), alpha), true);
     }
     if (m_image == nullptr) {
-	this->drawQuad (from, to, glm::vec4 (glm::vec3 (color), color.a * alpha), false);
+	const glm::vec3 letters = this->isOutlined () ? glm::vec3 (1.0f) : glm::vec3 (color);
+	const glm::vec2 margin (static_cast<float> (m_margin));
+	this->drawQuad (from - margin, to + margin, glm::vec4 (letters, color.a * alpha), false);
     }
     glBindVertexArray (0);
     if (m_image != nullptr) {
