@@ -13,11 +13,13 @@ before a script changes their size, "answering" a square for
 everything scripts have to find, "layered" the colors of layers with effects, "switched" effects that come and go and lenient shaders, "placed" what
 shaders are told about settings and places, "buffered" effects with framebuffers of their own, "unfolded" effects of puppets, and "written" the colors of texts. "timed" has the events of
 animations and timelines that share their pace. "paged" is a web page
-with a square for everything pages are given. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
+with a square for everything pages are given. "spatial" is a 3D scene seen along the path of a camera, with fog, a particle
+and things that are drawn from back to front, with the rules measured in the real program. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
 never touches the real desktop.
 """
 import argparse
 import json
+import math
 import struct
 import subprocess
 import sys
@@ -1138,6 +1140,77 @@ def paged(folder):
     return {(80 + 100 * (i % 12), 80 + 100 * (i // 12)): GREEN for i in range(len(names))}
 
 
+def spatial(folder):
+    """A 3D scene seen along the path of a camera, with fog and with things drawn from back to front"""
+    vertex = b"""
+uniform mat4 g_ModelViewProjectionMatrix;
+attribute vec3 a_Position;
+void main() { gl_Position = mul(vec4(a_Position, 1.0), g_ModelViewProjectionMatrix); }
+"""
+    paint = lambda color: f"void main() {{ gl_FragColor = vec4({color}, 1.0); }}"
+    asked = lambda question: (f"uniform vec3 g_FogDistanceColor;\nuniform vec4 g_FogDistanceParams;\nvoid main() {{\n"
+                              f"vec3 a = vec3(1.0, 0.0, 0.0);\n{question}\ngl_FragColor = vec4(a, 1.0);\n}}")
+    right = "a = vec3(0.0, 1.0, 0.0);"
+    # what it looks like, how it's blended, how close it is, and other settings of its material
+    squares = [
+        # the first one is closer, so it's drawn after the second one
+        [(paint("0.0, 1.0, 0.0"), "translucent", 1, {}), (paint("1.0, 0.0, 0.0"), "translucent", -1, {})],
+        # what is opaque comes first
+        [(paint("0.0, 1.0, 0.0"), "translucent", -1, {}), (paint("1.0, 0.0, 0.0"), "normal", 1, {})],
+        [(asked("a = g_FogDistanceColor;"), "normal", 0, {})],
+        [(asked(f"if (g_FogDistanceParams.x == 2.0 && g_FogDistanceParams.y == 6.0) {right}"), "normal", 0, {})],
+        [(asked(f"#if FOG_DIST\n{right}\n#endif"), "normal", 0, {"combos": {"FOG": 1}})],
+        [(asked(f"#ifndef FOG_DIST\n{right}\n#endif"), "normal", 0, {"combos": {"FOG": 0}})],
+        [(asked(f"#if NATIVEBLENDPREP == 2\n{right}\n#endif"), "alphatocoverage", 0, {})],
+    ]
+    unit = lambda depth: (6 - depth) * 2 * math.tan(math.radians(25)) / 720
+    objects, files, expected = [], [("shaders/square.vert", vertex)], {}
+    corners = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)]
+    for column, layers in enumerate(squares):
+        expected[100 + 150 * column, 360] = (51, 102, 204) if column == 2 else GREEN
+        for fragment, blending, depth, settings in layers:
+            name = f"square{len(objects)}"
+            size = unit(depth)
+            objects.append({"id": 10 + len(objects), "name": name, "model": f"models/{name}.mdl",
+                            "origin": f"{(100 + 150 * column - 640) * size} 0 {depth}",
+                            "scale": " ".join([str(100 * size)] * 3)})
+            files += [(f"models/{name}.mdl", model(f"materials/{name}.json", corners, (0, 0, 1))),
+                      (f"shaders/{name}.vert", vertex), (f"shaders/{name}.frag", fragment.encode()),
+                      (f"materials/{name}.json", {"passes": [{
+                          "shader": name, "blending": blending, "cullmode": "nocull", "depthtest": "disabled",
+                          "depthwrite": "disabled", **settings}]})]
+
+    # a sprite in a group that is turned and scaled
+    objects += [{"id": 50, "name": "Group", "origin": "0 1 0", "angles": "0 1.5707963 0", "scale": "0.5 0.5 0.5"},
+                {"id": 51, "name": "Sprite", "particle": "particles/sprite.json", "parent": 50, "origin": "0 0 2"}]
+    expected[int(640 + 1 / unit(0)), int(360 - 1 / unit(0))] = GREEN
+    files += [("particles/sprite.json", {
+        "material": "materials/sprite.json", "maxcount": 1, "starttime": 1, "emitter": [
+            {"id": 1, "name": "sphererandom", "rate": 100, "distancemin": 0, "distancemax": 0, "directions": "1 1 1"}],
+        "initializer": [{"id": 2, "name": "lifetimerandom", "min": 100, "max": 100},
+                        {"id": 3, "name": "sizerandom", "min": 1, "max": 1},
+                        {"id": 4, "name": "colorrandom", "min": "0 255 0", "max": "0 255 0"}],
+        "renderer": [{"id": 5, "name": "sprite"}]}),
+        ("materials/sprite.json", {"passes": [{
+            "shader": "genericparticle", "blending": "translucent", "cullmode": "nocull", "depthtest": "disabled",
+            "depthwrite": "disabled", "textures": ["util/white"], "combos": {"FOG": 0}}]})]
+
+    still = lambda *values: {f"c{i}": [{"frame": 0, "value": value}] for i, value in enumerate(values)}
+    files.append(("scripts/paths.json", {"paths": [{
+        "id": 1, "name": "Path", "eye": still(0, 0, 6), "center": still(0, 0, 0), "up": still(0, 1, 0),
+        "fov": still(50)["c0"], "options": {"fps": 30, "length": 30, "mode": "single"}}]}))
+    # the place of the camera itself doesn't count
+    objects.append({"id": 60, "name": "Camera", "camera": "default", "path": "scripts/paths.json", "origin": "3 2 1",
+                    "angles": "0 1 0", "fov": 90.0})
+    save(folder, {
+        "version": 1,
+        "general": {**GENERAL, "clearcolor": "0 0 0", "transparentsorting": True, "fogdistance": True,
+                    "fogdistancestart": 2.0, "fogdistanceend": 8.0, "fogdistancecolor": "0.2 0.4 0.8"},
+        "camera": {"eye": "0 0 30", "center": "0 0 0", "up": "0 1 0"}, "objects": objects,
+    }, files)
+    return expected
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("engine", type=Path)
@@ -1147,7 +1220,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
         scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, started, answering,
-                  layered, switched, placed, buffered, unfolded, written, paged, timed)
+                  layered, switched, placed, buffered, unfolded, written, paged, timed, spatial)
         expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
         subprocess.run([sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
                         f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "8", "--force", "--pointer", "320,360",
