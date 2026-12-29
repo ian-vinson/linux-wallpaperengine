@@ -14,7 +14,9 @@ everything scripts have to find, "layered" the colors of layers with effects, "s
 shaders are told about settings and places, "buffered" effects with framebuffers of their own, "unfolded" effects of puppets, and "written" the colors of texts. "timed" has the events of
 animations and timelines that share their pace. "paged" is a web page
 with a square for everything pages are given. "spatial" is a 3D scene seen along the path of a camera, with fog, a particle
-and things that are drawn from back to front, with the rules measured in the real program. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
+and things that are drawn from back to front, with the rules measured in the real program. "turned" has layers that
+aren't seen from the front, "bright" the glow of HDR, "shadowed" a shadow and "beaming" a lamp whose light can be seen,
+all with places and colors from recordings of the real one. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
 never touches the real desktop.
 """
 import argparse
@@ -1221,6 +1223,106 @@ void main() { gl_Position = mul(vec4(a_Position, 1.0), g_ModelViewProjectionMatr
     return expected
 
 
+def turned(folder):
+    """Layers of a flat scene turned around every axis, in uneven groups and with an alignment, and a model far in front"""
+    colors = b"""
+varying vec2 v_TexCoord;
+uniform sampler2D g_Texture0; // {"hidden":true}
+void main() { gl_FragColor = vec4(0.2 + 0.6 * step(0.5, v_TexCoord.x), 0.2 + 0.6 * step(0.5, v_TexCoord.y), 0.5, 1.0); }
+"""
+    material = lambda shader, depth: {"passes": [{"shader": shader, "blending": "normal", "cullmode": "nocull",
+                                                  "depthtest": depth, "depthwrite": depth}]}
+    half = 3.14159265
+
+    def layer(identifier, x, y, angles, **settings):
+        return {"id": identifier, "name": f"Layer {identifier}", "image": "models/colors.json", "origin": f"{x} {y} 0",
+                "size": "100 80", "scale": "1 1 1", "angles": angles, "parallaxDepth": "0 0", **settings}
+
+    corners = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)]
+    plane = lambda identifier, x, z: {"id": identifier, "name": f"Model {identifier}", "model": "models/plane.mdl",
+                                      "origin": f"{x} 180 {z}", "scale": "100 100 100"}
+    save(folder, {
+        "version": 1,
+        "general": {**GENERAL, "clearcolor": "0 0 0", "orthogonalprojection": {"width": 1280, "height": 720}},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [
+            layer(1, 80, 540, "0 0 0"), layer(2, 240, 540, f"{half} 0 0"), layer(3, 400, 540, "1 0 0"),
+            layer(4, 560, 540, "0 1 0"), layer(5, 720, 540, "1 0.6 0"),
+            {"id": 10, "name": "Group", "origin": "880 540 0", "angles": "0 0 0", "scale": "1.5 0.5 1"},
+            layer(11, 10, 15, "0 0 0.5", parent=10),
+            layer(12, 1040, 540, "0 0 0.6", alignment="left", size="60 40", scale="1.2 0.8 1"),
+            plane(20, 200, 1500), plane(21, 400, -1500), plane(22, 600, 2100),
+        ],
+    }, [("models/colors.json", {"material": "materials/colors.json"}), ("materials/colors.json", material("colors", "disabled")),
+        ("shaders/colors.vert", VERTEX), ("shaders/colors.frag", colors),
+        ("models/plane.mdl", model("materials/plane.json", corners, (0, 0, 1))),
+        ("materials/plane.json", material("plane", "enabled")), ("shaders/plane.vert", VERTEX),
+        ("shaders/plane.frag", b"void main() { gl_FragColor = vec4(0.0, 1.0, 0.0, 1.0); }")])
+
+    blue, pink, green, yellow, black = (51, 51, 128), (204, 51, 128), (51, 204, 128), (204, 204, 128), (0, 0, 0)
+    return {(55, 170): blue, (105, 170): pink, (55, 190): green, (105, 190): yellow, (215, 170): green, (265, 190): pink,
+            (375, 170): blue, (400, 148): black, (400, 212): black, (520, 180): black, (545, 170): blue,
+            (695, 170): blue, (745, 190): yellow, (720, 148): black,
+            (880, 172): blue, (815, 170): blue, (940, 170): yellow, (1070, 155): pink,
+            (200, 540): GREEN, (400, 540): GREEN, (600, 540): black}
+
+
+def bright(folder):
+    """What is brighter than white glows in scenes with HDR, and the brightness of a layer makes it so"""
+    save(folder, {
+        "version": 1,
+        "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}, "clearcolor": "0 0 0", "hdr": True,
+                    "bloom": True, "bloomhdrstrength": 0.75, "bloomhdrthreshold": 1.0, "bloomhdrfeather": 0.1,
+                    "bloomhdrscatter": 0.85, "bloomhdriterations": 5},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [{"id": 1, "name": "Bright", "image": "models/util/solidlayer.json", "size": "60 60",
+                     "color": "1 1 1", "brightness": 4.0, "origin": "640 360 0"},
+                    {"id": 2, "name": "White", "image": "models/util/solidlayer.json", "size": "60 60",
+                     "color": "1 1 1", "origin": "240 360 0"}],
+    })
+    return {(640, 360): (255, 255, 255), (680, 360): (108, 108, 108), (740, 360): (0, 0, 0), (240, 360): (255, 255, 255),
+            (280, 360): (0, 0, 0)}
+
+
+def shadowed(folder):
+    """A square throws a shadow on the wall behind it, and another one doesn't because it isn't allowed to"""
+    material = {"passes": [{"shader": "generic4", "blending": "normal", "cullmode": "nocull", "depthtest": "enabled",
+                            "depthwrite": "enabled", "textures": ["util/white"]}]}
+    corners = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)]
+    tilt = 1.2
+    square = lambda identifier, x, **settings: {
+        "id": identifier, "name": f"Square {identifier}", "model": "models/square.mdl",
+        "origin": f"{(x - 640) / 100 - 1.5 / math.tan(tilt) + 0.35} 2.4 1.5", "scale": "0.4 0.4 0.4", **settings}
+    save(folder, {
+        "version": 1,
+        "general": {**GENERAL, "orthogonalprojection": None, "clearcolor": "0 0 0", "ambientcolor": "0.2 0.2 0.2",
+                    "skylightcolor": "0.2 0.2 0.2", "lightconfig": {"directional": 1, "directionalshadow": 1}},
+        "camera": {"eye": f"0 0 {3.6 / math.tan(math.radians(25))}", "center": "0 0 0", "up": "0 1 0"},
+        "objects": [
+            {"id": 1, "name": "Wall", "model": "models/square.mdl", "origin": "0 0 0", "scale": "30 18 1"},
+            square(2, 80), square(3, 400, castshadow=False),
+            {"id": 4, "name": "Light", "light": "ldirectional", "origin": "0 0 5", "angles": f"0 {tilt} 0",
+             "scale": "1 1 1", "color": "1 1 1", "intensity": 2.0, "radius": 5.0, "castshadow": True,
+             "cascadedistance0": 5.0, "cascadedistance1": 15.0, "cascadedistance2": 50.0},
+        ],
+    }, [("models/square.mdl", model("materials/square.json", corners, (0, 0, 1))), ("materials/square.json", material)])
+    return {(603, 233): (201, 201, 201), (115, 120): (51, 51, 51), (435, 120): (201, 201, 201)}
+
+
+def beaming(folder):
+    """The light of a lamp can be seen in the air, in front of everything that has no depth"""
+    save(folder, {
+        "version": 1,
+        "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}, "clearcolor": "0 0 0",
+                    "lightconfig": {"point": 1}},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [{"id": 1, "name": "Lamp", "light": "lpoint", "origin": "640 360 0", "scale": "1 1 1",
+                     "color": "1 0.5 0.25", "intensity": 4.0, "radius": 300.0, "exponent": 2.0, "density": 2.0,
+                     "volumetricsexponent": 1.0, "castshadow": False, "castvolumetrics": True}],
+    })
+    return {(640, 340): (52, 26, 12), (640, 260): (41, 20, 9), (640, 200): (30, 14, 6), (640, 40): (0, 0, 0)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("engine", type=Path)
@@ -1230,7 +1332,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
         scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, started, answering,
-                  layered, switched, placed, buffered, unfolded, written, paged, timed, spatial)
+                  layered, switched, placed, buffered, unfolded, written, paged, timed, spatial, turned, bright,
+                  shadowed, beaming)
         expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
         subprocess.run([sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
                         f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "8", "--force", "--pointer", "320,360",
