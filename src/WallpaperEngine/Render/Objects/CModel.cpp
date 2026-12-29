@@ -35,6 +35,9 @@ CModel::~CModel () {
 	if (sub.vboNormals != 0) {
 	    glDeleteBuffers (1, &sub.vboNormals);
 	}
+	if (sub.vboTangents != 0) {
+	    glDeleteBuffers (1, &sub.vboTangents);
+	}
 	if (sub.vboUVs != 0) {
 	    glDeleteBuffers (1, &sub.vboUVs);
 	}
@@ -106,11 +109,7 @@ void CModel::setup () {
 	// declaring g_ModelViewProjectionMatrix/Inverse reads an uninitialized CPass member pointer.
 	sub.pass->setModelViewProjectionMatrix (&this->m_modelViewProjectionMatrix);
 	sub.pass->setModelViewProjectionMatrixInverse (&this->m_modelViewProjectionMatrixInverse);
-	// g_NormalModelMatrix (mat3) has no public CPass::addUniform() overload, and with
-	// LIGHTING/REFLECTION forced off above, the shader's only consumer of the normal it
-	// produces is dead code under those combos -- deliberately left unset rather than
-	// reaching into CPass internals for a value that provably never affects output here.
-	sub.pass->addUniform ("g_EyePosition", &this->getScene ().getCamera ().getEye ());
+	sub.pass->setNormalModelMatrix (&this->m_normalModelMatrix);
 
 	const GLuint program = sub.pass->getProgramID ();
 
@@ -120,6 +119,7 @@ void CModel::setup () {
 	glGenVertexArrays (1, &sub.vao);
 	glGenBuffers (1, &sub.vboPositions);
 	glGenBuffers (1, &sub.vboNormals);
+	glGenBuffers (1, &sub.vboTangents);
 	glGenBuffers (1, &sub.vboUVs);
 	glGenBuffers (1, &sub.ebo);
 
@@ -145,6 +145,17 @@ void CModel::setup () {
 	if (normalLoc >= 0) {
 	    glEnableVertexAttribArray (normalLoc);
 	    glVertexAttribPointer (normalLoc, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
+	}
+
+	glBindBuffer (GL_ARRAY_BUFFER, sub.vboTangents);
+	glBufferData (
+	    GL_ARRAY_BUFFER, static_cast<GLsizeiptr> (subMeshData.tangents.size () * sizeof (float)),
+	    subMeshData.tangents.data (), GL_STATIC_DRAW
+	);
+	const GLint tangentLoc = glGetAttribLocation (program, "a_Tangent4");
+	if (tangentLoc >= 0) {
+	    glEnableVertexAttribArray (tangentLoc);
+	    glVertexAttribPointer (tangentLoc, 4, GL_FLOAT, GL_FALSE, 0, nullptr);
 	}
 
 	glBindBuffer (GL_ARRAY_BUFFER, sub.vboUVs);

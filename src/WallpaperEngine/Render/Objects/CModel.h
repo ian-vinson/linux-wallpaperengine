@@ -46,6 +46,7 @@ private:
 	GLuint vao = 0;
 	GLuint vboPositions = 0;
 	GLuint vboNormals = 0;
+	GLuint vboTangents = 0;
 	GLuint vboUVs = 0;
 	GLuint ebo = 0;
 	GLsizei indexCount = 0;

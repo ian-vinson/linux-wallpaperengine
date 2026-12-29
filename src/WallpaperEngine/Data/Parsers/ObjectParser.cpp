@@ -1181,15 +1181,7 @@ ObjectParser::parseModel3D (const JSON& it, const Project& project, ObjectData b
 	    });
 	}
 
-	// This build has no lighting/reflection/fog system -- force these off regardless of what
-	// the wallpaper's own material JSON requested (generic4.frag defaults LIGHTING and FOG to
-	// 1), so the shader takes its unlit ambient-only path instead of reading uninitialized
-	// per-light-source state. Depth test/write are forced on regardless of the material's own
-	// (usually disabled, painterly-2D-compositing) defaults -- real 3D geometry needs correct
-	// depth sorting between sub-meshes, unlike a flat 2D image stack.
-	pass->combos["LIGHTING"] = 0;
-	pass->combos["REFLECTION"] = 0;
-	pass->combos["FOG"] = 0;
+	// models need correct depth between their parts, whatever the material says
 	pass->depthtest = DepthtestMode_Enabled;
 	pass->depthwrite = DepthwriteMode_Enabled;
 
@@ -1197,6 +1189,7 @@ ObjectParser::parseModel3D (const JSON& it, const Project& project, ObjectData b
 	subMeshes.push_back (Model3DSubMesh {
 	    .positions = sub.positions,
 	    .normals = sub.normals,
+	    .tangents = sub.tangents,
 	    .uvs = sub.uvs,
 	    .indices = sub.indices,
 	});

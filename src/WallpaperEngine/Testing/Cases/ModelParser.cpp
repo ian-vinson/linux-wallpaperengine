@@ -69,6 +69,7 @@ TEST_CASE ("A model with several parts") {
     REQUIRE (model.subMeshes[1].materialPath == "materials/second.json");
     REQUIRE (model.subMeshes[0].positions == std::vector<float> { 0, 1, 2, 1, 2, 3, 2, 3, 4 });
     REQUIRE (model.subMeshes[0].normals == std::vector<float> { 0, 0, 1, 0, 0, 1, 0, 0, 1 });
+    REQUIRE (model.subMeshes[0].tangents == std::vector<float> { 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1 });
     REQUIRE (model.subMeshes[0].uvs == std::vector<float> { 0, 0.25f, 0.5f, 0.25f, 1, 0.25f });
     REQUIRE (model.subMeshes[1].indices == std::vector<uint32_t> { 2, 1, 0 });
 }

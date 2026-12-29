@@ -8,6 +8,7 @@ namespace WallpaperEngine::Data::Parsers {
 struct MdlvSubMesh {
     std::vector<float> positions; // 3 floats per vertex
     std::vector<float> normals; // 3 floats per vertex
+    std::vector<float> tangents; // 4 floats per vertex, the last one is the side of the bitangent
     std::vector<float> uvs; // 2 floats per vertex
     std::vector<uint32_t> indices;
     std::string materialPath;
