@@ -2181,19 +2181,11 @@ void CParticle::updateModelMatrix () {
     }
 
     // the origin counts from the lower left corner, this draws from the middle with y down
-    const auto transform = this->resolveTransform (m_particle);
-    m_transformedOrigin = { transform.origin.x - getScene ().getCamera ().getWidth () / 2.0f,
-			    getScene ().getCamera ().getHeight () / 2.0f - transform.origin.y, transform.origin.z };
-    const glm::vec3 angles = m_particle.angles->value->getVec3 ();
-
-    m_modelMatrix = glm::translate (
-	glm::mat4 (1.0f), m_transformedOrigin + glm::vec3 (this->parallaxShift (m_particle), 0.0f)
-    );
-    // Negate X and Z rotations to account for Y-flipped coordinate system
-    m_modelMatrix = glm::rotate (m_modelMatrix, -transform.angle, glm::vec3 (0, 0, 1));
-    m_modelMatrix = glm::rotate (m_modelMatrix, angles.y, glm::vec3 (0, 1, 0));
-    m_modelMatrix = glm::rotate (m_modelMatrix, -angles.x, glm::vec3 (1, 0, 0));
-    m_modelMatrix = glm::scale (m_modelMatrix, transform.scale);
+    const glm::mat4 flip = glm::scale (glm::mat4 (1.0f), glm::vec3 (1.0f, -1.0f, 1.0f));
+    const glm::vec3 middle (getScene ().getCamera ().getWidth () / -2.0f, getScene ().getCamera ().getHeight () / 2.0f, 0.0f);
+    m_modelMatrix = glm::translate (glm::mat4 (1.0f), middle) * flip * this->worldMatrix (m_particle) * flip;
+    m_transformedOrigin = glm::vec3 (m_modelMatrix[3]);
+    m_modelMatrix[3] += glm::vec4 (this->parallaxShift (m_particle), 0.0f, 0.0f);
     m_modelMatrixInverse = glm::inverse (m_modelMatrix);
 }
 

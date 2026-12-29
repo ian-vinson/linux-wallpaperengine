@@ -169,6 +169,20 @@ glm::vec2 CObject::parallaxShift (const Object& object) const {
 
 glm::mat4 CObject::worldMatrix (const Object& object) const { return this->chainMatrix (object, true); }
 
+glm::mat4 CObject::flatMatrix (const Object& object) const {
+    glm::mat4 world = this->worldMatrix (object);
+    // the depth is only kept from being zero, so there still is an inverse
+    for (int i = 0; i < 4; i++) {
+	world[i].z = i == 2 ? 1.0f : 0.0f;
+    }
+    world[2].x = world[2].y = 0.0f;
+
+    const auto& camera = this->getScene ().getCamera ();
+    const glm::mat4 flip = glm::scale (glm::mat4 (1.0f), glm::vec3 (1.0f, -1.0f, 1.0f));
+    return glm::translate (glm::mat4 (1.0f), glm::vec3 (camera.getWidth () / -2.0f, camera.getHeight () / 2.0f, 0.0f)) * flip
+	* world * flip;
+}
+
 glm::mat4 CObject::parentMatrix (const Object& object) const { return this->chainMatrix (object, false); }
 
 glm::mat4 CObject::chainMatrix (const Object& object, const bool own) const {

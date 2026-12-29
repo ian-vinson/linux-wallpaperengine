@@ -358,28 +358,8 @@ void CText::render () {
     const glm::vec4 color = m_text.color->value->getVec4 ();
     const float alpha = m_text.alpha->value->getFloat ();
 
-    // Compose this object's own origin/scale/angle with its parent chain's (see CObject::
-    // resolveTransform) instead of reading them as absolute scene coordinates -- a nested text
-    // widget's own values are authored relative to its parent, same as CImage already handles.
-    const auto transform = this->resolveTransform (this->getObject ());
-    const glm::vec3 scale = transform.scale;
-    const glm::vec3 origin = transform.origin;
-
-    const float scene_w = getScene ().getCamera ().getWidth ();
-    const float scene_h = getScene ().getCamera ().getHeight ();
-    const glm::vec2 shift = this->parallaxShift (this->getObject ());
-    const glm::vec3 gl_origin = {
-	origin.x - scene_w * 0.5f + shift.x,
-	scene_h * 0.5f - origin.y + shift.y,
-	0.0f,
-    };
-
-    glm::mat4 model = glm::translate (glm::mat4 (1.0f), gl_origin);
-    if (transform.angle != 0.0f) {
-	// Negate to account for the Y-flipped coordinate system, matching CImage's convention.
-	model = glm::rotate (model, -transform.angle, glm::vec3 (0.0f, 0.0f, 1.0f));
-    }
-    model = glm::scale (model, scale);
+    glm::mat4 model = glm::translate (glm::mat4 (1.0f), glm::vec3 (this->parallaxShift (this->getObject ()), 0.0f))
+	* this->flatMatrix (this->getObject ());
     if (!getScene ().getCamera ().isOrthogonal ()) {
 	model = glm::scale (this->worldMatrix (this->getObject ()), glm::vec3 (1.0f, -1.0f, 1.0f));
     }

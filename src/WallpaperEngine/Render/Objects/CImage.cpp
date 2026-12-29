@@ -1365,16 +1365,27 @@ CImage::ResolvedTransform CImage::findPlace () const {
 void CImage::updateScreenSpacePosition () {
     const ResolvedTransform transform = this->updateGeometryBuffers ();
 
-    // Build rotation from angles (already in radians from scene.json — see CParticle.cpp:2119)
-    // Negate X and Z rotations to account for Y-flipped coordinate system (CParticle.cpp:2120)
-    const float angle = transform.angle;
+    // the corners are where they'd be if nothing was turned, so take that away before putting them in their place
     glm::mat4 rotModel = glm::mat4 (1.0f);
-    if (angle != 0.0f) {
-	const glm::vec2 middle = this->m_middle * glm::vec2 (transform.scale);
-	const glm::vec3 origin = this->m_sceneCenter - glm::vec3 (middle.x, -middle.y, 0.0f);
-	rotModel = glm::translate (rotModel, origin);
-	rotModel = glm::rotate (rotModel, -angle, glm::vec3 (0.0f, 0.0f, 1.0f));
-	rotModel = glm::translate (rotModel, -origin);
+    if (!this->isInSpace () && !this->getImage ().model->fullscreen) {
+	const auto divide = [] (const float scale) { return scale != 0.0f ? 1.0f / scale : 1.0f; };
+	const glm::vec3 origin (
+	    transform.origin.x - this->getScene ().getWidth () / 2.0f,
+	    this->getScene ().getHeight () / 2.0f - transform.origin.y, 0.0f
+	);
+	const glm::mat4 turned = glm::translate (
+	    glm::scale (
+		this->flatMatrix (this->getImage ()), glm::vec3 (divide (transform.scale.x), divide (transform.scale.y), 1.0f)
+	    ),
+	    -origin
+	);
+	// most layers aren't, and they must not be a tiny bit off
+	const auto near = [&turned] (const int column, const float most) {
+	    return glm::all (glm::lessThan (glm::abs (turned[column] - glm::mat4 (1.0f)[column]), glm::vec4 (most)));
+	};
+	if (!near (0, 1e-6f) || !near (1, 1e-6f) || !near (3, 1e-2f)) {
+	    rotModel = turned;
+	}
     }
 
     // shaders know the layer and the scene with y up, unlike everything here

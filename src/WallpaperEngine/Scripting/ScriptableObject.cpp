@@ -77,14 +77,10 @@ glm::vec2 ScriptableObject::getAlignmentOffset () const {
 }
 
 glm::mat4 ScriptableObject::getTransformMatrix () const {
+    const glm::mat4 result = this->worldMatrix (this->getObject ());
     if (!this->getScene ().getCamera ().isOrthogonal ()) {
-	return this->worldMatrix (this->getObject ());
+	return result;
     }
-
-    const auto transform = this->resolveTransform (this->getObject ());
-    glm::mat4 result = glm::translate (glm::mat4 (1.0f), transform.origin);
-    result = glm::rotate (result, transform.angle, glm::vec3 (0.0f, 0.0f, 1.0f));
-    result = glm::scale (result, transform.scale);
     return glm::translate (result, glm::vec3 (this->getAlignmentOffset (), 0.0f));
 }
 
@@ -146,17 +142,16 @@ std::optional<glm::vec2> ScriptableObject::findLocalPosition (const glm::vec2& p
 	return std::nullopt;
     }
 
-    const auto transform = this->resolveTransform (this->getObject ());
-    if (transform.scale.x == 0.0f || transform.scale.y == 0.0f) {
+    const glm::mat4 world = this->worldMatrix (this->getObject ());
+    const glm::mat2 axes (world);
+    // something that only shows its edge can't be hit
+    if (std::abs (glm::determinant (axes)) < 1e-9f) {
 	return std::nullopt;
     }
 
     const glm::vec2 shift = this->parallaxShift (this->getObject ());
-    const glm::vec2 away = position - glm::vec2 (transform.origin) - glm::vec2 (shift.x, -shift.y);
-    const float cos = std::cos (transform.angle);
-    const float sin = std::sin (transform.angle);
-    const glm::vec2 turned = glm::vec2 (away.x * cos + away.y * sin, away.y * cos - away.x * sin) / glm::vec2 (transform.scale)
-	- this->findMiddle ();
+    const glm::vec2 away = position - glm::vec2 (world[3]) - glm::vec2 (shift.x, -shift.y);
+    const glm::vec2 turned = glm::inverse (axes) * away - this->findMiddle ();
     const glm::vec2 result (turned.x + size->x / 2.0f, size->y / 2.0f - turned.y);
 
     if (result.x < 0.0f || result.y < 0.0f || result.x > size->x || result.y > size->y) {
