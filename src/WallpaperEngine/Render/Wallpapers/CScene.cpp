@@ -327,14 +327,18 @@ Render::CObject* CScene::createObject (const Object& object) {
 Render::CObject* CScene::dispatchObjectType (const Object& object) {
     Render::CObject* renderObject = nullptr;
 
+    // the setup already has to know, and it can come before the layers that use this one
+    const auto isUsedByOthers = [this, &object] {
+	return std::ranges::any_of (this->getScene ().objects, [&object] (const auto& other) {
+	    return other->id != object.id
+		&& std::ranges::find (other->dependencies, object.id) != other->dependencies.end ();
+	});
+    };
+
     if (object.is<Image> ()) {
 	auto* image = new Objects::CImage (*this, *object.as<Image> ());
 
-	// the setup already has to know, and it can come before the layers that use this one
-	if (std::ranges::any_of (this->getScene ().objects, [&object] (const auto& other) {
-		return other->id != object.id
-		    && std::ranges::find (other->dependencies, object.id) != other->dependencies.end ();
-	    })) {
+	if (isUsedByOthers ()) {
 	    image->setUsedByOthers ();
 	}
 
@@ -342,7 +346,13 @@ Render::CObject* CScene::dispatchObjectType (const Object& object) {
     } else if (object.is<Sound> ()) {
 	renderObject = new Objects::CSound (*this, *object.as<Sound> ());
     } else if (object.is<Text> ()) {
-	renderObject = new Objects::CText (*this, *object.as<Text> ());
+	auto* text = new Objects::CText (*this, *object.as<Text> ());
+
+	if (isUsedByOthers ()) {
+	    text->setUsedByOthers ();
+	}
+
+	renderObject = text;
     } else if (object.is<Particle> ()) {
 	const auto& particleData = *object.as<Particle> ();
 

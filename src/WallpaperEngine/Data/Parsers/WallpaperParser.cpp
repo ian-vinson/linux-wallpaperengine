@@ -1,5 +1,7 @@
 #include "WallpaperParser.h"
 
+#include <set>
+
 #include "ObjectParser.h"
 #include "WallpaperEngine/Data/Model/Project.h"
 #include "WallpaperEngine/Data/Model/Wallpaper.h"
@@ -124,10 +126,19 @@ WebUniquePtr WallpaperParser::parseWeb (const JSON& file, Project& project) {
 
 ObjectList WallpaperParser::parseObjects (const JSON& objects, const Project& project) {
     ObjectList result = {};
+    std::set<int> used;
+
+    for (const auto& cur : objects) {
+	for (const int id : ObjectParser::parseDependencies (cur)) {
+	    if (cur.optional ("id", -1) != id) {
+		used.insert (id);
+	    }
+	}
+    }
 
     for (const auto& cur : objects) {
 	try {
-	    auto obj = ObjectParser::parse (cur, project);
+	    auto obj = ObjectParser::parse (cur, project, used.contains (cur.optional ("id", -1)));
 	    if (obj != nullptr) {
 		result.emplace_back (std::move (obj));
 	    }

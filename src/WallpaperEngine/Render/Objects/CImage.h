@@ -52,6 +52,8 @@ public:
     [[nodiscard]] ScriptableObject& getScriptLayer () override { return this->m_layer != nullptr ? *this->m_layer : *this; }
     /** Whether the picture starts as a copy of what is behind the layer */
     [[nodiscard]] bool hasBackdrop () const { return this->m_backdrop != nullptr; }
+    /** Whether what the scene shows has it too, and not only the picture for others */
+    [[nodiscard]] bool showsBackdrop () const { return this->hasBackdrop () && this->m_passes.size () > 1; }
     /** What is between that copy and the picture */
     void setBackColor (const glm::vec4& color) { this->m_backColor = color; }
     void setMiddle (const glm::vec2& middle) { this->m_middle = middle; }

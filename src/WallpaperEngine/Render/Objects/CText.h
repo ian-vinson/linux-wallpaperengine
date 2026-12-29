@@ -35,6 +35,8 @@ public:
     [[nodiscard]] std::optional<glm::vec2> findSize () override;
     [[nodiscard]] glm::vec2 findMiddle () override;
     [[nodiscard]] const Text& getText () const { return m_text; }
+    /** Others need the picture, also while the text is hidden. Has to be known before the setup */
+    void setUsedByOthers () { m_usedByOthers = true; }
 
 private:
     /** Draws the text again if something about it changed. @return Whether there is something to see */
@@ -59,6 +61,7 @@ private:
     TextStyle m_lastStyle = {};
     glm::vec2 m_lastPadding = {};
 
+    bool m_usedByOthers = false;
     glm::vec2 m_size = {};
     float m_below = 0.0f;
 

@@ -599,7 +599,8 @@ void CImage::arrangePasses () {
 	(*first)->setBlendingMode (BlendingMode_Normal);
     }
 
-    if (this->m_layer != nullptr && hasEffects) {
+    // measured: others get the same picture of a text as its effects
+    if (this->m_layer != nullptr && (hasEffects || this->m_usedByOthers)) {
 	this->m_backdrop = std::make_unique<Backdrop> ();
 	this->m_passes.front ()->setBlendingMode (BlendingMode_Translucent);
     }
@@ -953,8 +954,9 @@ void CImage::aimFinalPass (bool atScene) {
 	if (final.layerPosition == this->m_passSpacePosition) {
 	    this->setPassEffectMatrices (final.pass);
 	}
-	// the picture of the last frame is still in there
-	final.pass->setBlendingMode (BlendingMode_Normal);
+	// the picture of the last frame is still in there, except when what's behind the text was just put there
+	const bool ontoBackdrop = this->m_backdrop != nullptr && this->m_passes.size () == 1;
+	final.pass->setBlendingMode (ontoBackdrop ? BlendingMode_Translucent : BlendingMode_Normal);
 	final.pass->setDepthModes (final.pass->getPass ().depthtest, final.pass->getPass ().depthwrite);
     }
 

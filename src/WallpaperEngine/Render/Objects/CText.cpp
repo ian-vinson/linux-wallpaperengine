@@ -121,6 +121,9 @@ void CText::setup () {
     if (m_text.image != nullptr && m_texture != nullptr) {
 	m_image = std::make_unique<CImage> (getScene (), *m_text.image, *this, m_texture, this->findMiddle ());
 	this->updateImage ();
+	if (m_usedByOthers) {
+	    m_image->setUsedByOthers ();
+	}
 	m_image->setup ();
     }
 }
@@ -302,7 +305,8 @@ glm::vec2 CText::findCorner () const {
 }
 
 void CText::render () {
-    if (!m_text.visible->value->getBool () || !this->ancestorsVisible (m_text) || !this->refresh ()) {
+    const bool shown = m_text.visible->value->getBool () && this->ancestorsVisible (m_text);
+    if ((!shown && !m_usedByOthers) || !this->refresh ()) {
 	return;
     }
     const bool hasBackground = m_text.opaqueBackground->value->getBool ();
@@ -315,10 +319,13 @@ void CText::render () {
 		    : glm::vec4 (0.0f)
 	    );
 	}
-	if (m_image->hasBackdrop () || !hasBackground) {
+	if (!shown || m_image->showsBackdrop () || !hasBackground) {
 	    m_image->render ();
 	    return;
 	}
+    }
+    if (!shown) {
+	return;
     }
     if (m_vao == 0) {
 	this->buildShader ();

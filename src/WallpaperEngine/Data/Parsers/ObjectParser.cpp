@@ -31,7 +31,7 @@ using namespace WallpaperEngine::Data::Model;
     return defaultVal;
 }
 
-ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
+ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project, const bool usedByOthers) {
     const auto imageIt = it.find ("image");
     const auto soundIt = it.find ("sound");
     const auto particleIt = it.find ("particle");
@@ -98,7 +98,7 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
     } else if (hasParticle) {
 	return parseParticle (it, project, std::move (basedata));
     } else if (textIt != it.end ()) {
-	return parseText (it, project, std::move (basedata));
+	return parseText (it, project, std::move (basedata), usedByOthers);
     } else if (cameraIt != it.end () && cameraIt->is_string ()) {
 	return parseCamera (it, project, std::move (basedata));
     } else if (modelIt != it.end () && modelIt->is_string ()) {
@@ -202,12 +202,14 @@ SoundUniquePtr ObjectParser::parseSound (const JSON& it, const Project& project,
     );
 }
 
-ImageUniquePtr ObjectParser::parseTextImage (const JSON& it, const Project& project, const ObjectData& base) {
+ImageUniquePtr ObjectParser::parseTextImage (
+    const JSON& it, const Project& project, const ObjectData& base, const bool usedByOthers
+) {
     const auto effects = it.optional ("effects");
     auto parsed = effects.has_value () ? parseEffects (*effects, project) : std::vector<ImageEffectUniquePtr> {};
     auto blendMode = it.user ("colorBlendMode", project.properties, 0);
 
-    if (parsed.empty () && blendMode->value->getInt () <= 0) {
+    if (parsed.empty () && blendMode->value->getInt () <= 0 && !usedByOthers) {
 	return nullptr;
     }
 
@@ -265,9 +267,10 @@ ImageUniquePtr ObjectParser::parseTextImage (const JSON& it, const Project& proj
     );
 }
 
-TextUniquePtr ObjectParser::parseText (const JSON& it, const Project& project, ObjectData base) {
+TextUniquePtr
+ObjectParser::parseText (const JSON& it, const Project& project, ObjectData base, const bool usedByOthers) {
     try {
-	auto image = parseTextImage (it, project, base);
+	auto image = parseTextImage (it, project, base, usedByOthers);
 
 	return std::make_unique<Text> (
 	    std::move (base),

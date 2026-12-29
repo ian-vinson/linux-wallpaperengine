@@ -15,17 +15,19 @@ using namespace WallpaperEngine::Data::Model;
 
 class ObjectParser {
 public:
-    static ObjectUniquePtr parse (const JSON& it, const Project& project);
+    /** @param usedByOthers Whether another object needs the picture of this one */
+    static ObjectUniquePtr parse (const JSON& it, const Project& project, bool usedByOthers = false);
+    static std::vector<int> parseDependencies (const JSON& it);
 
 private:
-    static std::vector<int> parseDependencies (const JSON& it);
     static SoundUniquePtr parseSound (const JSON& it, const Project& project, ObjectData base);
     static ImageUniquePtr
     parseImage (const JSON& it, const Project& project, ObjectData base, const std::string& image);
     static ParticleUniquePtr parseParticle (const JSON& it, const Project& project, ObjectData base, int depth = 0);
-    static TextUniquePtr parseText (const JSON& it, const Project& project, ObjectData base);
-    /** What draws a text with effects */
-    static ImageUniquePtr parseTextImage (const JSON& it, const Project& project, const ObjectData& base);
+    static TextUniquePtr parseText (const JSON& it, const Project& project, ObjectData base, bool usedByOthers);
+    /** What draws a text with effects, or one that others need the picture of */
+    static ImageUniquePtr
+    parseTextImage (const JSON& it, const Project& project, const ObjectData& base, bool usedByOthers);
     static CameraObjectUniquePtr parseCamera (const JSON& it, const Project& project, ObjectData base);
     static CameraPathQueue parseCameraPaths (const JSON& it, const Project& project);
     static LightObjectUniquePtr parseLight (const JSON& it, const Project& project, ObjectData base, LightType type);
