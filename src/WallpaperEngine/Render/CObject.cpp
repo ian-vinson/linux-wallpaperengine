@@ -57,25 +57,28 @@ int CObject::getId () const { return this->m_object.id; }
 
 const Object& CObject::getObject () const { return this->m_object; }
 
+namespace {
+/** Most kinds of layers have a value of their own that scripts and timelines change */
+glm::vec3 currentScale (const Object& object) {
+    const auto& scale = object.is<Model3D> () ? object.as<Model3D> ()->scale
+	: object.is<Image> ()		      ? object.as<Image> ()->scale
+	: object.is<Text> ()		      ? object.as<Text> ()->scale
+	: object.is<Particle> ()	      ? object.as<Particle> ()->scale
+					      : object.groupScale;
+    return scale->value->getVec3 ();
+}
+
+glm::vec3 currentAngles (const Object& object) {
+    const auto& angles = object.is<Model3D> () ? object.as<Model3D> ()->angles
+	: object.is<Image> ()		       ? object.as<Image> ()->angles
+	: object.is<Particle> ()	       ? object.as<Particle> ()->angles
+					       : object.groupAngles;
+    return angles->value->getVec3 ();
+}
+} // namespace
+
 CObject::ResolvedTransform CObject::localTransform (const Object& object) {
-    glm::vec3 origin = object.origin->value->getVec3 ();
-    glm::vec3 scale = glm::vec3 (1.0f);
-    float angle = 0.0f;
-
-    if (object.is<Image> ()) {
-	const auto* image = object.as<Image> ();
-	scale = image->scale->value->getVec3 ();
-	angle = image->angles->value->getVec3 ().z;
-    } else if (object.is<Text> ()) {
-	const auto* text = object.as<Text> ();
-	scale = text->scale->value->getVec3 ();
-	angle = object.groupAngles->value->getVec3 ().z;
-    } else {
-	scale = object.groupScale->value->getVec3 ();
-	angle = object.groupAngles->value->getVec3 ().z;
-    }
-
-    return { origin, scale, angle };
+    return { object.origin->value->getVec3 (), currentScale (object), currentAngles (object).z };
 }
 
 CObject::ResolvedTransform CObject::resolveTransform (const Object& object) const {
@@ -174,17 +177,8 @@ glm::mat4 CObject::chainMatrix (const Object& object, const bool own) const {
     const Object* current = &object;
 
     for (int depth = 0; depth <= kMaxParentDepth; depth++) {
-	const auto* model = current->is<Model3D> () ? current->as<Model3D> () : nullptr;
-	const auto* image = current->is<Image> () ? current->as<Image> () : nullptr;
-	const auto* text = current->is<Text> () ? current->as<Text> () : nullptr;
-	// the values scripts and timelines change
-	const glm::vec3 scale = (model  ? model->scale
-				 : image ? image->scale
-				 : text  ? text->scale
-					 : current->groupScale)
-				    ->value->getVec3 ();
-	const glm::vec3 angles
-	    = (model ? model->angles : image ? image->angles : current->groupAngles)->value->getVec3 ();
+	const glm::vec3 scale = currentScale (*current);
+	const glm::vec3 angles = currentAngles (*current);
 
 	glm::mat4 local = glm::translate (glm::mat4 (1.0f), current->origin->value->getVec3 ());
 	local = glm::rotate (local, angles.z, glm::vec3 (0.0f, 0.0f, 1.0f));
