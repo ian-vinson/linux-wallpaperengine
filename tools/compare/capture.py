@@ -9,7 +9,7 @@ HOME, runtime folder, D-Bus and Xwayland (web wallpapers need an X display), so 
 Writes DIR/<id>/<name>-<seconds>.png (or <name>.mp4 with --clip), <name>.log and <name>.json. Existing results are kept
 unless --force is given, so an interrupted run can be resumed.
 """
-import argparse, json, os, shutil, signal, subprocess, sys, tempfile, threading, time
+import argparse, contextlib, json, os, shutil, signal, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -185,9 +185,9 @@ def outside(args, name, binary, wallpaper):
         (tmp / "bus.conf").write_text(BUS.format(run=tmp / "run"))
         width, height = args.size
         job = {
-            "name": name, "out": str(out), "times": args.times, "clip": args.clip, "fps": args.fps, "load_timeout": args.load_timeout,
+            "name": name, "sound": args.sound and str(args.sound.resolve()), "out": str(out), "times": args.times, "clip": args.clip, "fps": args.fps, "load_timeout": args.load_timeout,
             "pointer": args.pointer or [width / 2, height / 2],
-            "cmd": [binary, "--silent", "--noautomute", "--no-audio-processing", "--fps", str(args.fps),
+            "cmd": [binary, "--silent", "--noautomute", *(() if args.sound else ("--no-audio-processing",)), "--fps", str(args.fps),
                     "--assets-dir", str(ASSETS), "--window", f"0x0x{width}x{height}", *args.extra, str(WORKSHOP / wallpaper)],
         }
         (tmp / "job.json").write_text(json.dumps(job))
@@ -218,7 +218,9 @@ def outside(args, name, binary, wallpaper):
 def main():
     if sys.argv[1:2] == ["--inside"]:
         private.check()
-        return inside(json.loads(Path(sys.argv[2]).read_text()))
+        job = json.loads(Path(sys.argv[2]).read_text())
+        with private.playing(job["sound"]) if job["sound"] else contextlib.nullcontext():
+            return inside(job)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--engine", action="append", required=True, metavar="NAME=PATH")
@@ -230,6 +232,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=6)
     parser.add_argument("--load-timeout", type=float, default=15)
     parser.add_argument("--extra", action="append", default=[], help="extra engine argument, e.g. --extra=--set-property=x=1")
+    parser.add_argument("--sound", type=Path, help="wav file that plays all the time, in a sound server of the session that nobody hears")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("ids", nargs="+")
     args = parser.parse_args()

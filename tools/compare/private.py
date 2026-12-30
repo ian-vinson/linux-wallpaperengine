@@ -6,10 +6,12 @@ running wallpaper's files) is empty. That also covers programs that work out a w
 
 The real folders come from the user database, because $HOME is one of the things that can be wrong.
 """
+import contextlib
 import os
 import pwd
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 EXIT_CODE = 97
@@ -45,7 +47,7 @@ def check(env=None):
 
 def environment(folder, **extra):
     """An environment for a session that lives in folder, with home and run in it."""
-    drop = ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", *FOLDERS)
+    drop = ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "PULSE_SERVER", "PIPEWIRE_REMOTE", "PIPEWIRE_RUNTIME_DIR", *FOLDERS)
     env = {k: v for k, v in os.environ.items() if k not in drop}
     env.update(HOME=str(folder / "home"), XDG_RUNTIME_DIR=str(folder / "run"), XDG_SESSION_TYPE="wayland",
                **{name: str(folder / "home" / default) for name, default in FOLDERS.items()}, **extra)
@@ -66,3 +68,41 @@ def session(command, env, writable=(), sound=False, **popen):
     # No separate process list: X servers would take the real one's lock in /tmp for a leftover and remove it
     sandbox += ["--die-with-parent", "--"]
     return subprocess.Popen([*sandbox, *command], env=env, start_new_session=True, **popen)
+
+
+@contextlib.contextmanager
+def playing(file):
+    """A sound server of its own for the session, which plays file (wav) over and over into a device nobody hears"""
+    check()
+    os.environ["PULSE_SERVER"] = f"unix:{os.environ['XDG_RUNTIME_DIR']}/pulse/native"
+    started = []
+
+    def run(*command):
+        started.append(subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+
+    def ask(*command):
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            return subprocess.run(["pactl", *command], capture_output=True, timeout=5).returncode == 0
+        return False
+
+    try:
+        run("pipewire")
+        time.sleep(0.5)
+        run("wireplumber", "-p", "policy")  # this profile leaves the real devices alone
+        run("pipewire-pulse")
+        # each one can fail while the servers are still finding each other
+        for command in (("info",), ("load-module", "module-null-sink", "sink_name=test", "rate=48000"),
+                        ("set-default-sink", "test")):
+            deadline = time.monotonic() + 10
+            while not ask(*command):
+                if time.monotonic() > deadline:
+                    raise RuntimeError(f"the private sound server did not take {' '.join(command)}")
+                time.sleep(0.2)
+        run("sh", "-c", 'while paplay --device=test "$0"; do :; done', str(file))
+        yield
+    finally:
+        for process in reversed(started):
+            process.terminate()
+        for process in started:
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(3)

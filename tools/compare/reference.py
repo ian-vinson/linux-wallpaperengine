@@ -15,7 +15,7 @@ it is started, told to open a wallpaper in a window, and that window is recorded
 Writes DIR/<id>/ref-<seconds>.png, ref.mp4 and ref.json, which has the time of every frame of the clip. Each run handles all IDs in one session;
 finished ones are kept, so a crash only costs the wallpaper that was being recorded.
 """
-import argparse, json, os, shutil, signal, subprocess, sys, tempfile, threading, time
+import argparse, contextlib, json, os, shutil, signal, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 import capture
@@ -177,10 +177,13 @@ def inside(job):
 def main():
     if sys.argv[1:2] == ["--inside"]:
         private.check()
-        return inside(json.loads(Path(sys.argv[2]).read_text()))
+        job = json.loads(Path(sys.argv[2]).read_text())
+        with private.playing(job["sound"]) if job["sound"] else contextlib.nullcontext():
+            return inside(job)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--copy", type=Path, required=True)
+    parser.add_argument("--sound", type=Path, help="wav file that plays all the time, in a sound server of the session that nobody hears")
     parser.add_argument("--proton", type=Path, default=STEAM / "steamapps/common/Proton - Experimental")
     parser.add_argument("--times", type=lambda s: sorted(float(x) for x in s.split(",")), default=[1.0, 4.0, 8.0])
     parser.add_argument("--size", type=lambda s: [int(x) for x in s.split("x")], default=[1280, 720])
@@ -213,7 +216,7 @@ def main():
             (tmp / "home/.steam" / link.name).symlink_to(link)
         (tmp / "bus.conf").write_text(capture.BUS.format(run=tmp / "run"))
         (tmp / "job.json").write_text(json.dumps({
-            "tmp": str(tmp), "out": str(args.out), "copy": str(args.copy), "proton": str(args.proton), "steam": str(STEAM),
+            "tmp": str(tmp), "sound": args.sound and str(args.sound.resolve()), "out": str(args.out), "copy": str(args.copy), "proton": str(args.proton), "steam": str(STEAM),
             "size": args.size, "times": args.times, "clip": args.clip, "rate": args.rate, "load_timeout": args.load_timeout,
             "ids": ids, "own": list(own), "moves": args.moves, "versions": versions}))
         session = tmp / "session"
