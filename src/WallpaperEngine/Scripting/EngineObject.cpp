@@ -21,7 +21,23 @@ JSValue engine_set_value (JSContext* ctx, JSValueConst this_val, int argc, JSVal
 }
 
 JSValue engine_open_user_shortcut (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
-    return JS_UNDEFINED;
+    JSClassID classId = 0;
+    const auto* engine = static_cast<EngineObject*> (JS_GetAnyOpaque (this_val, &classId));
+
+    if (engine == nullptr) {
+	return JS_ThrowTypeError (ctx, "invalid receiver for openUserShortcut");
+    }
+
+    const char* name = argc > 0 ? JS_ToCString (ctx, argv[0]) : nullptr;
+
+    if (name == nullptr) {
+	return argc > 0 ? JS_EXCEPTION : JS_ThrowTypeError (ctx, "openUserShortcut needs the name of an option");
+    }
+
+    const bool opened = engine->getEngine ().openUserShortcut (name);
+    JS_FreeCString (ctx, name);
+
+    return opened ? JS_UNDEFINED : JS_ThrowTypeError (ctx, "openUserShortcut works once for every click");
 }
 
 JSValue engine_get_frametime (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {

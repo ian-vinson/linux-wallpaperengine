@@ -17,6 +17,7 @@
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "WallpaperEngine/Data/Model/DynamicValue.h"
@@ -139,6 +140,16 @@ public:
     /** Calls a function of the running script every time the animation of a puppet reaches its end */
     void addEndedCallback (const ScriptableObject& object, size_t animationLayer, JSValueConst callback);
 
+    /**
+     * Notes that a script wants to open what the user chose for one of the wallpaper's shortcuts. Never opens anything
+     *
+     * @param name of the option
+     * @return false if no click is being handled, or it has opened one already
+     */
+    bool openUserShortcut (const std::string& name);
+    /** The names since the last call */
+    std::vector<std::string> takeOpenedShortcuts () { return std::exchange (this->m_openedShortcuts, {}); }
+
     const SceneObject& getSceneObject () const { return *m_sceneObject; }
     const JSObjectAdapters& getAdapters () const { return m_adapters; }
     const Render::Wallpapers::CScene& getScene () const { return m_scene; }
@@ -226,6 +237,9 @@ private:
     std::function<void ()> m_unregisterAlbumArtUpdateCallback;
 
     bool m_cursorLeftDownLast = false;
+    /** While scripts are told about a click that hasn't opened a shortcut yet */
+    bool m_mayOpenShortcut = false;
+    std::vector<std::string> m_openedShortcuts = {};
     glm::vec3 m_cursorWorldPositionLast = {};
 
     JSObjectAdapters m_adapters;

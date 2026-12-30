@@ -20,6 +20,7 @@ An answer has `"ok": true`, or `"ok": false` with a `code` and an `error` for pe
 |---|---|
 | `name`, `version` | Which engine this is |
 | `protocol`, `commands` | The same as in the answer to `status` |
+| `events` | The events it can send, see below |
 | `options` | Every command line option |
 | `choices` | The values allowed for some of the options |
 
@@ -73,6 +74,7 @@ An event has an `event` instead of `ok`.
 | `event` | Fields | When |
 |---|---|---|
 | `connected` | `connected`: `x`, `y`, `width` and `height` of every monitor by name, with or without a wallpaper | A monitor comes, goes, moves or changes size (Wayland only) |
+| `shortcut` | `screen`, `name` | Somebody clicked something in a scene that opens a `usershortcut` option, at most once for every click. `name` is the option. The engine never opens anything: only open what the user chose for it, never the value in `project.json` |
 
 ## Codes
 

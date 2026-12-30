@@ -23,6 +23,9 @@ constexpr auto CONTROL_COMMANDS = std::to_array<const char*> (
     { "status", "set-wallpaper", "set-properties", "set-display", "set-playback", "pointer", "subscribe" }
 );
 
+/** Everything a client can be told about */
+constexpr auto CONTROL_EVENTS = std::to_array<const char*> ({ "connected", "shortcut" });
+
 class ControlSocket {
 public:
     /** Handles one request. Requests without an answer (like pointer movement) return nothing */

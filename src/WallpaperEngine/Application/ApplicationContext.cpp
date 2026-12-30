@@ -292,6 +292,7 @@ static nlohmann::json describeCapabilities (const std::string& help) {
 	{ "version", ENGINE_VERSION },
 	{ "protocol", CONTROL_PROTOCOL },
 	{ "commands", CONTROL_COMMANDS },
+	{ "events", CONTROL_EVENTS },
 	{ "options", options },
 	{ "choices",
 	  { { "--hwdec", HWDEC_CHOICES }, { "--scaling", SCALING_CHOICES }, { "--clamp", CLAMP_CHOICES } } },

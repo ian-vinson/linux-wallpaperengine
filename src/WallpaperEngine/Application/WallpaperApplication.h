@@ -162,6 +162,8 @@ private:
     void applyAudio ();
     /** Tells clients of the control socket when screens come, go, move or change size */
     void announceScreens ();
+    /** Tells clients of the control socket which shortcuts were clicked. What they open is up to them */
+    void announceShortcuts ();
     /**
      * @return The answer to the request, see docs/CONTROL_SOCKET.md
      */

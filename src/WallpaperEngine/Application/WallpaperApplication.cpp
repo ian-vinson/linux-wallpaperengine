@@ -510,6 +510,18 @@ void WallpaperApplication::announceScreens () {
     );
 }
 
+void WallpaperApplication::announceShortcuts () {
+    for (const auto& [screen, wallpaper] : this->m_renderContext->getWallpapers ()) {
+	if (!wallpaper->is<Render::Wallpapers::CScene> ()) {
+	    continue;
+	}
+
+	for (const auto& name : wallpaper->as<Render::Wallpapers::CScene> ()->getScriptEngine ().takeOpenedShortcuts ()) {
+	    this->m_controlSocket->broadcast ({ { "event", "shortcut" }, { "screen", screen }, { "name", name } });
+	}
+    }
+}
+
 std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const nlohmann::json& request) {
     const auto failure = [] (const std::string& code, const std::string& message) -> nlohmann::json {
 	return { { "ok", false }, { "code", code }, { "error", message } };
@@ -1409,6 +1421,7 @@ void WallpaperApplication::render () {
     if (this->m_controlSocket) {
 	this->m_controlSocket->poll ();
 	this->announceScreens ();
+	this->announceShortcuts ();
     }
 
     static time_t seconds;

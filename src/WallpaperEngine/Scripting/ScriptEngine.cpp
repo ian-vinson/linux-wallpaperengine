@@ -820,6 +820,8 @@ void ScriptEngine::dispatchCursorEvents () {
     this->m_cursorLeftDownLast = leftDown;
     this->m_cursorWorldPositionLast = position;
 
+    bool mayOpenShortcut = released;
+
     // measured in the real program: every layer under the pointer gets these, even if it's covered or hidden. Layers
     // can also move away from a pointer that stands still
     for (auto& [key, module] : this->m_scriptModules) {
@@ -857,9 +859,21 @@ void ScriptEngine::dispatchCursorEvents () {
 	}
 	if (released) {
 	    send ("cursorUp");
+	    this->m_mayOpenShortcut = mayOpenShortcut;
 	    send ("cursorClick");
+	    // layers can cover each other, but it's still only one click
+	    mayOpenShortcut = std::exchange (this->m_mayOpenShortcut, false);
 	}
     }
+}
+
+bool ScriptEngine::openUserShortcut (const std::string& name) {
+    if (!std::exchange (this->m_mayOpenShortcut, false)) {
+	return false;
+    }
+
+    this->m_openedShortcuts.push_back (name);
+    return true;
 }
 
 void ScriptEngine::notifyMediaUpdate (const Media::MediaSource::MediaInfo& media) {
