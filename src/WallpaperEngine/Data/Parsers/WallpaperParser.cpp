@@ -76,8 +76,8 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
                 .preview = general.optional ("camerapreview", false),
                 .bloom = {
                     .enabled = general.user ("bloom", properties, false),
-                    .strength = general.user ("bloomstrength", properties, 0.0f),
-                    .threshold = general.user ("bloomthreshold", properties, 0.0f),
+                    .strength = general.user ("bloomstrength", properties, 2.0f),
+                    .threshold = general.user ("bloomthreshold", properties, 0.65f),
                     .hdr = general.user ("hdr", properties, false)->value->getBool (),
                     .hdrStrength = general.user ("bloomhdrstrength", properties, 2.0f),
                     .hdrThreshold = general.user ("bloomhdrthreshold", properties, 1.0f),
