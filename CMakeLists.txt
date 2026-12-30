@@ -643,6 +643,7 @@ if(BUILD_TESTING)
         src/WallpaperEngine/Testing/Cases/CameraPaths.cpp
         src/WallpaperEngine/Testing/Cases/CameraShake.cpp
         src/WallpaperEngine/Testing/Cases/CameraPerspective.cpp
+        src/WallpaperEngine/Testing/Cases/ScriptColors.cpp
         src/WallpaperEngine/Testing/Cases/ControlSocket.cpp
         src/WallpaperEngine/Testing/Cases/DisplaySettings.cpp
         src/WallpaperEngine/Testing/Cases/Transitions.cpp

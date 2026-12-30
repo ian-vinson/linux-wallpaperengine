@@ -1,13 +1,38 @@
 #include "ColorModule.h"
 
+#include <algorithm>
+#include <glm/common.hpp>
+
 #include "WallpaperEngine/Data/Utils/ScopeGuard.h"
 #include "WallpaperEngine/Scripting/ScriptEngine.h"
 
 using namespace WallpaperEngine::Scripting::Modules;
 using WallpaperEngine::Data::Utils::ScopeGuard;
 
-#define min_f(a, b, c) (fminf (a, fminf (b, c)))
-#define max_f(a, b, c) (fmaxf (a, fmaxf (b, c)))
+// measured: hues go around once from 0 to 1, and any number of times
+glm::dvec3 ColorModule::toHsv (const glm::dvec3& rgb) {
+    const double most = std::max ({ rgb.r, rgb.g, rgb.b });
+    const double range = most - std::min ({ rgb.r, rgb.g, rgb.b });
+    if (range <= 0.0) {
+	return { 0.0, 0.0, most };
+    }
+
+    double sixth = 0.0;
+    if (most == rgb.r) {
+	sixth = (rgb.g - rgb.b) / range;
+    } else if (most == rgb.g) {
+	sixth = 2.0 + (rgb.b - rgb.r) / range;
+    } else {
+	sixth = 4.0 + (rgb.r - rgb.g) / range;
+    }
+    return { glm::fract (sixth / 6.0), range / most, most };
+}
+
+glm::dvec3 ColorModule::toRgb (const glm::dvec3& hsv) {
+    // every color is strongest at its own hue, and gone two sixths away from it
+    const glm::dvec3 away = glm::abs (glm::fract (hsv.x - glm::dvec3 (0.0, 1.0, 2.0) / 3.0 + 0.5) - 0.5) * 6.0;
+    return hsv.z * (1.0 - hsv.y * glm::clamp (away - 1.0, 0.0, 1.0));
+}
 
 static uint32_t ColorModuleInstanceId = 0;
 std::map<uint32_t, ColorModule&> colorModules;
@@ -37,35 +62,7 @@ JSValue wecolor_rgb2hsv (JSContext* ctx, JSValueConst this_val, int argc, JSValu
     JS_ToFloat64 (ctx, &yVal, y);
     JS_ToFloat64 (ctx, &zVal, z);
 
-    // conversion code from https://gist.github.com/yoggy/8999625
-    float h, s, v; // h:0-360.0, s:0.0-1.0, v:0.0-1.0
-
-    float max = max_f (xVal, yVal, zVal);
-    float min = min_f (xVal, yVal, zVal);
-
-    v = max;
-
-    if (max == 0.0f) {
-	s = 0;
-	h = 0;
-    } else if (max - min == 0.0f) {
-	s = 0;
-	h = 0;
-    } else {
-	s = (max - min) / max;
-
-	if (max == xVal) {
-	    h = 60 * ((yVal - zVal) / (max - min)) + 0;
-	} else if (max == yVal) {
-	    h = 60 * ((zVal - xVal) / (max - min)) + 120;
-	} else {
-	    h = 60 * ((xVal - yVal) / (max - min)) + 240;
-	}
-    }
-
-    if (h < 0) {
-	h += 360.0f;
-    }
+    const glm::dvec3 hsv = ColorModule::toHsv ({ xVal, yVal, zVal });
 
     const auto it = colorModules.find (magic);
 
@@ -75,9 +72,9 @@ JSValue wecolor_rgb2hsv (JSContext* ctx, JSValueConst this_val, int argc, JSValu
 
     JSValue value = it->second.getEngine ().getAdapters ().vec3->instantiate ();
 
-    JS_SetPropertyStr (ctx, value, "x", JS_NewFloat64 (ctx, h));
-    JS_SetPropertyStr (ctx, value, "y", JS_NewFloat64 (ctx, s));
-    JS_SetPropertyStr (ctx, value, "z", JS_NewFloat64 (ctx, v));
+    JS_SetPropertyStr (ctx, value, "x", JS_NewFloat64 (ctx, hsv.x));
+    JS_SetPropertyStr (ctx, value, "y", JS_NewFloat64 (ctx, hsv.y));
+    JS_SetPropertyStr (ctx, value, "z", JS_NewFloat64 (ctx, hsv.z));
 
     return value;
 }
@@ -107,38 +104,7 @@ JSValue wecolor_hsv2rgb (JSContext* ctx, JSValueConst this_val, int argc, JSValu
     JS_ToFloat64 (ctx, &yVal, y);
     JS_ToFloat64 (ctx, &zVal, z);
 
-    // conversion code from https://gist.github.com/yoggy/8999625
-    float r, g, b; // 0.0-1.0
-
-    int hi = (int)(xVal / 60.0f) % 6;
-    float f = (xVal / 60.0f) - hi;
-    float p = zVal * (1.0f - yVal);
-    float q = zVal * (1.0f - yVal * f);
-    float t = zVal * (1.0f - yVal * (1.0f - f));
-
-    switch (hi) {
-	case 0:
-	    r = zVal, g = t, b = p;
-	    break;
-	case 1:
-	    r = q, g = zVal, b = p;
-	    break;
-	case 2:
-	    r = p, g = zVal, b = t;
-	    break;
-	case 3:
-	    r = p, g = q, b = zVal;
-	    break;
-	case 4:
-	    r = t, g = p, b = zVal;
-	    break;
-	case 5:
-	    r = zVal, g = p, b = q;
-	    break;
-	default:
-	    r = 0, g = 0, b = 0;
-	    break;
-    }
+    const glm::dvec3 rgb = ColorModule::toRgb ({ xVal, yVal, zVal });
 
     const auto it = colorModules.find (magic);
 
@@ -148,9 +114,9 @@ JSValue wecolor_hsv2rgb (JSContext* ctx, JSValueConst this_val, int argc, JSValu
 
     JSValue value = it->second.getEngine ().getAdapters ().vec3->instantiate ();
 
-    JS_SetPropertyStr (ctx, value, "x", JS_NewFloat64 (ctx, r));
-    JS_SetPropertyStr (ctx, value, "y", JS_NewFloat64 (ctx, g));
-    JS_SetPropertyStr (ctx, value, "z", JS_NewFloat64 (ctx, b));
+    JS_SetPropertyStr (ctx, value, "x", JS_NewFloat64 (ctx, rgb.x));
+    JS_SetPropertyStr (ctx, value, "y", JS_NewFloat64 (ctx, rgb.y));
+    JS_SetPropertyStr (ctx, value, "z", JS_NewFloat64 (ctx, rgb.z));
 
     return value;
 }
