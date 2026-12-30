@@ -1,4 +1,6 @@
 #include "CFBO.h"
+
+#include <algorithm>
 #include "WallpaperEngine/Logging/Log.h"
 #include <utility>
 
@@ -24,10 +26,27 @@ GLint internalFormat (const TextureFormat format) {
 }
 } // namespace
 
+namespace {
+/** Layers can be smaller than a pixel or bigger than the graphics card allows, that must not end the whole scene */
+uint32_t possibleSize (const uint32_t size) {
+    static const auto most = [] {
+	GLint value = 0;
+	glGetIntegerv (GL_MAX_TEXTURE_SIZE, &value);
+	return static_cast<uint32_t> (std::max (value, 1024));
+    }();
+
+    return std::clamp (size, 1u, most);
+}
+} // namespace
+
 CFBO::CFBO (
     std::string name, const TextureFormat format, const uint32_t flags, const float scale, uint32_t realWidth,
     uint32_t realHeight, uint32_t textureWidth, uint32_t textureHeight, const glm::vec4& clearColor
 ) : m_scale (scale), m_name (std::move (name)), m_format (format), m_flags (flags), m_clearColor (clearColor) {
+    for (auto* size : { &realWidth, &realHeight, &textureWidth, &textureHeight }) {
+	*size = possibleSize (*size);
+    }
+
     // Unlike resize(), this used to leave its own new FBO/texture permanently bound with
     // nothing restoring whatever was bound before -- across many CFBOs built back-to-back
     // during one wallpaper's construction that self-corrects (each ctor rebinds immediately),
@@ -326,6 +345,10 @@ float CFBO::getSpritesheetDuration () const {
 }
 
 void CFBO::resize (uint32_t realWidth, uint32_t realHeight, uint32_t textureWidth, uint32_t textureHeight) {
+    for (auto* size : { &realWidth, &realHeight, &textureWidth, &textureHeight }) {
+	*size = possibleSize (*size);
+    }
+
     if (this->m_resolution.x == static_cast<float> (textureWidth)
 	&& this->m_resolution.y == static_cast<float> (textureHeight)
 	&& this->m_resolution.z == static_cast<float> (realWidth)
