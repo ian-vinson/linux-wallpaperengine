@@ -116,6 +116,7 @@ CFBO::CFBO (
 }
 
 CFBO::~CFBO () {
+    this->deleteSamples ();
     // free opengl texture and framebuffer
     glDeleteTextures (1, &this->m_texture);
     glDeleteFramebuffers (1, &this->m_framebuffer);
@@ -181,6 +182,91 @@ void CFBO::addDepthbuffer () {
     glBindFramebuffer (GL_FRAMEBUFFER, previousFramebuffer);
 }
 
+void CFBO::beginSamples (const int samples) {
+    if (samples <= 1) {
+	return;
+    }
+
+    const glm::ivec3 wanted = { static_cast<int> (this->m_resolution.x), static_cast<int> (this->m_resolution.y), samples };
+    if (this->m_samplesSize != wanted) {
+	GLint previousFramebuffer = 0;
+	GLint previousRenderbuffer = 0;
+	glGetIntegerv (GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
+	glGetIntegerv (GL_RENDERBUFFER_BINDING, &previousRenderbuffer);
+
+	this->deleteSamples ();
+	this->m_samplesSize = wanted;
+	glGenFramebuffers (1, &this->m_samplesFramebuffer);
+	glGenRenderbuffers (2, this->m_samplesBuffers);
+	glBindFramebuffer (GL_FRAMEBUFFER, this->m_samplesFramebuffer);
+
+	const auto attach = [&] (const GLuint buffer, const GLint format, const GLenum attachment) {
+	    glBindRenderbuffer (GL_RENDERBUFFER, buffer);
+	    glRenderbufferStorageMultisample (GL_RENDERBUFFER, samples, format, wanted.x, wanted.y);
+	    glFramebufferRenderbuffer (GL_FRAMEBUFFER, attachment, GL_RENDERBUFFER, buffer);
+	};
+	attach (this->m_samplesBuffers[0], internalFormat (this->m_format), GL_COLOR_ATTACHMENT0);
+	attach (this->m_samplesBuffers[1], GL_DEPTH_COMPONENT24, GL_DEPTH_ATTACHMENT);
+	const bool complete = glCheckFramebufferStatus (GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+
+	glBindRenderbuffer (GL_RENDERBUFFER, previousRenderbuffer);
+	glBindFramebuffer (GL_FRAMEBUFFER, previousFramebuffer);
+
+	if (!complete) {
+	    // the size stays, so this isn't tried again for every frame
+	    this->deleteSamples ();
+	    this->m_samplesSize = wanted;
+	    sLog.error ("Cannot draw with ", samples, " samples, edges won't be smooth");
+	}
+    }
+    this->m_drawingSamples = this->m_samplesFramebuffer != GL_NONE;
+}
+
+void CFBO::endSamples () {
+    if (this->m_drawingSamples) {
+	this->resolve (GL_COLOR_BUFFER_BIT);
+	this->m_drawingSamples = false;
+    }
+}
+
+bool CFBO::hasSamples () const { return this->m_drawingSamples; }
+
+void CFBO::markChanged () const { this->m_changed = GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT; }
+
+void CFBO::resolve (const GLbitfield what) const {
+    if ((this->m_changed & what) == 0) {
+	return;
+    }
+    this->m_changed &= ~what;
+
+    GLint previousRead = 0;
+    GLint previousDraw = 0;
+    glGetIntegerv (GL_READ_FRAMEBUFFER_BINDING, &previousRead);
+    glGetIntegerv (GL_DRAW_FRAMEBUFFER_BINDING, &previousDraw);
+    const GLboolean scissor = glIsEnabled (GL_SCISSOR_TEST);
+
+    const int width = this->m_samplesSize.x;
+    const int height = this->m_samplesSize.y;
+    glDisable (GL_SCISSOR_TEST);
+    glBindFramebuffer (GL_READ_FRAMEBUFFER, this->m_samplesFramebuffer);
+    glBindFramebuffer (GL_DRAW_FRAMEBUFFER, this->m_framebuffer);
+    glBlitFramebuffer (0, 0, width, height, 0, 0, width, height, what, GL_NEAREST);
+
+    if (scissor) {
+	glEnable (GL_SCISSOR_TEST);
+    }
+    glBindFramebuffer (GL_READ_FRAMEBUFFER, previousRead);
+    glBindFramebuffer (GL_DRAW_FRAMEBUFFER, previousDraw);
+}
+
+void CFBO::deleteSamples () {
+    glDeleteFramebuffers (1, &this->m_samplesFramebuffer);
+    glDeleteRenderbuffers (2, this->m_samplesBuffers);
+    this->m_samplesFramebuffer = GL_NONE;
+    this->m_samplesBuffers[0] = this->m_samplesBuffers[1] = GL_NONE;
+    this->m_samplesSize = {};
+}
+
 const std::string& CFBO::getName () const { return this->m_name; }
 
 const float& CFBO::getScale () const { return this->m_scale; }
@@ -189,11 +275,25 @@ TextureFormat CFBO::getFormat () const { return this->m_format; }
 
 uint32_t CFBO::getFlags () const { return this->m_flags; }
 
-GLuint CFBO::getFramebuffer () const { return this->m_framebuffer; }
+GLuint CFBO::getFramebuffer () const {
+    // whoever asks for it is going to draw into it
+    this->markChanged ();
+    return this->m_drawingSamples ? this->m_samplesFramebuffer : this->m_framebuffer;
+}
 
-GLuint CFBO::getDepthbuffer () const { return this->m_depthbuffer; }
+GLuint CFBO::getDepthbuffer () const {
+    if (this->m_drawingSamples && this->m_depthbuffer != GL_NONE) {
+	this->resolve (GL_DEPTH_BUFFER_BIT);
+    }
+    return this->m_depthbuffer;
+}
 
-GLuint CFBO::getTextureID (uint32_t imageIndex) const { return this->m_texture; }
+GLuint CFBO::getTextureID (uint32_t imageIndex) const {
+    if (this->m_drawingSamples) {
+	this->resolve (GL_COLOR_BUFFER_BIT);
+    }
+    return this->m_texture;
+}
 
 uint32_t CFBO::getTextureWidth (uint32_t imageIndex) const { return this->m_resolution.x; }
 

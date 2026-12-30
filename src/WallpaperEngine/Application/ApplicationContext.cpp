@@ -275,6 +275,10 @@ ApplicationContext::ApplicationContext (int argc, char* argv[]) : m_argc (argc),
 constexpr std::array HWDEC_CHOICES = { "auto", "nvdec-copy", "vaapi-copy", "no" };
 constexpr std::array SCALING_CHOICES = { "stretch", "fit", "fill", "original", "default" };
 constexpr std::array CLAMP_CHOICES = { "clamp", "border", "repeat" };
+constexpr std::array MSAA_CHOICES = { "none", "x2", "x4", "x8" };
+constexpr std::array TEXTURE_RESOLUTION_CHOICES = { "full", "half" };
+constexpr std::array POST_PROCESSING_CHOICES = { "disabled", "enabled", "ultra" };
+constexpr std::array REFLECTIONS_CHOICES = { "on", "off" };
 
 /**
  * @param help The text of --help, which always has all the options
@@ -295,7 +299,13 @@ static nlohmann::json describeCapabilities (const std::string& help) {
 	{ "events", CONTROL_EVENTS },
 	{ "options", options },
 	{ "choices",
-	  { { "--hwdec", HWDEC_CHOICES }, { "--scaling", SCALING_CHOICES }, { "--clamp", CLAMP_CHOICES } } },
+	  { { "--hwdec", HWDEC_CHOICES },
+	    { "--scaling", SCALING_CHOICES },
+	    { "--clamp", CLAMP_CHOICES },
+	    { "--msaa", MSAA_CHOICES },
+	    { "--texture-resolution", TEXTURE_RESOLUTION_CHOICES },
+	    { "--post-processing", POST_PROCESSING_CHOICES },
+	    { "--reflections", REFLECTIONS_CHOICES } } },
     };
 }
 
@@ -728,6 +738,39 @@ void ApplicationContext::loadSettingsFromArgv () {
 	.help ("Selects the libmpv hardware decoder (auto, nvdec-copy, vaapi-copy, or no). Default: auto")
 	.choices (HWDEC_CHOICES[0], HWDEC_CHOICES[1], HWDEC_CHOICES[2], HWDEC_CHOICES[3])
 	.store_into (this->settings.render.hwdec);
+
+    performanceGroup.add_argument ("--msaa")
+	.help ("Smooths the edges in scenes with 3D models: none, x2, x4 or x8. Default: none")
+	.choices (MSAA_CHOICES[0], MSAA_CHOICES[1], MSAA_CHOICES[2], MSAA_CHOICES[3])
+	.action ([this] (const std::string& value) -> void {
+	    this->settings.render.quality.samples = value == MSAA_CHOICES[0] ? 1 : value.back () - '0';
+	});
+
+    performanceGroup.add_argument ("--texture-resolution")
+	.help ("half loads the textures of scenes at half their size, which needs less graphics memory. Default: full")
+	.choices (TEXTURE_RESOLUTION_CHOICES[0], TEXTURE_RESOLUTION_CHOICES[1])
+	.action ([this] (const std::string& value) -> void {
+	    this->settings.render.quality.halfTextures = value == TEXTURE_RESOLUTION_CHOICES[1];
+	});
+
+    performanceGroup.add_argument ("--post-processing")
+	.help (
+	    "The glow around bright things in scenes: disabled, enabled (always the simple one) or ultra (HDR where the "
+	    "scene has it). Default: ultra"
+	)
+	.choices (POST_PROCESSING_CHOICES[0], POST_PROCESSING_CHOICES[1], POST_PROCESSING_CHOICES[2])
+	.action ([this] (const std::string& value) -> void {
+	    this->settings.render.quality.glow = value == POST_PROCESSING_CHOICES[0] ? GlowLevel::Off
+		: value == POST_PROCESSING_CHOICES[1]				    ? GlowLevel::Plain
+										    : GlowLevel::Bright;
+	});
+
+    performanceGroup.add_argument ("--reflections")
+	.help ("Whether things in scenes can reflect what is around them: on or off. Default: on")
+	.choices (REFLECTIONS_CHOICES[0], REFLECTIONS_CHOICES[1])
+	.action ([this] (const std::string& value) -> void {
+	    this->settings.render.quality.reflections = value == REFLECTIONS_CHOICES[0];
+	});
 
     performanceGroup.add_argument ("--no-fullscreen-pause")
 	.help ("Prevents the background pausing when an app is fullscreen")

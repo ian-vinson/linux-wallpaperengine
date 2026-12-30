@@ -1,5 +1,6 @@
 #pragma once
 
+#include <glm/vec3.hpp>
 #include <string>
 
 #include "TextureProvider.h"
@@ -52,10 +53,35 @@ public:
     /** Exchanges the pictures of both, everyone who uses one of them gets the other picture */
     void swap (CFBO& other);
 
+    /**
+     * Everything drawn until endSamples has smooth edges. Whoever asks for the texture or the depth before that gets what
+     * was drawn so far
+     *
+     * @param samples How many points of every pixel are drawn, 1 changes nothing
+     */
+    void beginSamples (int samples);
+    void endSamples ();
+    [[nodiscard]] bool hasSamples () const;
+    /** Has to be called after drawing into it if its texture was asked for since getFramebuffer */
+    void markChanged () const;
+
     /** Adds a texture with the depth, so near things hide the ones behind them. Only 3D scenes need it. */
     void addDepthbuffer ();
 
 private:
+    /** Brings what was drawn with samples into the texture, or the depth into the other one */
+    void resolve (GLbitfield what) const;
+    void deleteSamples ();
+
+    /** What was drawn since the samples were brought into the textures: that takes time, so it's only done when needed */
+    mutable GLbitfield m_changed = 0;
+
+    /** What is drawn into as long as there are samples: the framebuffer, its colors and its depth */
+    GLuint m_samplesFramebuffer = GL_NONE;
+    GLuint m_samplesBuffers[2] = {};
+    /** The size and number of samples these have */
+    glm::ivec3 m_samplesSize = {};
+    bool m_drawingSamples = false;
     GLuint m_framebuffer = GL_NONE;
     GLuint m_depthbuffer = GL_NONE;
     GLuint m_texture = GL_NONE;

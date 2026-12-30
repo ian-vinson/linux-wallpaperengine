@@ -71,6 +71,8 @@ private:
      * Calculate's texture's resolution vec4
      */
     void setupResolution ();
+    /** @return Whether the biggest version of an image is left out */
+    [[nodiscard]] bool startsSmaller (uint32_t image) const;
     /**
      * Determines the texture's internal storage format
      */

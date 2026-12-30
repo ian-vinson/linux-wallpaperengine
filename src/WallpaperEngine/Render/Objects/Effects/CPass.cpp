@@ -154,7 +154,10 @@ void CPass::setupRenderFramebuffer () const {
 	    glBlendFunc (GL_ONE, GL_ONE_MINUS_SRC_COLOR);
 	    break;
 	case BlendingMode_AlphaToCoverage:
-	    // the shader leaves out what can't be seen
+	    // the shader leaves out what can't be seen. With samples it's as many of them as it can be seen
+	    if (this->m_drawTo->hasSamples ()) {
+		glEnable (GL_SAMPLE_ALPHA_TO_COVERAGE);
+	    }
 	case BlendingMode_Normal:
 	    glEnable (GL_BLEND);
 	    glBlendFuncSeparate (GL_ONE, GL_ZERO, GL_ONE, GL_ZERO);
@@ -500,6 +503,7 @@ void CPass::renderGeometry () const {
 }
 
 void CPass::cleanupRenderSetup () {
+    glDisable (GL_SAMPLE_ALPHA_TO_COVERAGE);
     if (this->m_cleanupAttribsCallback) {
 	this->m_cleanupAttribsCallback ();
     } else {
@@ -595,6 +599,7 @@ void CPass::render () {
     this->setupRenderableUniforms ();
     this->setupRenderAttributes ();
     this->renderGeometry ();
+    this->m_drawTo->markChanged ();
     this->cleanupRenderSetup ();
 }
 

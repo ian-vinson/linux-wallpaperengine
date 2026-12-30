@@ -50,9 +50,15 @@ CTexture::CTexture (RenderContext& context, TextureUniquePtr header) :
     for (const auto& [index, mipmaps] : this->m_header->images) {
 	this->setupOpenGLParameters (index);
 
-	int level = 0;
+	// measured: only the biggest version is left out, if there are smaller ones. Shaders still get the full size
+	int level = this->startsSmaller (index) ? -1 : 0;
 
 	for (const auto& mipmap : mipmaps) {
+	    if (level < 0) {
+		level++;
+		continue;
+	    }
+
 	    stbi_uc* handle = nullptr;
 	    const void* dataptr = mipmap->uncompressedData.get ();
 	    int width = mipmap->width;
@@ -121,6 +127,12 @@ CTexture::~CTexture () {
     delete[] this->m_textureID;
 }
 
+bool CTexture::startsSmaller (const uint32_t image) const {
+    const auto mipmaps = this->m_header->images.find (image);
+    return this->getContext ().getApp ().getContext ().settings.render.quality.halfTextures
+	&& mipmaps != this->m_header->images.end () && mipmaps->second.size () > 1;
+}
+
 void CTexture::setupResolution () {
     if (this->isAnimated ()) {
 	this->m_resolution = { this->m_header->textureWidth, this->m_header->textureHeight, this->m_header->gifWidth,
@@ -175,7 +187,10 @@ void CTexture::setupOpenGLParameters (const uint32_t textureID) const {
 
     // set mipmap levels
     glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
-    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, this->m_header->images[textureID].size () - 1);
+    glTexParameteri (
+	GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL,
+	this->m_header->images[textureID].size () - (this->startsSmaller (textureID) ? 2 : 1)
+    );
 
     // setup texture wrapping and filtering
     if (this->m_header->flags & TextureFlags_ClampUVs) {

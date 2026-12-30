@@ -72,6 +72,8 @@ public:
     /** Draws what can be seen of the light itself over everything that is there so far */
     void drawBeams (const LightState& light);
     void drawGlow ();
+    /** @return Whether the glow is the one for what is brighter than white */
+    [[nodiscard]] bool hasBrightGlow () const;
 
     /** What shaders get to know about the fog: where it starts, how far it goes, and the same for how dense it is */
     struct Fog {
@@ -221,6 +223,8 @@ private:
     /** Only for scenes with bloom */
     std::unique_ptr<Glow> m_glow = nullptr;
     std::unique_ptr<Shadows> m_shadows = nullptr;
+    /** How many points of every pixel are drawn */
+    int m_samples = 1;
     void drawShadows ();
     Fog m_fog = {};
     void updateFog ();

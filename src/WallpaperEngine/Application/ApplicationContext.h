@@ -23,6 +23,25 @@
 namespace WallpaperEngine::Application {
 using namespace WallpaperEngine::Data::Assets;
 
+/** How much bright things shine on what is around them */
+enum class GlowLevel {
+    Off,
+    /** The simple one, also for scenes that have a better one */
+    Plain,
+    /** Scenes with HDR can be brighter than white, and get their own glow */
+    Bright,
+};
+
+/** The levels mean the same as the settings of Wallpaper Engine, see docs/rendering/QUALITY.md */
+struct QualitySettings {
+    /** How many points of every pixel are drawn in scenes with models */
+    int samples = 1;
+    /** Leaves out the biggest version of the textures that have smaller ones */
+    bool halfTextures = false;
+    GlowLevel glow = GlowLevel::Bright;
+    bool reflections = true;
+};
+
 /**
  * Wayland-only: true when running under niri, detected via the $NIRI_SOCKET
  * env var niri sets for every process it spawns (the same convention as
@@ -213,6 +232,8 @@ public:
 		/** Which wlr-layer-shell layer to use for desktop backgrounds */
 		WAYLAND_LAYER layer;
 	    } wayland;
+
+	    QualitySettings quality;
 	} render;
 
 	/**

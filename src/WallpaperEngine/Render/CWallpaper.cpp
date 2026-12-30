@@ -446,7 +446,9 @@ void CWallpaper::setupFramebuffers () {
 
 void CWallpaper::keepPreviousFrame () const {
     // one is ours and one is in the list, anything more belongs to a shader
-    if (this->m_previousFrame.use_count () > 2) {
+    // measured: without reflections it stays black
+    if (this->getContext ().getApp ().getContext ().settings.render.quality.reflections
+	&& this->m_previousFrame.use_count () > 2) {
 	this->m_previousFrame->copyWithMipmaps (*this->m_sceneFBO);
     }
 }

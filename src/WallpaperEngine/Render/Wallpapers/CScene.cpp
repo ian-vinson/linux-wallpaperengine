@@ -114,14 +114,17 @@ CScene::CScene (
     }
 
     // measured: only both together keep what is brighter than white
-    if (scene->camera.bloom.hdr && scene->camera.bloom.enabled->value->getBool ()) {
+    if (this->hasBrightGlow () && scene->camera.bloom.enabled->value->getBool ()) {
 	this->setScreenFormat (TextureFormat_RGBA16161616f);
     }
 
     // setup framebuffers here as they're required for the scene setup
     this->setupFramebuffers ();
-    if (!this->m_camera->isOrthogonal ()
-	|| std::ranges::any_of (scene->objects, [] (const auto& object) { return object->template is<Model3D> (); })) {
+    const bool models
+	= std::ranges::any_of (scene->objects, [] (const auto& object) { return object->template is<Model3D> (); });
+    // measured: models make everything smooth, even hidden ones, and nothing is without them
+    this->m_samples = models ? this->getContext ().getApp ().getContext ().settings.render.quality.samples : 1;
+    if (!this->m_camera->isOrthogonal () || models) {
 	std::const_pointer_cast<CFBO> (this->m_sceneFBO)->addDepthbuffer ();
     }
 
@@ -761,6 +764,8 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 
     // bind the vertex array
     glBindVertexArray (this->m_vaoBuffer);
+    const auto scenePicture = std::const_pointer_cast<CFBO> (this->m_sceneFBO);
+    scenePicture->beginSamples (this->m_samples);
     // use the scene's framebuffer by default
     glBindFramebuffer (GL_FRAMEBUFFER, this->getWallpaperFramebuffer ());
     // ensure we render over the whole framebuffer
@@ -800,14 +805,21 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 	    object->render ();
 	}
     }
+    scenePicture->endSamples ();
     this->keepPreviousFrame ();
     // it counts as an object with this number, so it can be left out like all others
     constexpr int bloomId = -1;
-    if (this->getScene ().camera.bloom.enabled->value->getBool ()
+    if (this->getContext ().getApp ().getContext ().settings.render.quality.glow != Application::GlowLevel::Off
+	&& this->getScene ().camera.bloom.enabled->value->getBool ()
 	&& (!debug.objectFilter.has_value () || debug.objectFilter.value () == bloomId)
 	&& std::ranges::find (debug.skipObjects, bloomId) == debug.skipObjects.end ()) {
 	this->drawGlow ();
     }
+}
+
+bool CScene::hasBrightGlow () const {
+    return this->getScene ().camera.bloom.hdr
+	&& this->getContext ().getApp ().getContext ().settings.render.quality.glow == Application::GlowLevel::Bright;
 }
 
 void CScene::drawGlow () {
@@ -819,7 +831,7 @@ void CScene::drawGlow () {
     const glm::ivec2 screen = this->getSizeOnScreen ();
     const glm::vec3 tint = bloom.tint->value->getVec3 ();
 
-    if (!bloom.hdr) {
+    if (!this->hasBrightGlow ()) {
 	this->m_glow->drawPlain (
 	    bloom.strength->value->getFloat (), bloom.threshold->value->getFloat (), tint, *this->m_sceneFBO, screen
 	);

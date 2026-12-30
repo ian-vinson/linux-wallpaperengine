@@ -16,7 +16,7 @@ animations and timelines that share their pace. "paged" is a web page
 with a square for everything pages are given. "spatial" is a 3D scene seen along the path of a camera, with fog, a particle
 and things that are drawn from back to front, with the rules measured in the real program. "turned" has layers that
 aren't seen from the front, "bright" the glow of HDR, "shadowed" a shadow and "beaming" a lamp whose light can be seen,
-all with places and colors from recordings of the real one. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
+all with places and colors from recordings of the real one. "reduced" and "dimmed" are drawn with lower quality settings. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
 never touches the real desktop.
 """
 import argparse
@@ -1323,6 +1323,63 @@ def beaming(folder):
     return {(640, 340): (52, 26, 12), (640, 260): (41, 20, 9), (640, 200): (30, 14, 6), (640, 40): (0, 0, 0)}
 
 
+def pyramid(size=64):
+    """A texture that is green, and red in its biggest version"""
+    levels = []
+    while size:
+        color = bytes((*(GREEN if levels else RED), 255))
+        levels.append(struct.pack("<5i", size, size, 0, 0, size * size * 4) + color * (size * size))
+        size //= 2
+    return (b"TEXV0005\0TEXI0001\0" + struct.pack("<7i", 0, 0, *[64] * 4, 0) + b"TEXB0003\0"
+            + struct.pack("<3i", 1, -1, len(levels)) + b"".join(levels))
+
+
+def reduced(folder):
+    """With settings for slower computers: smaller textures, no reflections and no glow. But with smooth edges, as there's a
+    model somewhere"""
+    shader = lambda color: ("varying vec2 v_TexCoord;\nuniform sampler2D g_Texture0;\nuniform vec4 g_Texture0Resolution;\n"
+                            f"void main() {{ gl_FragColor = vec4({color}, 1.0); }}").encode()
+    material = lambda name, texture: {"passes": [{"shader": name, "blending": "normal", "cullmode": "nocull",
+                                                  "depthtest": "disabled", "depthwrite": "disabled", "textures": [texture]}]}
+    objects = [
+        # ends in the middle of a pixel
+        {"id": 1, "name": "Edge", "image": "models/util/solidlayer.json", "color": "1 1 1", "size": "101 100",
+         "origin": "200 360 0"},
+        {"id": 2, "name": "Hidden", "model": "models/plane.mdl", "origin": "0 0 0", "visible": False}]
+    files = [("materials/colors.tex", pyramid())]
+    for index, (name, texture, color) in enumerate((
+            ("smaller", "colors", "texSample2DLod(g_Texture0, vec2(0.5, 0.5), 0.0).rgb"),
+            ("told", "colors", "g_Texture0Resolution.x == 64.0 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)"),
+            ("mirror", "_rt_MipMappedFrameBuffer", "texSample2DLod(g_Texture0, vec2(0.16, 0.5), 0.0).rgb + vec3(0.0, 0.0, 1.0)"))):
+        objects.append({"id": 10 + index, "name": name, "image": f"models/{name}.json", "size": "100 100",
+                        "origin": f"{500 + 200 * index} 360 0"})
+        files += [(f"models/{name}.json", {"material": f"materials/{name}.json"}), (f"materials/{name}.json", material(name, texture)),
+                  (f"shaders/{name}.vert", VERTEX), (f"shaders/{name}.frag", shader(color))]
+    corners = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)]
+    save(folder, {
+        "version": 1,
+        "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}, "clearcolor": "0 0 0", "bloom": True,
+                    "bloomstrength": 2.0, "bloomthreshold": 0.5},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"}, "objects": objects,
+    }, files + [("models/plane.mdl", model("materials/told.json", corners, (0, 0, 1)))])
+    return {(200, 360): (255, 255, 255), (149, 360): (128, 128, 128), (250, 360): (128, 128, 128), (147, 360): (0, 0, 0),
+            (500, 360): GREEN, (700, 360): GREEN, (900, 360): BLUE}
+
+
+def dimmed(folder):
+    """The scene with HDR gets the simple glow, and the strength of the editor as it has none of its own"""
+    bright(folder)
+    return {(640, 360): (255, 255, 255), (670, 360): (68, 68, 68), (680, 360): (39, 39, 39), (690, 360): (18, 18, 18),
+            (740, 360): (0, 0, 0)}
+
+
+# these are drawn with settings of their own
+QUALITY = {
+    "reduced": ["--msaa", "x4", "--texture-resolution", "half", "--post-processing", "disabled", "--reflections", "off"],
+    "dimmed": ["--post-processing", "enabled"],
+}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("engine", type=Path)
@@ -1333,11 +1390,16 @@ def main():
         root = (args.keep or Path(temporary) / "scenes").resolve()
         scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, started, answering,
                   layered, switched, placed, buffered, unfolded, written, paged, timed, spatial, turned, bright,
-                  shadowed, beaming)
+                  shadowed, beaming, reduced, dimmed)
         expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
-        subprocess.run([sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
-                        f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "8", "--force", "--pointer", "320,360",
-                        *(root / name for name in expected)], check=True, stdout=subprocess.DEVNULL)
+        capture = [sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
+                   f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "8", "--force", "--pointer", "320,360"]
+        runs = [(QUALITY[name], [name]) for name in QUALITY] + [([], [name for name in expected if name not in QUALITY])]
+        drawing = [subprocess.Popen([*capture, *(f"--extra={option}" for option in options), *(root / name for name in names)],
+                                    stdout=subprocess.DEVNULL) for options, names in runs]
+        # all of them have to end, or the folder is gone while one still draws
+        if any([run.wait() for run in drawing]):
+            sys.exit("drawing the scenes failed")
         wrong = 0
         for name, colors in expected.items():
             picture = root / name / "picture-2.png"

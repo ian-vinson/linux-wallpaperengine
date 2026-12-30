@@ -179,6 +179,10 @@ If you're one of those developers, feel free to open an issue to get your projec
 | `--no-audio-processing` | Disable audio reactive features |
 | `--fps <val>` | Limit frame rate |
 | `--hwdec <mode>` | Set libmpv hardware decoding: `auto`, `nvdec-copy`, `vaapi-copy`, or `no` (default: `auto`) |
+| `--msaa <level>` | Smooth edges in scenes with 3D models: `none`, `x2`, `x4` or `x8` (default: `none`) |
+| `--texture-resolution <level>` | `half` needs less graphics memory for scenes (default: `full`) |
+| `--post-processing <level>` | Glow in scenes: `disabled`, `enabled` or `ultra` (default: `ultra`) |
+| `--reflections <on\|off>` | Reflections in scenes (default: `on`) |
 | `--window <XxYxWxH>` | Run in windowed mode with custom size/position |
 | `--screen-root <screen>` | Set as background for specific screen |
 | `--screen-span <screen-1>,<screen-2>,...` | Stretch a single wallpaper across multiple screens |
