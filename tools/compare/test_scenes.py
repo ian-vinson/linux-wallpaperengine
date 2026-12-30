@@ -1267,6 +1267,34 @@ void main() { gl_FragColor = vec4(0.2 + 0.6 * step(0.5, v_TexCoord.x), 0.2 + 0.6
             (200, 540): GREEN, (400, 540): GREEN, (600, 540): black}
 
 
+def distant(folder):
+    """A flat scene that is higher than the screen. Perspective goes by the part that is seen. A layer without a picture is as
+    big as the scene is high and adds what its effect draws, the setting of the effect has a number that starts with 0"""
+    light = b"""
+uniform float u_light; // {"material":"light","default":0.5,"range":[0,01]}
+void main() { gl_FragColor = vec4(u_light, 0.0, 0.0, 0.5); }
+"""
+    solid = {"image": "models/util/solidlayer.json", "size": "40 40", "origin": "560 820 -350.7", "parallaxDepth": "0 0"}
+    save(folder, {
+        "version": 1,
+        "general": {**GENERAL, "orthogonalprojection": {"width": 720, "height": 1440}, "perspectiveoverridefov": 60.0},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [
+            {**solid, "id": 1, "name": "Far", "color": "1 0 0", "perspective": True},
+            {**solid, "id": 2, "name": "Flat", "color": "0 1 0"},
+            # neither of these may take the others with it
+            {**solid, "id": 4, "name": "Tiny", "size": "0.4 0.4", "origin": "360 1000 0"},
+            {**solid, "id": 5, "name": "Huge", "size": "70000 4", "origin": "360 600 0", "color": "0 0 1"},
+            {"id": 3, "name": "Light", "shape": "quad", "origin": "160 720 0", "scale": "0.1 0.1 1", "color": "0 1 0",
+             "alpha": 0.1, "parallaxDepth": "0 0",
+             "effects": [{"id": 100, "name": "Light", "file": "effects/light/effect.json", "passes": [{"id": 101}]}]},
+        ],
+    }, effect("light", light))
+    lit = (115, 51, 51)
+    return {(818, 271): RED, (803, 271): RED, (795, 271): GREY, (995, 182): GREEN, (284, 360): lit, (165, 240): lit,
+            (404, 480): lit, (145, 360): GREY, (284, 500): GREY, (640, 573): BLUE}
+
+
 def bright(folder):
     """What is brighter than white glows in scenes with HDR, and the brightness of a layer makes it so"""
     save(folder, {
@@ -1389,7 +1417,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
         scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, started, answering,
-                  layered, switched, placed, buffered, unfolded, written, paged, timed, spatial, turned, bright,
+                  layered, switched, placed, buffered, unfolded, written, paged, timed, spatial, turned, distant, bright,
                   shadowed, beaming, reduced, dimmed)
         expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
         capture = [sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
