@@ -403,6 +403,8 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Render/Shaders/ShaderUnit.h
     src/WallpaperEngine/Render/Shaders/GLSLContext.cpp
     src/WallpaperEngine/Render/Shaders/GLSLContext.h
+    src/WallpaperEngine/Render/Shaders/HlslStage.cpp
+    src/WallpaperEngine/Render/Shaders/HlslStage.h
     src/WallpaperEngine/Render/Shaders/HlslTranslator.cpp
     src/WallpaperEngine/Render/Shaders/HlslTranslator.h
 
@@ -427,6 +429,8 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Render/Drivers/GLFWOpenGLDriver.cpp
     src/WallpaperEngine/Render/Drivers/VideoDriver.h
     src/WallpaperEngine/Render/Drivers/VideoDriver.cpp
+    src/WallpaperEngine/Render/Transition.h
+    src/WallpaperEngine/Render/Transition.cpp
     src/WallpaperEngine/Render/RenderContext.h
     src/WallpaperEngine/Render/RenderContext.cpp
     src/WallpaperEngine/Render/TextureCache.h
@@ -640,6 +644,7 @@ if(BUILD_TESTING)
         src/WallpaperEngine/Testing/Cases/CameraShake.cpp
         src/WallpaperEngine/Testing/Cases/ControlSocket.cpp
         src/WallpaperEngine/Testing/Cases/DisplaySettings.cpp
+        src/WallpaperEngine/Testing/Cases/Transitions.cpp
         src/WallpaperEngine/Testing/Cases/Example.cpp
         src/WallpaperEngine/Testing/Render/TestingOpenGLDriver.cpp
         src/WallpaperEngine/Testing/Render/TestingOpenGLDriver.h

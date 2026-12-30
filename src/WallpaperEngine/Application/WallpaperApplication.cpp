@@ -438,7 +438,8 @@ WallpaperApplication::createWallpaper (const std::string& screen, const Project&
 }
 
 void WallpaperApplication::showWallpaper (
-    const std::string& screen, const std::filesystem::path& path, const std::map<std::string, std::string>& properties
+    const std::string& screen, const std::filesystem::path& path, const std::map<std::string, std::string>& properties,
+    const std::optional<Render::Transition::Settings>& transition
 ) {
     if (!this->makeAnyViewportCurrent ()) {
 	throw std::runtime_error ("No viewport available");
@@ -451,7 +452,10 @@ void WallpaperApplication::showWallpaper (
     this->ensureAudioForProject (*project);
 
     // the current wallpaper stays until the new one is completely loaded, so there's nothing to restore if this fails
-    this->m_renderContext->setWallpaper (screen, this->createWallpaper (screen, *project));
+    auto wallpaper = this->createWallpaper (screen, *project);
+
+    this->m_renderContext->startTransition (screen, transition, *project->assetLocator);
+    this->m_renderContext->setWallpaper (screen, std::move (wallpaper));
 
     // the old wallpaper uses the old project, which means the project has to go last
     this->m_backgrounds[screen] = std::move (project);
@@ -694,6 +698,9 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
     const auto previousDisplay = displays.contains (screen) ? displays[screen] : Render::DisplaySettings {};
     // a mistake in here is one in the request, not in the wallpaper
     const auto display = Render::DisplaySettings::parse (request.value ("display", nlohmann::json::object ()));
+    const auto transition = request.contains ("transition")
+	? Render::Transition::Settings::parse (request["transition"])
+	: std::nullopt;
 
     try {
 	const auto type = readProject (path, *this->setupAssetLocator (path.string ())).value ("type", std::string ());
@@ -705,10 +712,11 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
 
 	scalings[screen] = ApplicationContext::parseScalingMode (request.value ("scaling", std::string ("default")));
 	displays[screen] = display;
-	this->showWallpaper (screen, path, properties);
+	this->showWallpaper (screen, path, properties, transition);
 	this->applyAudio ();
 	this->m_renderContext->setPause (this->m_isPaused);
-	this->m_drawUntil = std::chrono::steady_clock::now () + DRAW_WHILE_PAUSED_TIME;
+	this->m_drawUntil = std::chrono::steady_clock::now () + DRAW_WHILE_PAUSED_TIME
+	    + (transition.has_value () ? transition->duration : std::chrono::milliseconds (0));
     } catch (const std::exception& e) {
 	scalings[screen] = previousScaling;
 	displays[screen] = previousDisplay;

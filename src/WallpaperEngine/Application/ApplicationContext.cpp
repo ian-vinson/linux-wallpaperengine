@@ -4,6 +4,7 @@
 #include "Steam/FileSystem/FileSystem.h"
 #include "WallpaperEngine/Data/JSON.h"
 #include "WallpaperEngine/Logging/Log.h"
+#include "WallpaperEngine/Render/Transition.h"
 
 #include <set>
 #include <regex>
@@ -298,6 +299,7 @@ static nlohmann::json describeCapabilities (const std::string& help) {
 	{ "commands", CONTROL_COMMANDS },
 	{ "events", CONTROL_EVENTS },
 	{ "options", options },
+	{ "transitions", WallpaperEngine::Render::Transition::NAMES },
 	{ "choices",
 	  { { "--hwdec", HWDEC_CHOICES },
 	    { "--scaling", SCALING_CHOICES },

@@ -97,9 +97,12 @@ void RenderContext::render (Drivers::Output::OutputViewport* viewport) {
     if (const auto ref = this->m_wallpapers.find (viewport->name); ref != this->m_wallpapers.end ()) {
 	const GLStateSnapshot glState = captureGLState ();
 
-	ref->second->render (
-	    viewport->viewport, this->getOutput ().renderVFlip (), viewport->globalPosition, viewport->logicalSize
-	);
+	this->draw (*viewport, *ref->second, this->m_app.getDestinationFramebuffer (), viewport->viewport);
+
+	if (const auto old = this->m_transitions.find (viewport->name);
+	    old != this->m_transitions.end () && old->second->isOver ()) {
+	    this->m_transitions.erase (old);
+	}
 
 	restoreGLState (glState);
     } else if (this->m_loggedMissingViewports.insert (viewport->name).second) {
@@ -126,6 +129,53 @@ void RenderContext::render (Drivers::Output::OutputViewport* viewport) {
 #endif /* DEBUG */
 
     viewport->swapOutput ();
+}
+
+void RenderContext::draw (
+    const Drivers::Output::OutputViewport& viewport, CWallpaper& wallpaper, const GLuint framebuffer,
+    const glm::ivec4& area
+) {
+    wallpaper.setDestinationFramebuffer (framebuffer);
+    wallpaper.render (area, this->getOutput ().renderVFlip (), viewport.globalPosition, viewport.logicalSize);
+    wallpaper.setDestinationFramebuffer (this->m_app.getDestinationFramebuffer ());
+
+    if (const auto old = this->m_transitions.find (viewport.name); old != this->m_transitions.end ()) {
+	old->second->render (framebuffer, area);
+    }
+}
+
+void RenderContext::startTransition (
+    const std::string& display, const std::optional<Transition::Settings>& settings, const Assets::AssetLocator& assets
+) {
+    const auto& viewports = this->getOutput ().getViewports ();
+    const auto viewport = viewports.find (display);
+    const auto wallpaper = this->m_wallpapers.find (display);
+
+    // a monitor that's off has nothing to go away from
+    if (!settings.has_value () || viewport == viewports.end () || wallpaper == this->m_wallpapers.end ()) {
+	this->m_transitions.erase (display);
+	return;
+    }
+
+    viewport->second->makeCurrent ();
+    const GLStateSnapshot glState = captureGLState ();
+
+    // the new wallpaper is more important than how it appears
+    try {
+	const auto& area = viewport->second->viewport;
+	auto transition = std::make_unique<Transition> (
+	    *settings, glm::ivec2 (area.z, area.w), *this, assets, !this->getOutput ().renderVFlip ()
+	);
+
+	// with what's left of another transition, if there still is one
+	this->draw (*viewport->second, *wallpaper->second, transition->getFramebuffer (), { 0, 0, area.z, area.w });
+	transition->takePicture ();
+	this->m_transitions.insert_or_assign (display, std::move (transition));
+    } catch (const std::exception& e) {
+	sLog.error ("Cannot show a transition: ", e.what ());
+    }
+
+    restoreGLState (glState);
 }
 
 void RenderContext::setWallpaper (const std::string& display, std::shared_ptr<CWallpaper> wallpaper) {

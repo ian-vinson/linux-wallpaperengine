@@ -31,7 +31,7 @@ An engine without this option doesn't print JSON.
 | `cmd` | Fields | What it does |
 |---|---|---|
 | `status` | | Answers with `protocol` (1), `commands`, `screens` (name and wallpaper path of each, also while a monitor is off), `active` (the ones that are on), `playback` (`paused`, `volume`, `muted` and `fps`), `sizes` (`width` and `height` of the wallpaper's picture by screen) and `ready` (the wallpapers are being drawn) |
-| `set-wallpaper` | `screen`, `path`, optional `properties`, `scaling` and `display` | Replaces the wallpaper. Properties, scaling and display settings that aren't given go back to their defaults. The answer comes once the new wallpaper is loaded |
+| `set-wallpaper` | `screen`, `path`, optional `properties`, `scaling`, `display` and `transition` | Replaces the wallpaper. Properties, scaling and display settings that aren't given go back to their defaults. Without a transition the new wallpaper is there at once. The answer comes once the new wallpaper is loaded |
 | `set-properties` | `screen`, `properties` | Changes properties of the wallpaper that's already there. Choosing another picture for a scene loads the scene again |
 | `set-display` | `screen`, `display` | Changes how the wallpaper is shown, see below. Everything that isn't given goes back to its default |
 | `set-playback` | optional `paused`, `volume` (0 to 100), `muted` and `fps` (0 for no limit) | Changes what is given, for all screens, and leaves the rest. While paused the last picture stays, there is no sound, and animations go on from the same place later. A new wallpaper or monitor is still drawn for a second. Web wallpapers only know sound on and off |
@@ -66,6 +66,18 @@ else that makes no sense is a `bad-request` and changes nothing.
 
 A wallpaper that covers the screen covers it in every position. There is only a gap if the zoom or the scaling makes the
 wallpaper smaller than the screen.
+
+## Transitions
+
+`transition` in `set-wallpaper` is an object with the name of the `effect` and optionally its `duration` in milliseconds:
+1500 if it isn't given, 10000 at most, and 0 is the same as no transition. `--capabilities` lists the names in
+`transitions`. An unknown name is a `bad-request` and changes nothing.
+
+The last picture of the old wallpaper stands still and goes away on top of the new one, which moves already. The answer
+comes when the transition begins. Another change in the meantime starts from what the screen shows at that moment.
+
+The effects are the ones of Wallpaper Engine. Their shader is read from its assets
+(`shaders/HLSL/dx11playlisttransition.*`); if that isn't possible, the old wallpaper just fades.
 
 ## Events
 

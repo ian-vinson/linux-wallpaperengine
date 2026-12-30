@@ -147,10 +147,13 @@ private:
     std::unique_ptr<Render::CWallpaper> createWallpaper (const std::string& screen, const Project& project);
     /**
      * Replaces the wallpaper of a screen. Throws and keeps the current one if the new one can't be loaded
+     *
+     * @param transition How the current one goes away, nothing for at once
      */
     void showWallpaper (
 	const std::string& screen, const std::filesystem::path& path,
-	const std::map<std::string, std::string>& properties
+	const std::map<std::string, std::string>& properties,
+	const std::optional<Render::Transition::Settings>& transition = std::nullopt
     );
     /**
      * Starts listening for control requests if --control-socket was used
