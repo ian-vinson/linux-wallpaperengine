@@ -6,6 +6,9 @@
 using namespace WallpaperEngine::Media;
 
 namespace {
+/** How long a player may think about one question, before it is asked again */
+constexpr std::chrono::seconds ANSWER_TIME { 5 };
+
 /** Reading another type as text would follow an address that isn't one */
 std::string readText (DBusMessageIter& value) {
     const auto type = dbus_message_iter_get_arg_type (&value);
@@ -129,10 +132,14 @@ DBusMediaSource::DBusMediaSource (std::chrono::milliseconds updateInterval) : Me
     dbus_connection_flush (this->m_connection);
 
     this->detectPlayer ();
-    this->initialStatusFetch ();
 }
 
 DBusMediaSource::~DBusMediaSource () {
+    for (const auto& question : this->m_questions) {
+	dbus_pending_call_cancel (question.call);
+	dbus_pending_call_unref (question.call);
+    }
+
     dbus_connection_remove_filter (this->m_connection, dbus_message_filter, this);
 
     dbus_connection_unref (this->m_connection);
@@ -293,118 +300,123 @@ void DBusMediaSource::update () {
 
     while (dbus_connection_dispatch (this->m_connection) == DBUS_DISPATCH_DATA_REMAINS)
 	;
+
+    this->readAnswers ();
 }
 
-DBusMessage* DBusMediaSource::dbusMessage (
-    const char* bus_name, const char* path, const char* interface, const char* method, const char* iface,
-    const char* prop
+void DBusMediaSource::ask (DBusMessage* message, std::function<void (DBusMessage*)> answered) {
+    Data::Utils::ScopeGuard guard ([message] { dbus_message_unref (message); });
+    DBusPendingCall* call = nullptr;
+
+    if (!dbus_connection_send_with_reply (this->m_connection, message, &call, DBUS_TIMEOUT_INFINITE) || !call) {
+	return;
+    }
+
+    this->m_questions.push_back (
+	{ .call = call,
+	  .deadline = std::chrono::steady_clock::now () + ANSWER_TIME,
+	  .receiver = dbus_message_get_destination (message),
+	  .answered = std::move (answered) }
+    );
+}
+
+void DBusMediaSource::askPlayer (
+    const std::string& player, const char* property, std::function<void (DBusMessageIter& variant)> answered
 ) {
-    DBusError err;
-    dbus_error_init (&err);
+    const char* interface = "org.mpris.MediaPlayer2.Player";
+    DBusMessage* message = dbus_message_new_method_call (
+	player.c_str (), "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "Get"
+    );
 
-    DBusMessage* msg = dbus_message_new_method_call (bus_name, path, interface, method);
-    Data::Utils::ScopeGuard guard ([msg] { dbus_message_unref (msg); });
+    // a player that was closed must stay closed
+    dbus_message_set_auto_start (message, FALSE);
+    dbus_message_append_args (message, DBUS_TYPE_STRING, &interface, DBUS_TYPE_STRING, &property, DBUS_TYPE_INVALID);
 
-    if (iface != nullptr && prop != nullptr) {
-	dbus_message_append_args (msg, DBUS_TYPE_STRING, &iface, DBUS_TYPE_STRING, &prop, DBUS_TYPE_INVALID);
+    this->ask (message, [answered = std::move (answered)] (DBusMessage* reply) {
+	DBusMessageIter variant;
+
+	if (openVariant (reply, variant)) {
+	    answered (variant);
+	}
+    });
+}
+
+void DBusMediaSource::readAnswers () {
+    const auto now = std::chrono::steady_clock::now ();
+    // answers can lead to new questions
+    std::vector<Question> questions;
+    std::swap (questions, this->m_questions);
+
+    for (auto& question : questions) {
+	const bool completed = dbus_pending_call_get_completed (question.call);
+
+	if (!completed && now < question.deadline) {
+	    this->m_questions.push_back (std::move (question));
+	    continue;
+	}
+
+	if (!completed) {
+	    sLog.debug ("No answer from ", question.receiver);
+	    dbus_pending_call_cancel (question.call);
+	} else if (DBusMessage* reply = dbus_pending_call_steal_reply (question.call); reply != nullptr) {
+	    if (dbus_message_get_type (reply) == DBUS_MESSAGE_TYPE_METHOD_RETURN) {
+		question.answered (reply);
+	    } else {
+		sLog.debug ("DBus error from ", question.receiver, ": ", dbus_message_get_error_name (reply) ?: "");
+	    }
+
+	    dbus_message_unref (reply);
+	}
+
+	dbus_pending_call_unref (question.call);
     }
-
-    DBusMessage* reply = dbus_connection_send_with_reply_and_block (m_connection, msg, -1, &err);
-
-    if (reply == nullptr) {
-	sLog.error ("DBus error: ", err.message, " (", err.name, ")");
-	return nullptr;
-    }
-
-    return reply;
 }
 
 void DBusMediaSource::detectPlayer () {
-    DBusMessage* reply
-	= this->dbusMessage ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames");
+    DBusMessage* message = dbus_message_new_method_call (
+	"org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames"
+    );
 
-    if (reply == nullptr) {
-	return;
-    }
+    this->ask (message, [this] (DBusMessage* reply) {
+	DBusMessageIter iter;
+	DBusMessageIter array;
 
-    Data::Utils::ScopeGuard guard ([reply] { dbus_message_unref (reply); });
-    std::vector<std::string> players;
-    DBusMessageIter iter;
-    dbus_message_iter_init (reply, &iter);
-
-    if (dbus_message_iter_get_arg_type (&iter) != DBUS_TYPE_ARRAY) {
-	return;
-    }
-
-    DBusMessageIter array;
-    dbus_message_iter_recurse (&iter, &array);
-
-    while (dbus_message_iter_get_arg_type (&array) != DBUS_TYPE_INVALID) {
-	char* name;
-	dbus_message_iter_get_basic (&array, &name);
-
-	std::string service = name;
-
-	if (service.starts_with ("org.mpris.MediaPlayer2.")) {
-	    players.push_back (service);
+	if (!dbus_message_iter_init (reply, &iter) || dbus_message_iter_get_arg_type (&iter) != DBUS_TYPE_ARRAY) {
+	    return;
 	}
 
-	dbus_message_iter_next (&array);
-    }
+	dbus_message_iter_recurse (&iter, &array);
 
-    if (players.empty ()) {
-	return;
-    }
+	for (; dbus_message_iter_get_arg_type (&array) != DBUS_TYPE_INVALID; dbus_message_iter_next (&array)) {
+	    const std::string player = readText (array);
 
-    for (const auto& player : players) {
-	// also get playback status
-	reply = this->dbusMessage (
-	    player.c_str (), "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "Get",
-	    "org.mpris.MediaPlayer2.Player", "PlaybackStatus"
-	);
+	    if (!player.starts_with ("org.mpris.MediaPlayer2.")) {
+		continue;
+	    }
 
-	if (reply == nullptr) {
-	    continue;
+	    // all at once, so one that doesn't answer isn't in the way of the others
+	    this->askPlayer (player, "PlaybackStatus", [this, player] (DBusMessageIter& variant) {
+		if (this->m_currentPlayer.has_value ()) {
+		    return;
+		}
+
+		this->parsePlaybackStatus (variant, player.c_str ());
+		this->initialStatusFetch ();
+	    });
 	}
-
-	Data::Utils::ScopeGuard guard2 ([reply] { dbus_message_unref (reply); });
-
-	DBusMessageIter variant;
-
-	if (!openVariant (reply, variant)) {
-	    continue;
-	}
-
-	this->parsePlaybackStatus (variant, player.c_str ());
-
-	if (this->m_currentPlayer.has_value ()) {
-	    break;
-	}
-    }
+    });
 }
 
 void DBusMediaSource::initialStatusFetch () {
-    if (this->m_currentPlayer.has_value () == false) {
+    if (!this->m_currentPlayer.has_value ()) {
 	return;
     }
 
-    DBusMessage* reply = this->dbusMessage (
-	this->m_currentPlayer.value ().c_str (), "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "Get",
-	"org.mpris.MediaPlayer2.Player", "Metadata"
-    );
-
-    if (reply == nullptr) {
-	return;
-    }
-
-    Data::Utils::ScopeGuard guard ([reply] { dbus_message_unref (reply); });
-    DBusMessageIter variant;
-
-    if (!openVariant (reply, variant)) {
-	return;
-    }
-
-    this->parseMetadata (variant);
+    this->askPlayer (*this->m_currentPlayer, "Metadata", [this, player = *this->m_currentPlayer] (auto& variant) {
+	if (this->m_currentPlayer == player) {
+	    this->parseMetadata (variant);
+	}
+    });
 }
 
 void DBusMediaSource::performUpdate () {
@@ -413,26 +425,16 @@ void DBusMediaSource::performUpdate () {
 	return;
     }
 
-    DBusMessage* reply = this->dbusMessage (
-	this->m_currentPlayer.value ().c_str (), "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "Get",
-	"org.mpris.MediaPlayer2.Player", "Position"
-    );
-
-    if (reply == nullptr) {
-	return;
+    // still busy with the last question
+    for (const auto& question : this->m_questions) {
+	if (question.receiver == *this->m_currentPlayer) {
+	    return;
+	}
     }
 
-    Data::Utils::ScopeGuard guard ([reply] { dbus_message_unref (reply); });
-    DBusMessageIter variant;
-
-    if (!openVariant (reply, variant)) {
-	return;
-    }
-
-    const int64_t position = readNumber (variant);
-
-    if (this->m_mediaInfo.position != position) {
-	this->m_mediaInfo.position = position;
-	this->fireMetadataListeners ();
-    }
+    this->askPlayer (*this->m_currentPlayer, "Position", [this, player = *this->m_currentPlayer] (auto& variant) {
+	if (this->m_currentPlayer == player) {
+	    this->parsePosition (variant);
+	}
+    });
 }

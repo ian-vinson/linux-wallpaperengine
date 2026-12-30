@@ -3,6 +3,8 @@
 #include "MediaSource.h"
 #include <dbus/dbus.h>
 
+#include <vector>
+
 namespace WallpaperEngine::Media {
 class DBusMediaSource : public MediaSource {
 public:
@@ -20,10 +22,25 @@ protected:
     void initialStatusFetch ();
     void detectPlayer ();
 
-    DBusMessage* dbusMessage (
-	const char* bus_name, const char* path, const char* interface, const char* method, const char* iface = nullptr,
-	const char* prop = nullptr
+    /** A call that is on its way. Nothing ever waits for one: this runs between two frames */
+    struct Question {
+	DBusPendingCall* call;
+	std::chrono::steady_clock::time_point deadline;
+	std::string receiver;
+	std::function<void (DBusMessage*)> answered;
+    };
+
+    /**
+     * Sends a call, and hands its answer to `answered` in a later update. That is never called for errors, or if the
+     * answer takes too long.
+     */
+    void ask (DBusMessage* message, std::function<void (DBusMessage*)> answered);
+    void askPlayer (
+	const std::string& player, const char* property, std::function<void (DBusMessageIter& variant)> answered
     );
+    void readAnswers ();
+
+    std::vector<Question> m_questions;
 
     std::optional<std::string> m_currentPlayer = std::nullopt;
 
