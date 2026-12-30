@@ -85,7 +85,9 @@ public:
     /** Cursor position in WE world-space (top-left origin, Y-down), accounting for any active camera zoom/pan. */
     [[nodiscard]] glm::vec3 getCursorWorldPosition () const;
     /** Cursor position in WE scene-pixel space (top-left origin, Y-down), ignoring camera zoom/pan. */
+    /** In pixels of the screen, from the upper left corner */
     [[nodiscard]] glm::vec2 getCursorScreenPosition () const;
+    [[nodiscard]] glm::vec2 getScreenSize () const;
     [[nodiscard]] bool isCursorLeftDown () const;
 
     [[nodiscard]] const std::vector<CObject*>& getObjectsByRenderOrder () const;
@@ -215,6 +217,7 @@ private:
     glm::vec2 m_mousePositionLast = {};
     glm::vec2 m_mousePositionNormalized = {};
     glm::vec2 m_mouseFromMiddle = {};
+    glm::vec2 m_mouseOnScreen = {};
     glm::vec2 m_parallaxMouse = {};
     glm::vec2 m_parallaxPosition = glm::vec2 (0.5f);
     Lights m_lights;

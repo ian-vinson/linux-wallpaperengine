@@ -54,7 +54,7 @@ JSValue engine_get_daytime (JSContext* ctx, JSValueConst this_val, int argc, JSV
     return JS_NewFloat64 (ctx, g_Daytime);
 }
 
-// screenResolution/canvasSize read the live scene size on every access (rather than caching it)
+// screenResolution/canvasSize read the live size on every access (rather than caching it)
 // so a resize is reflected immediately, matching how engine_is_portrait reads CScene directly.
 JSValue engine_get_screen_resolution (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
     JSClassID classId = 0;
@@ -64,8 +64,8 @@ JSValue engine_get_screen_resolution (JSContext* ctx, JSValueConst this_val, int
 	return JS_ThrowTypeError (ctx, "invalid receiver for screenResolution");
     }
 
-    const auto& scene = engine->getScene ();
-    DynamicValue value (glm::vec2 (scene.getWidth (), scene.getHeight ()));
+    // measured: this, portrait and landscape are about the screen, only canvasSize is about the scene
+    DynamicValue value (engine->getScene ().getScreenSize ());
 
     return engine->getEngine ().getAdapters ().vec2->instantiate (value);
 }
@@ -220,8 +220,8 @@ JSValue engine_is_portrait (JSContext* ctx, JSValueConst this_val, int argc, JSV
 	return JS_ThrowReferenceError (ctx, "Could not find engine instance '%d' for isPortrait", magic);
     }
 
-    const auto& scene = it->second.getScene ();
-    return JS_NewBool (ctx, scene.getHeight () > scene.getWidth ());
+    const auto size = it->second.getScene ().getScreenSize ();
+    return JS_NewBool (ctx, size.y > size.x);
 }
 
 JSValue engine_cancel_interval (
@@ -355,7 +355,11 @@ JSValue engine_register_asset (JSContext* ctx, JSValueConst this_val, int argc, 
 JSValue engine_is_landscape (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
     JSClassID classId = 0;
     const auto* engine = static_cast<EngineObject*> (JS_GetAnyOpaque (this_val, &classId));
-    return JS_NewBool (ctx, engine != nullptr && engine->getScene ().getWidth () >= engine->getScene ().getHeight ());
+    if (engine == nullptr) {
+	return JS_FALSE;
+    }
+    const auto size = engine->getScene ().getScreenSize ();
+    return JS_NewBool (ctx, size.x >= size.y);
 }
 
 EngineObject::EngineObject (ScriptEngine& engine, Render::Wallpapers::CScene& scene) :

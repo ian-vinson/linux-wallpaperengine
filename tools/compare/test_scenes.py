@@ -1282,9 +1282,14 @@ void main() { gl_FragColor = vec4(u_light, 0.0, 0.0, 0.5); }
         "objects": [
             {**solid, "id": 1, "name": "Far", "color": "1 0 0", "perspective": True},
             {**solid, "id": 2, "name": "Flat", "color": "0 1 0"},
+            # scripts know the size of the screen and of the scene, and where the mouse is on both
+            {**solid, "id": 6, "name": "Asked", "origin": "500 600 0", "color": "1 0 0", "visible": {"value": False, "script":
+                "export function update() { const s = engine.screenResolution, c = engine.canvasSize, m = input.cursorScreenPosition, "
+                "w = input.cursorWorldPosition; return s.x === 1280 && s.y === 720 && c.x === 720 && c.y === 1440 && engine.isLandscape() "
+                "&& !engine.isPortrait() && m.x === 320 && m.y === 360 && w.x === 180 && w.y !== 720 && Math.abs(w.y - 720) < 0.001; }"}},
             # neither of these may take the others with it
             {**solid, "id": 4, "name": "Tiny", "size": "0.4 0.4", "origin": "360 1000 0"},
-            {**solid, "id": 5, "name": "Huge", "size": "70000 4", "origin": "360 600 0", "color": "0 0 1"},
+            {**solid, "id": 5, "name": "Huge", "size": "70000 4", "origin": "360 560 0", "color": "0 0 1"},
             {"id": 3, "name": "Light", "shape": "quad", "origin": "160 720 0", "scale": "0.1 0.1 1", "color": "0 1 0",
              "alpha": 0.1, "parallaxDepth": "0 0",
              "effects": [{"id": 100, "name": "Light", "file": "effects/light/effect.json", "passes": [{"id": 101}]}]},
@@ -1292,7 +1297,7 @@ void main() { gl_FragColor = vec4(u_light, 0.0, 0.0, 0.5); }
     }, effect("light", light))
     lit = (115, 51, 51)
     return {(818, 271): RED, (803, 271): RED, (795, 271): GREY, (995, 182): GREEN, (284, 360): lit, (165, 240): lit,
-            (404, 480): lit, (145, 360): GREY, (284, 500): GREY, (640, 573): BLUE}
+            (404, 480): lit, (145, 360): GREY, (284, 500): GREY, (640, 644): BLUE, (889, 573): RED}
 
 
 def bright(folder):

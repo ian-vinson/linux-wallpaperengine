@@ -706,11 +706,22 @@ glm::vec3 CScene::getCursorWorldPosition () const {
 
     // GL-centered (Y-up) -> WE-space (top-left origin, Y-down), same convention as
     // Camera::applyObjectCamera and CImage::updateScenePosition.
-    return { world.x + width / 2.0f, height / 2.0f - world.y, 0.0f };
+    // measured: rounding keeps the real program from ever saying that the mouse is exactly in the middle. Scripts divide by
+    // how far away something is, and what they move would be gone
+    return { world.x + width / 2.0f, std::nextafter (height / 2.0f - world.y, 0.0f), 0.0f };
 }
 
 glm::vec2 CScene::getCursorScreenPosition () const {
-    return { this->m_mousePosition.x * this->m_camera->getWidth (), this->m_mousePosition.y * this->m_camera->getHeight () };
+    return this->m_mouseOnScreen * this->getScreenSize ();
+}
+
+glm::vec2 CScene::getScreenSize () const {
+    const auto& state = this->getState ();
+
+    if (state.getViewportWidth () <= 0 || state.getViewportHeight () <= 0) {
+	return { this->getWidth (), this->getHeight () };
+    }
+    return { state.getViewportWidth (), state.getViewportHeight () };
 }
 
 bool CScene::isCursorLeftDown () const {
@@ -998,6 +1009,8 @@ void CScene::updateMouse (const glm::ivec4& viewport) {
 
     // Invert previous normalization of Y to match what the shader expects
     double mouseY = 1.0 - normalizedMouseY;
+
+    this->m_mouseOnScreen = glm::vec2 (mouseX, mouseY);
 
     // the parallax goes by the screen, also when only a part of the scene fits on it
     this->m_mouseFromMiddle = this->getContext ().getApp ().getContext ().settings.mouse.enabled
