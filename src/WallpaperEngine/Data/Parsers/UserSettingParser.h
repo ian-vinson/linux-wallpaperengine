@@ -12,6 +12,8 @@ using namespace WallpaperEngine::Data::Model;
 
 class UserSettingParser {
 public:
-    static UserSettingUniquePtr parse (const json& data, const Properties& properties, bool expectColor = false);
+    /** @param anyType Settings of scripts take over options of the user whatever they are, the others only what fits */
+    static UserSettingUniquePtr
+    parse (const json& data, const Properties& properties, bool expectColor = false, bool anyType = false);
 };
 } // namespace WallpaperEngine::Data::Parsers

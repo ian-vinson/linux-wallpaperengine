@@ -9,6 +9,7 @@
 
 #include <ranges>
 #include <set>
+#include <sstream>
 
 using namespace WallpaperEngine::Scripting;
 using namespace WallpaperEngine::Data::Builders;
@@ -62,7 +63,22 @@ JSValue scriptproperties_property_get (JSContext* ctx, JSValueConst, int, JSValu
 		return JS_NewString (ctx, text->c_str ());
 	    }
 
-	    return container->object.getEngine ().dynamicToJs (*it->second->value);
+	    // measured: a color is one whatever the option of the user is, and only a text for everything else
+	    const auto& value = *it->second->value;
+	    const auto type = value.getType ();
+	    const bool isColor = defaultIt != container->defaults.end () && JS_IsObject (defaultIt->second);
+	    if (isColor && type != DynamicValue::UnderlyingType::Vec3) {
+		return container->object.getEngine ().dynamicToJs (DynamicValue (value.getVec3 ()));
+	    }
+	    if (const auto& color = value.getVec3 (); !isColor && it->second->property != nullptr
+		&& defaultIt != container->defaults.end ()
+		&& (type == DynamicValue::UnderlyingType::Vec3 || type == DynamicValue::UnderlyingType::Vec4)) {
+		std::ostringstream text;
+		text << color.x << ' ' << color.y << ' ' << color.z;
+		return JS_NewString (ctx, text.str ().c_str ());
+	    }
+
+	    return container->object.getEngine ().dynamicToJs (value);
 	}
 
 	// No JSON-provided override for this name — fall back to the default given to

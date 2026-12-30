@@ -9,6 +9,7 @@
 #include "WallpaperEngine/Data/Model/Property.h"
 #include "WallpaperEngine/Data/Parsers/DynamicValueParser.h"
 #include "WallpaperEngine/Data/Parsers/PropertyParser.h"
+#include "WallpaperEngine/Data/Parsers/UserSettingParser.h"
 
 using WallpaperEngine::Data::Builders::ColorBuilder;
 using WallpaperEngine::Data::JSON::JSON;
@@ -110,4 +111,63 @@ TEST_CASE ("Texts that look like a vector can still be read as they were written
     CHECK (value->getVec3 () == glm::vec3 (0.5f, 1.0f, 1.0f));
     CHECK (value->getSourceText () == "0.5, 1, 1");
     CHECK_FALSE (DynamicValueParser::parse (JSON (5), WallpaperEngine::Data::Model::Properties {}, false)->getSourceText ().has_value ());
+}
+
+namespace {
+const WallpaperEngine::Data::Model::Properties& options () {
+    static const auto result = [] {
+	WallpaperEngine::Data::Model::Properties properties;
+	const auto add = [&] (const std::string& name, const char* type, const JSON& value) {
+	    properties.emplace (name, PropertyParser::parse ({ { "type", type }, { "text", name }, { "value", value } }, name));
+	};
+	add ("half", "slider", 0.5);
+	add ("minus", "slider", -0.22);
+	add ("on", "bool", true);
+	add ("off", "bool", false);
+	add ("color", "color", "0.5 0.25 1");
+	add ("text", "textinput", "2 0.5 1");
+	return properties;
+    }();
+    return result;
+}
+
+auto setting (const JSON& user, const JSON& value, const bool anyType = false) {
+    return std::move (
+	WallpaperEngine::Data::Parsers::UserSettingParser::parse ({ { "user", user }, { "value", value } }, options (), false, anyType)
+	    ->value
+    );
+}
+} // namespace
+
+TEST_CASE ("Options only change settings they fit to") {
+    // on or off
+    CHECK (setting ("minus", true)->getBool ());
+    CHECK_FALSE (setting ("half", false)->getBool ());
+    CHECK_FALSE (setting ("text", false)->getBool ());
+    CHECK_FALSE (setting ("off", true)->getBool ());
+    // numbers
+    CHECK (setting ("half", 0.8)->getFloat () == 0.5f);
+    CHECK (setting ("off", 0.8)->getFloat () == 0.8f);
+    CHECK (setting ("color", 0.8)->getFloat () == 0.8f);
+    CHECK (setting ("text", 0.8)->getFloat () == 0.8f);
+    // vectors
+    CHECK (setting ("half", "1 2 3")->getVec3 () == glm::vec3 (0.5f));
+    CHECK (setting ("off", "1 2")->getVec2 () == glm::vec2 (1.0f, 2.0f));
+    CHECK (setting ("color", "1 2")->getVec2 () == glm::vec2 (0.5f, 0.25f));
+    CHECK (setting ("text", "1 2 3")->getVec3 () == glm::vec3 (2.0f, 0.5f, 1.0f));
+    // scripts get them all
+    CHECK (setting ("minus", true, true)->getFloat () == -0.22f);
+}
+
+TEST_CASE ("Conditions compare the text of an option") {
+    const auto when = [] (const char* name, const char* condition) {
+	return setting ({ { "name", name }, { "condition", condition } }, true)->getBool ();
+    };
+
+    CHECK (when ("half", "0.5"));
+    CHECK_FALSE (when ("half", "1"));
+    CHECK (when ("on", "true"));
+    CHECK_FALSE (when ("on", "1"));
+    CHECK_FALSE (when ("off", "true"));
+    CHECK (when ("text", "2 0.5 1"));
 }

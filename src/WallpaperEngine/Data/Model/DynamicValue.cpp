@@ -1,11 +1,26 @@
 #include "DynamicValue.h"
 #include "UserSetting.h"
 
+#include <algorithm>
+#include <sstream>
+
 #include "WallpaperEngine/Data/Utils/ScopeGuard.h"
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Scripting/ScriptEngine.h"
 
 using namespace WallpaperEngine::Data::Model;
+
+namespace {
+glm::vec4 numbersOf (std::string text) {
+    glm::vec4 result (0.0f);
+    std::ranges::replace (text, ',', ' ');
+    std::istringstream stream (text);
+
+    for (int i = 0; i < 4 && stream >> result[i]; i++) { }
+
+    return result;
+}
+} // namespace
 
 DynamicValue::DynamicValue (const DynamicValue& other) {
     this->DynamicValue::update (other, UpdateSource::Initialization);
@@ -168,26 +183,17 @@ void DynamicValue::update (const glm::vec4& newValue, UpdateSource source) {
 }
 
 void DynamicValue::update (const std::string& newValue, UpdateSource source) {
-    this->m_vec2 = glm::vec2 (0.0f);
-    this->m_vec3 = glm::vec3 (0.0f);
-    this->m_vec4 = glm::vec4 (0.0f);
+    // measured: vectors take the numbers out of a text, single numbers don't
+    this->m_vec4 = numbersOf (newValue);
+    this->m_vec3 = glm::vec3 (this->m_vec4);
+    this->m_vec2 = glm::vec2 (this->m_vec4);
     this->m_float = 0.0f;
     this->m_int = 0;
     this->m_bool = false;
     this->m_string = newValue;
     this->m_type = UnderlyingType::String;
 
-    if (this->m_condition.has_value ()) {
-	const bool boolValue = this->m_condition.value ().condition == newValue;
-	this->m_vec2 = glm::vec2 (boolValue ? 1.0f : 0.0f);
-	this->m_vec3 = glm::vec3 (boolValue ? 1.0f : 0.0f);
-	this->m_vec4 = glm::vec4 (boolValue ? 1.0f : 0.0f);
-	this->m_float = boolValue ? 1.0f : 0.0f;
-	this->m_int = boolValue ? 1 : 0;
-	this->m_bool = boolValue;
-	this->m_type = UnderlyingType::Boolean;
-    }
-
+    this->applyCondition ();
     this->propagate (source);
 }
 
@@ -214,17 +220,7 @@ void DynamicValue::update (const DynamicValue& other, UpdateSource source) {
     this->m_string = other.getString ();
     this->m_type = other.getType ();
 
-    if (this->m_condition.has_value () && other.getType () == UnderlyingType::String) {
-	const bool boolValue = this->m_condition.value ().condition == other.getString ();
-	this->m_vec2 = glm::vec2 (boolValue ? 1.0f : 0.0f);
-	this->m_vec3 = glm::vec3 (boolValue ? 1.0f : 0.0f);
-	this->m_vec4 = glm::vec4 (boolValue ? 1.0f : 0.0f);
-	this->m_float = boolValue ? 1.0f : 0.0f;
-	this->m_int = boolValue ? 1 : 0;
-	this->m_bool = boolValue;
-	this->m_type = UnderlyingType::Boolean;
-    }
-
+    this->applyCondition ();
     this->propagate (source);
 }
 
@@ -284,6 +280,31 @@ void DynamicValue::disconnect () {
     }
 
     this->m_connections.clear ();
+}
+
+void DynamicValue::applyCondition () {
+    if (!this->m_condition.has_value ()) {
+	return;
+    }
+
+    // measured: the condition is a text, whatever the option is
+    std::string text = this->m_string;
+    if (this->m_type == UnderlyingType::Boolean) {
+	text = this->m_bool ? "true" : "false";
+    } else if (this->m_type == UnderlyingType::Float || this->m_type == UnderlyingType::Int) {
+	std::ostringstream stream;
+	stream << this->m_float;
+	text = stream.str ();
+    }
+
+    const bool fulfilled = this->m_condition->condition == text;
+    this->m_float = fulfilled ? 1.0f : 0.0f;
+    this->m_vec2 = glm::vec2 (this->m_float);
+    this->m_vec3 = glm::vec3 (this->m_float);
+    this->m_vec4 = glm::vec4 (this->m_float);
+    this->m_int = fulfilled ? 1 : 0;
+    this->m_bool = fulfilled;
+    this->m_type = UnderlyingType::Boolean;
 }
 
 void DynamicValue::attachCondition (const ConditionInfo& condition) { this->m_condition = condition; }

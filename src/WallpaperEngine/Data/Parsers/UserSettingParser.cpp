@@ -7,7 +7,26 @@
 using namespace WallpaperEngine::Data::Parsers;
 using namespace WallpaperEngine::Data::Builders;
 
-UserSettingUniquePtr UserSettingParser::parse (const json& data, const Properties& properties, bool expectColor) {
+namespace {
+/** Measured: options of another type don't change a setting, it stays as it is in the scene */
+bool fits (const json& stored, const DynamicValue& setting, const DynamicValue& option) {
+    using Type = DynamicValue::UnderlyingType;
+    const auto type = option.getType ();
+
+    if (stored.is_boolean ()) {
+	return type == Type::Boolean;
+    }
+    if (stored.is_number ()) {
+	return type == Type::Float || type == Type::Int;
+    }
+
+    const auto own = setting.getType ();
+    return type != Type::Boolean || (own != Type::Vec2 && own != Type::Vec3 && own != Type::Vec4);
+}
+} // namespace
+
+UserSettingUniquePtr
+UserSettingParser::parse (const json& data, const Properties& properties, const bool expectColor, const bool anyType) {
     auto value = DynamicValueParser::parse (data, properties, expectColor);
     PropertySharedPtr property;
     std::optional<ConditionInfo> condition = std::nullopt;
@@ -34,6 +53,10 @@ UserSettingUniquePtr UserSettingParser::parse (const json& data, const Propertie
 		property = propertyIt->second;
 	    }
 	}
+    }
+
+    if (property != nullptr && !condition.has_value () && !anyType && !fits (data.require ("value", ""), *value, *property)) {
+	property = nullptr;
     }
 
     // TODO: This might need to be removed if it causes issues with default values

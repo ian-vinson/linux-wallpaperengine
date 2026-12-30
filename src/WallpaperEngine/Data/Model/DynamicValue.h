@@ -119,6 +119,8 @@ public:
      * @param condition
      */
     void attachCondition (const ConditionInfo& condition);
+    /** Turns the value into whether the condition is fulfilled, if there is one */
+    void applyCondition ();
     /**
      * Associates a script source with the dynamic value to allow for dynamic updates
      *
