@@ -1,5 +1,7 @@
 #include "CParticle.h"
 
+#include "WallpaperEngine/Audio/AudioContext.h"
+#include "WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.h"
 #include "WallpaperEngine/Data/Builders/ColorBuilder.h"
 #include "WallpaperEngine/Data/Model/Property.h"
 #include "WallpaperEngine/Logging/Log.h"
@@ -633,6 +635,10 @@ const glm::vec3& CParticle::getCompositeColor () const { return getColor (); }
 
 // ========== EMITTERS ==========
 
+float CParticle::getSoundFactor (const SoundResponse& response) const {
+    return soundFactor (response, this->getScene ().getAudioContext ().getRecorder ().bands);
+}
+
 void CParticle::setupEmitters () {
     for (const auto& emitter : m_particle.emitters) {
 	EmitterFunc func;
@@ -652,7 +658,41 @@ void CParticle::setupEmitters () {
     }
 }
 
-uint32_t EmissionTimer::advance (std::mt19937& rng, const float dt, const float countFactor) {
+float WallpaperEngine::Render::Objects::soundFactor (const SoundResponse& response, const Audio::Bands& bands) {
+    if (response.mode == 0) {
+	return 1.0f;
+    }
+
+    // they can be the wrong way around
+    const int first = std::clamp (std::min (response.first, response.last), 0, 15);
+    const int last = std::clamp (std::max (response.first, response.last), 0, 15);
+    float value = 0.0f;
+
+    for (int i = first; i <= last; i++) {
+	switch (response.mode) {
+	    case 1:
+		value = std::max (value, bands.left16[i]);
+		break;
+	    case 2:
+		value = std::max (value, bands.right16[i]);
+		break;
+	    case 3:
+		value = std::max (value, (bands.left16[i] + bands.right16[i]) / 2.0f);
+		break;
+	    default:
+		return 0.0f;
+	}
+    }
+
+    const float range = response.bounds.y - response.bounds.x;
+    const float part
+	= range == 0.0f ? (value >= response.bounds.x ? 1.0f : 0.0f) : (value - response.bounds.x) / range;
+
+    return std::pow (glm::smoothstep (0.0f, 1.0f, part), response.exponent);
+}
+
+uint32_t
+EmissionTimer::advance (std::mt19937& rng, const float dt, const float countFactor, const float rateFactor) {
     // Handle delay
     if (this->delay > 0.0f) {
 	this->delay -= dt;
@@ -690,13 +730,11 @@ uint32_t EmissionTimer::advance (std::mt19937& rng, const float dt, const float 
 	}
     }
 
-    // TODO: Audio processing (audioProcessingMode, audioProcessingBounds, etc.)
-
     uint32_t amount = 0;
 
     // Rate-based emission with optional cap at 1 per frame
     if (this->emitter.rate > 0.0f) {
-	this->due += dt * this->emitter.rate * countFactor;
+	this->due += dt * this->emitter.rate * countFactor * rateFactor;
 	amount = static_cast<uint32_t> (std::max (0.0f, this->due));
 	this->due -= static_cast<float> (amount);
 	// limitOnePerFrame (flags bit 1): cap at 1 to prevent rope artifacts
@@ -740,7 +778,7 @@ EmitterFunc CParticle::createBoxEmitter (const ParticleEmitter& emitter) {
 	    }
 
 	    const uint32_t toEmit
-		= m_requested > 0 && dt == 0.0f ? m_requested : timer.advance (m_rng, dt, countOverride->getFloat ());
+		= m_requested > 0 && dt == 0.0f ? m_requested : timer.advance (m_rng, dt, countOverride->getFloat (), this->getSoundFactor (emitter.sound));
 
 	    // Emit particles
 	    for (uint32_t i = 0; i < toEmit && count < m_maxParticles; i++) {
@@ -837,7 +875,7 @@ EmitterFunc CParticle::createSphereEmitter (const ParticleEmitter& emitter) {
 	}
 
 	const uint32_t toEmit
-		= m_requested > 0 && dt == 0.0f ? m_requested : timer.advance (m_rng, dt, countOverride->getFloat ());
+		= m_requested > 0 && dt == 0.0f ? m_requested : timer.advance (m_rng, dt, countOverride->getFloat (), this->getSoundFactor (emitter.sound));
 
 	for (uint32_t i = 0; i < toEmit && count < m_maxParticles; i++) {
 	    if (count == particles.size ()) {
@@ -1533,29 +1571,22 @@ OperatorFunc CParticle::createTurbulenceOperator (const TurbulenceOperator& op) 
     DynamicValue* phaseMaxValue = op.phaseMax->value.get ();
     DynamicValue* speedOverride = m_override.speed->value.get ();
 
-    // TODO: Audio processing support
-    // DynamicValue* audioModeValue = op.audioProcessingMode->value.get ();
-    // DynamicValue* audioBoundsValue = op.audioProcessingBounds->value.get ();
-    // DynamicValue* audioExponentValue = op.audioProcessingExponent->value.get ();
-    // DynamicValue* audioFreqStartValue = op.audioProcessingFrequencyStart->value.get ();
-    // DynamicValue* audioFreqEndValue = op.audioProcessingFrequencyEnd->value.get ();
-
     // Phase and speed are randomized once per operator instance, not per particle
     const float phase
 	= WallpaperEngine::Maths::randomFloat (m_rng, phaseMinValue->getFloat (), phaseMaxValue->getFloat ());
     const float turbSpeed
 	= WallpaperEngine::Maths::randomFloat (m_rng, speedMinValue->getFloat (), speedMaxValue->getFloat ());
 
-    return [scaleValue, timeScaleValue, maskValue, speedOverride, phase, turbSpeed] (
+    return [this, sound = op.sound, scaleValue, timeScaleValue, maskValue, speedOverride, phase, turbSpeed] (
 	       std::vector<ParticleInstance>& particles, uint32_t count, const std::vector<ControlPointData>&,
 	       float currentTime, float dt
 	   ) {
 	const float noiseScale = scaleValue->getFloat () * 2.0f;
 	const float timeScale = timeScaleValue->getFloat ();
 	const glm::vec3 mask = maskValue->getVec3 ();
-	const float speed = speedOverride->getFloat ();
+	const float speed = speedOverride->getFloat () * this->getSoundFactor (sound);
 
-	if (turbSpeed <= 0.0001f) {
+	if (turbSpeed <= 0.0001f || speed == 0.0f) {
 	    return;
 	}
 
@@ -1595,28 +1626,22 @@ OperatorFunc CParticle::createVortexOperator (const VortexOperator& op) {
     DynamicValue* ringWidthValue = op.ringWidth->value.get ();
     DynamicValue* ringPullDistanceValue = op.ringPullDistance->value.get ();
     DynamicValue* ringPullForceValue = op.ringPullForce->value.get ();
-    DynamicValue* audioModeValue = op.audioProcessingMode->value.get ();
     DynamicValue* speedOverride = m_override.speed->value.get ();
-
-    // Check if audio processing is enabled
-    int audioMode = static_cast<int> (audioModeValue->getFloat ());
 
     // Extract flag bits
     bool infiniteAxis = (flags & 1) != 0;
     bool maintainDistance = (flags & 2) != 0;
     bool ringShape = (flags & 4) != 0;
 
-    return [controlPoint, axisValue, offsetValue, distanceInnerValue, distanceOuterValue, speedInnerValue,
+    return [this, sound = op.sound, controlPoint, axisValue, offsetValue, distanceInnerValue, distanceOuterValue, speedInnerValue,
 	    speedOuterValue, centerForceValue, ringRadiusValue, ringWidthValue, ringPullDistanceValue,
-	    ringPullForceValue, audioMode, infiniteAxis, maintainDistance, ringShape, speedOverride] (
+	    ringPullForceValue, infiniteAxis, maintainDistance, ringShape, speedOverride] (
 	       std::vector<ParticleInstance>& particles, uint32_t count,
 	       const std::vector<ControlPointData>& controlPoints, float, float dt
 	   ) {
-	// Audio modulation (when implemented, this will sample from audio context)
-	float audioAmplitude = 0.0f; // TODO: Sample from AudioContext when audio processing is implemented
+	const float soundFactor = this->getSoundFactor (sound);
 
-	// If audio mode is enabled but no audio, skip vortex entirely
-	if (audioMode > 0 && audioAmplitude == 0.0f) {
+	if (soundFactor == 0.0f) {
 	    return;
 	}
 
@@ -1632,11 +1657,8 @@ OperatorFunc CParticle::createVortexOperator (const VortexOperator& op) {
 	float ringPullDistance = ringPullDistanceValue->getFloat ();
 	float ringPullForce = ringPullForceValue->getFloat ();
 
-	// Apply audio modulation to speeds
-	if (audioMode > 0) {
-	    speedInner *= (1.0f + audioAmplitude);
-	    speedOuter *= (1.0f + audioAmplitude);
-	}
+	speedInner *= soundFactor;
+	speedOuter *= soundFactor;
 
 	// Get vortex center from control point
 	glm::vec3 center = glm::vec3 (0.0f);

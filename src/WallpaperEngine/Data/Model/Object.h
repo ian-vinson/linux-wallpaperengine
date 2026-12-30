@@ -173,6 +173,20 @@ struct ParticleControlPoint {
 };
 
 /**
+ * How parts of a particle system follow the sound
+ */
+struct SoundResponse {
+    /** 0 = not at all, 1 = left side, 2 = right side, 3 = both */
+    int mode = 0;
+    /** How loud it has to be to start, and where it's all of it */
+    glm::vec2 bounds = { 0.8f, 1.0f };
+    float exponent = 2.0f;
+    /** First and last of the 16 bands that count */
+    int first = 0;
+    int last = 1;
+};
+
+/**
  * Particle emitter configuration
  */
 struct ParticleEmitter {
@@ -192,11 +206,7 @@ struct ParticleEmitter {
     float cone;
     float delay;
     float duration;
-    glm::vec2 audioProcessingBounds;
-    int audioProcessingExponent;
-    int audioProcessingFrequencyStart;
-    int audioProcessingFrequencyEnd;
-    int audioProcessingMode;
+    SoundResponse sound;
     float minPeriodicDelay;
     float maxPeriodicDelay;
     float minPeriodicDuration;
@@ -386,17 +396,11 @@ public:
     TurbulenceOperator (
 	UserSettingUniquePtr scale, UserSettingUniquePtr speedMin, UserSettingUniquePtr speedMax,
 	UserSettingUniquePtr timeScale, UserSettingUniquePtr mask, UserSettingUniquePtr phaseMin,
-	UserSettingUniquePtr phaseMax, UserSettingUniquePtr audioProcessingMode,
-	UserSettingUniquePtr audioProcessingBounds, UserSettingUniquePtr audioProcessingExponent,
-	UserSettingUniquePtr audioProcessingFrequencyStart, UserSettingUniquePtr audioProcessingFrequencyEnd
+	UserSettingUniquePtr phaseMax, const SoundResponse& sound
     ) :
 	scale (std::move (scale)), speedMin (std::move (speedMin)), speedMax (std::move (speedMax)),
 	timeScale (std::move (timeScale)), mask (std::move (mask)), phaseMin (std::move (phaseMin)),
-	phaseMax (std::move (phaseMax)), audioProcessingMode (std::move (audioProcessingMode)),
-	audioProcessingBounds (std::move (audioProcessingBounds)),
-	audioProcessingExponent (std::move (audioProcessingExponent)),
-	audioProcessingFrequencyStart (std::move (audioProcessingFrequencyStart)),
-	audioProcessingFrequencyEnd (std::move (audioProcessingFrequencyEnd)) { }
+	phaseMax (std::move (phaseMax)), sound (sound) { }
     UserSettingUniquePtr scale;
     UserSettingUniquePtr speedMin;
     UserSettingUniquePtr speedMax;
@@ -404,11 +408,7 @@ public:
     UserSettingUniquePtr mask;
     UserSettingUniquePtr phaseMin;
     UserSettingUniquePtr phaseMax;
-    UserSettingUniquePtr audioProcessingMode;
-    UserSettingUniquePtr audioProcessingBounds;
-    UserSettingUniquePtr audioProcessingExponent;
-    UserSettingUniquePtr audioProcessingFrequencyStart;
-    UserSettingUniquePtr audioProcessingFrequencyEnd;
+    SoundResponse sound;
 };
 
 class VortexOperator : public ParticleOperatorBase {
@@ -418,15 +418,14 @@ public:
 	UserSettingUniquePtr distanceInner, UserSettingUniquePtr distanceOuter, UserSettingUniquePtr speedInner,
 	UserSettingUniquePtr speedOuter, UserSettingUniquePtr centerForce, UserSettingUniquePtr ringRadius,
 	UserSettingUniquePtr ringWidth, UserSettingUniquePtr ringPullDistance, UserSettingUniquePtr ringPullForce,
-	UserSettingUniquePtr audioProcessingMode, UserSettingUniquePtr audioProcessingBounds
+	const SoundResponse& sound
     ) :
 	controlPoint (controlPoint), flags (flags), axis (std::move (axis)), offset (std::move (offset)),
 	distanceInner (std::move (distanceInner)), distanceOuter (std::move (distanceOuter)),
 	speedInner (std::move (speedInner)), speedOuter (std::move (speedOuter)), centerForce (std::move (centerForce)),
 	ringRadius (std::move (ringRadius)), ringWidth (std::move (ringWidth)),
 	ringPullDistance (std::move (ringPullDistance)), ringPullForce (std::move (ringPullForce)),
-	audioProcessingMode (std::move (audioProcessingMode)),
-	audioProcessingBounds (std::move (audioProcessingBounds)) { }
+	sound (sound) { }
     int controlPoint;
     int flags; // 1 = infinite axis, 2 = maintain distance to center, 4 = ring shape
     UserSettingUniquePtr axis;
@@ -440,8 +439,7 @@ public:
     UserSettingUniquePtr ringWidth; // Ring mode: width of the ring
     UserSettingUniquePtr ringPullDistance; // Ring mode: distance at which ring attracts particles
     UserSettingUniquePtr ringPullForce; // Ring mode: strength of ring attraction
-    UserSettingUniquePtr audioProcessingMode;
-    UserSettingUniquePtr audioProcessingBounds;
+    SoundResponse sound;
 };
 
 class ControlPointAttractOperator : public ParticleOperatorBase {

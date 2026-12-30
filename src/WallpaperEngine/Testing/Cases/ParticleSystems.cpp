@@ -1,3 +1,4 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <random>
 
@@ -67,4 +68,49 @@ TEST_CASE ("Color changes turn with the color of the layer", "[particles]") {
     REQUIRE (close (Maths::recolor ({ 0.8f, 0.6f, 0.4f }, { 1.0f, 0.0f, 0.0f }, sky), { 0.8f, 0.8f, 0.8f }));
     REQUIRE (close (Maths::recolor (glm::vec3 (0.5f), white, glm::vec3 (0.9f)), glm::vec3 (0.4f)));
     REQUIRE (close (Maths::recolor (glm::vec3 (0.5f), glm::vec3 (0.784f), white), glm::vec3 (0.716f)));
+}
+
+TEST_CASE ("Particles follow the sound", "[particles]") {
+    // values and results measured in the running program
+    Audio::Bands bands;
+    bands.left16[8] = 1.0f;
+    bands.left16[11] = 0.5f;
+    bands.right16[8] = 0.6f;
+
+    const auto is = [&bands] (const SoundResponse& response, const float expected) {
+	return soundFactor (response, bands) == Catch::Approx (expected).margin (0.03);
+    };
+    const glm::vec2 all (0.0f, 1.0f);
+
+    REQUIRE (is ({}, 1.0f));
+    REQUIRE (is ({ .mode = 1, .bounds = all, .exponent = 1.0f, .first = 11, .last = 11 }, 0.5f));
+    REQUIRE (is ({ .mode = 2, .bounds = all, .exponent = 1.0f, .first = 8, .last = 8 }, 0.65f));
+    REQUIRE (is ({ .mode = 3, .bounds = all, .exponent = 1.0f, .first = 8, .last = 8 }, 0.9f));
+    REQUIRE (is ({ .mode = 3, .bounds = all, .exponent = 1.0f, .first = 11, .last = 11 }, 0.16f));
+    REQUIRE (is ({ .mode = 1, .bounds = all, .exponent = 3.0f, .first = 11, .last = 11 }, 0.13f));
+    REQUIRE (is ({ .mode = 1, .bounds = { 0.2f, 1.0f }, .exponent = 2.0f, .first = 11, .last = 11 }, 0.11f));
+    REQUIRE (is ({ .mode = 1, .bounds = { 0.9f, 0.2f }, .exponent = 1.0f, .first = 11, .last = 11 }, 0.61f));
+    REQUIRE (is ({ .mode = 1, .bounds = { 0.5f, 0.5f }, .exponent = 1.0f, .first = 11, .last = 11 }, 1.0f));
+
+    // the range can be the wrong way around, and without options only the lowest sounds count
+    REQUIRE (is ({ .mode = 1, .bounds = all, .exponent = 1.0f, .first = 15, .last = 1 }, 1.0f));
+    REQUIRE (is ({ .mode = 1 }, 0.0f));
+}
+
+TEST_CASE ("The sound changes how fast particles appear, but not those that come all at once", "[particles]") {
+    std::mt19937 rng (1);
+    EmissionTimer timer (ParticleEmitter { .instantaneous = 5, .rate = 0.0f });
+    EmissionTimer steady (ParticleEmitter { .rate = 8.0f });
+    uint32_t amount = 0;
+
+    REQUIRE (timer.advance (rng, 1.0f / 64.0f, 1.0f, 0.0f) == 5);
+
+    for (int i = 0; i < 64; i++) {
+	REQUIRE (steady.advance (rng, 1.0f / 64.0f, 1.0f, 0.0f) == 0);
+    }
+    for (int i = 0; i < 64; i++) {
+	amount += steady.advance (rng, 1.0f / 64.0f, 1.0f, 0.5f);
+    }
+
+    REQUIRE (amount == 4);
 }

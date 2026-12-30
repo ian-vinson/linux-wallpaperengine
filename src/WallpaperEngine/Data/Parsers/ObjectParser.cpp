@@ -724,6 +724,23 @@ ParticleUniquePtr ObjectParser::parseParticle (const JSON& it, const Project& pr
     }
 }
 
+namespace {
+SoundResponse parseSoundResponse (const JSON& it) {
+    SoundResponse result;
+
+    result.mode = it.optional ("audioprocessingmode", result.mode);
+    result.exponent = it.optional ("audioprocessingexponent", result.exponent);
+    result.first = it.optional ("audioprocessingfrequencystart", result.first);
+    result.last = it.optional ("audioprocessingfrequencyend", result.last);
+
+    if (const auto bounds = it.find ("audioprocessingbounds"); bounds != it.end () && bounds->is_string ()) {
+	result.bounds = it.optional ("audioprocessingbounds", result.bounds);
+    }
+
+    return result;
+}
+} // namespace
+
 ParticleEmitter ObjectParser::parseParticleEmitter (const JSON& it) {
     // Parse string name safely
     std::string name;
@@ -763,20 +780,6 @@ ParticleEmitter ObjectParser::parseParticleEmitter (const JSON& it) {
 	return defaultValue;
     };
 
-    auto parseVec2 = [&] (const char* fieldName, const glm::vec2& defaultValue) -> glm::vec2 {
-	const auto fieldIt = it.find (fieldName);
-	if (fieldIt == it.end ()) {
-	    return defaultValue;
-	}
-	if (fieldIt->is_string ()) {
-	    return it.optional (fieldName, defaultValue);
-	}
-	if (fieldIt->is_array () && fieldIt->size () >= 2) {
-	    return glm::vec2 ((*fieldIt)[0].get<float> (), (*fieldIt)[1].get<float> ());
-	}
-	return defaultValue;
-    };
-
     try {
 	return ParticleEmitter {
 	    .id = it.optional ("id", -1),
@@ -795,11 +798,7 @@ ParticleEmitter ObjectParser::parseParticleEmitter (const JSON& it) {
 	    .cone = it.optional ("cone", 0.0f),
 	    .delay = it.optional ("delay", 0.0f),
 	    .duration = it.optional ("duration", 0.0f),
-	    .audioProcessingBounds = parseVec2 ("audioprocessingbounds", glm::vec2 (0.8f, 1.0f)),
-	    .audioProcessingExponent = it.optional ("audioprocessingexponent", 2),
-	    .audioProcessingFrequencyStart = it.optional ("audioprocessingfrequencystart", 0),
-	    .audioProcessingFrequencyEnd = it.optional ("audioprocessingfrequencyend", 1),
-	    .audioProcessingMode = it.optional ("audioprocessingmode", 0),
+	    .sound = parseSoundResponse (it),
 	    .minPeriodicDelay = it.optional ("minperiodicdelay", 1.0f),
 	    .maxPeriodicDelay = it.optional ("maxperiodicdelay", 2.0f),
 	    .minPeriodicDuration = it.optional ("minperiodicduration", 2.0f),
@@ -901,11 +900,7 @@ ParticleOperatorUniquePtr ObjectParser::parseParticleOperator (const JSON& it, c
 	    it.user ("scale", properties, 0.005f), it.user ("speedmin", properties, 500.0f),
 	    it.user ("speedmax", properties, 1000.0f), it.user ("timescale", properties, 0.01f),
 	    it.user ("mask", properties, glm::vec3 (1.0f, 1.0f, 0.0f)), it.user ("phasemin", properties, 0.0f),
-	    it.user ("phasemax", properties, 0.0f), it.user ("audioprocessingmode", properties, 0),
-	    it.user ("audioprocessingbounds", properties, glm::vec2 (0.0f, 1.0f)),
-	    it.user ("audioprocessingexponent", properties, 1.0f),
-	    it.user ("audioprocessingfrequencystart", properties, 0),
-	    it.user ("audioprocessingfrequencyend", properties, 15)
+	    it.user ("phasemax", properties, 0.0f), parseSoundResponse (it)
 	);
     } else if (name == "vortex" || name == "vortex_v2") {
 	return std::make_unique<VortexOperator> (
@@ -917,8 +912,7 @@ ParticleOperatorUniquePtr ObjectParser::parseParticleOperator (const JSON& it, c
 	    it.user ("speedouter", properties, 0.0f), it.user ("centerforce", properties, 1.0f),
 	    it.user ("ringradius", properties, 300.0f), it.user ("ringwidth", properties, 50.0f),
 	    it.user ("ringpulldistance", properties, 50.0f), it.user ("ringpullforce", properties, 10.0f),
-	    it.user ("audioprocessingmode", properties, 0),
-	    it.user ("audioprocessingbounds", properties, glm::vec2 (0.0f, 1.0f))
+	    parseSoundResponse (it)
 	);
     } else if (name == "controlpointattract") {
 	return std::make_unique<ControlPointAttractOperator> (

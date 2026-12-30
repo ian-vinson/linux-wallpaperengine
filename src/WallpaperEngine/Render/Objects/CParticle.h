@@ -99,14 +99,22 @@ struct ControlPointData {
     bool worldSpace { false };
 };
 
+/** How much of something is left with this sound: 0 is nothing, 1 all of it, which is also what's without sound options */
+float soundFactor (const SoundResponse& response, const Audio::Bands& bands);
+
 /**
  * When an emitter makes new particles, and how many
  */
 struct EmissionTimer {
     explicit EmissionTimer (const ParticleEmitter& settings) : emitter (settings), delay (settings.delay) { }
 
-    /** @param countFactor how many more or fewer the layer wants. Doesn't count for those that come all at once */
-    uint32_t advance (std::mt19937& rng, float dt, float countFactor);
+    /**
+     * Neither factor counts for those that come all at once
+     *
+     * @param countFactor how many more or fewer the layer wants
+     * @param rateFactor how many of them the sound lets through
+     */
+    uint32_t advance (std::mt19937& rng, float dt, float countFactor, float rateFactor = 1.0f);
 
     ParticleEmitter emitter;
     float delay;
@@ -185,6 +193,7 @@ public:
     [[nodiscard]] bool isPlaying () const;
     /** Makes this many at once, even if it doesn't play */
     void emitParticles (uint32_t count);
+    [[nodiscard]] float getSoundFactor (const SoundResponse& response) const;
     [[nodiscard]] const ParticleInstanceOverride& getInstance () const;
     [[nodiscard]] const glm::vec3& getPointOffset (int point) const;
     void setPointOffset (int point, const glm::vec3& offset);
