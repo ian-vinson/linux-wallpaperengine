@@ -229,6 +229,8 @@ void ControlSocket::handleLine (const std::string& line, Client& data) const {
 	}
     } catch (const nlohmann::json::exception& e) {
 	answer = failure ("bad-request", e.what ());
+    } catch (const std::invalid_argument& e) {
+	answer = failure ("bad-request", e.what ());
     } catch (const std::exception& e) {
 	answer = failure ("failed", e.what ());
     }

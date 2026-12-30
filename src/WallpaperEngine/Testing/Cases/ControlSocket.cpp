@@ -44,6 +44,9 @@ std::optional<json> echo (const json& request) {
     if (request["cmd"] == "throw") {
 	throw std::runtime_error ("broken");
     }
+    if (request["cmd"] == "mistake") {
+	throw std::invalid_argument ("what was asked for makes no sense");
+    }
     return json { { "ok", true }, { "got", request["cmd"] } };
 }
 }
@@ -107,6 +110,10 @@ TEST_CASE ("Control socket survives bad requests") {
     sendTo (client, "{\"cmd\":\"throw\"}\n");
     control.poll ();
     CHECK (json::parse (receive (client))["code"] == "failed");
+
+    sendTo (client, "{\"cmd\":\"mistake\"}\n");
+    control.poll ();
+    CHECK (json::parse (receive (client))["code"] == "bad-request");
 
     sendTo (client, "{\"cmd\":\"still here\"}\n");
     control.poll ();
