@@ -1,5 +1,6 @@
 #pragma once
 
+#include <set>
 #include <functional>
 #include <glm/gtc/type_ptr.hpp>
 #include <memory>
@@ -257,6 +258,8 @@ private:
      * Contains the final map of textures to be used
      */
     std::map<int, std::shared_ptr<TextureChainEntry>> m_textures = {};
+    /** The ones of these the shader doesn't read */
+    std::set<int> m_unreadTextures = {};
 
     std::unique_ptr<Render::Shaders::Shader> m_shader = nullptr;
 

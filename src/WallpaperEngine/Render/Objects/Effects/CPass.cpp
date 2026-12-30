@@ -1,4 +1,5 @@
 #include "CPass.h"
+#include <ranges>
 #include <sstream>
 #include <utility>
 
@@ -337,7 +338,10 @@ void CPass::bindTextureOverrides (uint32_t currentTexture, std::shared_ptr<const
 	    expectedTexture = this->m_input;
 	}
 
-	this->bindTextureUnit (index, expectedTexture, index == 0 ? currentTexture : 0);
+	// shaders name textures that only some of their variants read, and getting the scene's picture can take a while
+	if (index == 0 || !this->m_unreadTextures.contains (index)) {
+	    this->bindTextureUnit (index, expectedTexture, index == 0 ? currentTexture : 0);
+	}
 
 	if (index == 0) {
 	    texture0 = expectedTexture;
@@ -993,6 +997,12 @@ void CPass::setupTextureUniforms () {
 	});
 
 	this->m_textures[index] = chain;
+    }
+
+    for (const auto& index : this->m_textures | std::views::keys) {
+	if (glGetUniformLocation (this->m_programID, ("g_Texture" + std::to_string (index)).c_str ()) == -1) {
+	    this->m_unreadTextures.insert (index);
+	}
     }
 
     // resolve the main texture
