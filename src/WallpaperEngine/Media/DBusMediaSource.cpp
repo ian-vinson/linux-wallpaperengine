@@ -111,15 +111,24 @@ DBusHandlerResult dbus_message_filter (DBusConnection* connection, DBusMessage* 
     return DBUS_HANDLER_RESULT_HANDLED;
 }
 
-DBusMediaSource::DBusMediaSource (std::chrono::milliseconds updateInterval) : MediaSource (updateInterval) {
+DBusMediaSource::DBusMediaSource (std::chrono::milliseconds updateInterval, const std::string& address) :
+    MediaSource (updateInterval) {
     DBusError err;
 
     dbus_error_init (&err);
 
-    this->m_connection = dbus_bus_get (DBUS_BUS_SESSION, &err);
+    // a connection of its own: the library keeps the shared one, and its address, for the whole program
+    this->m_connection = address.empty () ? dbus_bus_get_private (DBUS_BUS_SESSION, &err)
+					  : dbus_connection_open_private (address.c_str (), &err);
 
     if (!this->m_connection) {
 	sLog.exception ("Could not connect to DBus: ", err.message);
+    }
+
+    if (!address.empty () && !dbus_bus_register (this->m_connection, nullptr)) {
+	dbus_connection_close (this->m_connection);
+	dbus_connection_unref (this->m_connection);
+	sLog.exception ("Could not register at the bus ", address);
     }
 
     dbus_connection_add_filter (this->m_connection, dbus_message_filter, this, nullptr);
@@ -142,6 +151,7 @@ DBusMediaSource::~DBusMediaSource () {
 
     dbus_connection_remove_filter (this->m_connection, dbus_message_filter, this);
 
+    dbus_connection_close (this->m_connection);
     dbus_connection_unref (this->m_connection);
 }
 

@@ -129,10 +129,6 @@ TEST_CASE ("Music players that stop responding don't hold up the picture", "[med
 	SKIP ("dbus-daemon can't be started");
     }
 
-    const char* before = getenv ("DBUS_SESSION_BUS_ADDRESS");
-    const std::string address = before ?: "";
-    setenv ("DBUS_SESSION_BUS_ADDRESS", bus.address.c_str (), 1);
-
     // the bus lists names in no useful order, so there is a silent one on both sides
     Player silent (bus, "org.mpris.MediaPlayer2.aaa");
     Player player (bus, "org.mpris.MediaPlayer2.mmm");
@@ -146,9 +142,7 @@ TEST_CASE ("Music players that stop responding don't hold up the picture", "[med
     };
 
     std::unique_ptr<DBusMediaSource> source;
-    timed ([&] { source = std::make_unique<DBusMediaSource> (20ms); });
-    address.empty () ? unsetenv ("DBUS_SESSION_BUS_ADDRESS")
-		     : setenv ("DBUS_SESSION_BUS_ADDRESS", address.c_str (), 1);
+    timed ([&] { source = std::make_unique<DBusMediaSource> (20ms, bus.address); });
 
     const auto run = [&] (std::chrono::milliseconds time, bool answers, const auto& done) {
 	for (const auto end = Clock::now () + time; Clock::now () < end && !done ();) {

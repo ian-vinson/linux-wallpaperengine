@@ -8,7 +8,8 @@
 namespace WallpaperEngine::Media {
 class DBusMediaSource : public MediaSource {
 public:
-    explicit DBusMediaSource (std::chrono::milliseconds updateInterval);
+    /** @param address The bus with the players, the one of the desktop if empty */
+    explicit DBusMediaSource (std::chrono::milliseconds updateInterval, const std::string& address = "");
     ~DBusMediaSource () override;
 
     void parseMetadata (DBusMessageIter& variant);
