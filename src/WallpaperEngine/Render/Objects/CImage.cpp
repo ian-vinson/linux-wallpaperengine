@@ -481,7 +481,13 @@ void CImage::setup () {
     }
 
     // a compose layer without effects isn't drawn, but other layers can still take its picture: what's behind it
-    if (this->m_image.model->passthrough && this->m_image.effects.empty () && !this->m_usedByOthers) {
+    this->m_holdsLayers = this->m_image.model->passthrough && !this->m_image.model->fullscreen
+	&& this->getScene ().getCamera ().isOrthogonal ()
+	&& std::ranges::any_of (this->getScene ().getScene ().objects, [this] (const auto& object) {
+	       return object->parent == this->getId ();
+	   });
+    if (this->m_image.model->passthrough && this->m_image.effects.empty () && !this->m_usedByOthers
+	&& !this->m_holdsLayers) {
 	return;
     }
 
@@ -517,7 +523,8 @@ void CImage::arrangePasses () {
     this->m_passes.clear ();
     this->m_finalPass = {};
     this->m_backdrop = nullptr;
-    this->m_onlyForOthers = isPassthrough && std::ranges::none_of (this->m_effects, &EffectPasses::shown);
+    this->m_onlyForOthers
+	= isPassthrough && !this->m_holdsLayers && std::ranges::none_of (this->m_effects, &EffectPasses::shown);
 
     // the scripts of an effect have to run even if nothing is shown yet, they can be the ones that show it
     const auto isNeeded = [] (const EffectPasses& effect) {
@@ -546,7 +553,7 @@ void CImage::arrangePasses () {
     }
 
     // the same as without effects, but because none of them could be loaded
-    if (isPassthrough && this->m_passes.size () == this->m_basePasses.size ()) {
+    if (isPassthrough && !this->m_holdsLayers && this->m_passes.size () == this->m_basePasses.size ()) {
 	this->m_onlyForOthers = true;
     }
 
@@ -586,11 +593,22 @@ void CImage::arrangePasses () {
 	this->m_passes.push_back (this->m_puppetPass);
     }
 
+    // the layers inside need a picture to be drawn into, so there has to be something after it
+    if (this->m_holdsLayers && this->m_passes.size () == 1) {
+	if (this->m_plainPass == nullptr) {
+	    this->m_plainPass = this->buildPassthrough ();
+	}
+
+	this->m_passes.push_back (this->m_plainPass);
+    }
+
     for (auto* pass : this->m_passes) {
 	pass->setBlendingMode (pass->getPass ().blending);
 	pass->setLayerColors (
-	    pass == this->m_colorBlendPass || pass == this->m_puppetPass ? CPass::LayerColors::Never
-									 : CPass::LayerColors::UnlessSet
+	    pass == this->m_colorBlendPass || pass == this->m_puppetPass
+		    || (this->m_holdsLayers && pass == this->m_passes.front ())
+		? CPass::LayerColors::Never
+		: CPass::LayerColors::UnlessSet
 	);
     }
 
@@ -788,19 +806,22 @@ void CImage::buildTintPass (const glm::vec3& tint) {
     this->m_ownedPasses.push_back (this->m_tintPass);
 }
 
-void CImage::buildPuppetPass () {
+CPass* CImage::buildPassthrough () {
     this->m_materials.compatibilityMaterials.emplace_back (
 	MaterialParser::load (this->getScene ().getScene ().project, "materials/util/effectpassthrough.json")
     );
     this->m_materials.compatibilityOverrides.emplace_back (std::make_unique<ImageEffectPassOverride> ());
 
-    this->m_puppetPass = new CPass (
+    auto* pass = new CPass (
 	*this, std::make_shared<FBOProvider> (this),
 	**this->m_materials.compatibilityMaterials.back ()->passes.begin (),
 	*this->m_materials.compatibilityOverrides.back (), std::nullopt, std::nullopt
     );
-    this->m_ownedPasses.push_back (this->m_puppetPass);
+    this->m_ownedPasses.push_back (pass);
+    return pass;
 }
+
+void CImage::buildPuppetPass () { this->m_puppetPass = this->buildPassthrough (); }
 
 void CImage::buildColorBlendPass () {
     this->m_materials.colorBlending.material
@@ -972,6 +993,28 @@ void CImage::aimFinalPass (bool atScene) {
     }
 }
 
+bool CImage::canHoldLayers () const {
+    return this->m_initialized && this->getImage ().model->passthrough && !this->getImage ().model->fullscreen;
+}
+
+void CImage::renderInside (CPass& background) {
+    glBindFramebuffer (GL_FRAMEBUFFER, this->m_mainFBO->getFramebuffer ());
+    glDepthMask (true);
+    glClearColor (0.0f, 0.0f, 0.0f, 0.0f);
+    glClear (GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    if (this->getImage ().copyBackground) {
+	background.render ();
+    }
+
+    // without any width or height there's no way to tell where anything is in it
+    if (const glm::mat4& place = this->m_effectMatrices.passProjection; std::abs (glm::determinant (place)) > 1e-12f) {
+	this->getScene ().drawInside (*this, this->m_mainFBO, glm::inverse (place));
+	glColorMask (true, true, true, true);
+    }
+    this->m_mainFBO->markChanged ();
+}
+
 void CImage::renderFinalPass (bool shown) {
     if (this->m_usedByOthers) {
 	this->aimFinalPass (false);
@@ -992,7 +1035,8 @@ void CImage::renderFinalPass (bool shown) {
 
     if (shown && !this->m_onlyForOthers && !(debug.noSolidFinal && this->getImage ().model->solidlayer)) {
 	this->aimFinalPass (true);
-	glColorMask (true, true, true, false);
+	// only the scene is never see-through
+	glColorMask (true, true, true, this->getScene ().getPicture () != nullptr);
 	this->m_finalPass.pass->render ();
     }
 }
@@ -1059,10 +1103,14 @@ void CImage::render () {
 	return;
     }
 
+    // scripts can move layers into others and out of them
+    const bool holdsLayers = this->getScene ().hasInside (*this);
+
     // settings and scripts can show or hide effects at any time
-    if (std::ranges::any_of (this->m_effects, [] (const EffectPasses& cur) {
+    if (holdsLayers != this->m_holdsLayers || std::ranges::any_of (this->m_effects, [] (const EffectPasses& cur) {
 	    return cur.shown != cur.effect.visible->value->getBool ();
 	})) {
+	this->m_holdsLayers = holdsLayers;
 	try {
 	    this->arrangePasses ();
 	} catch (const std::exception& e) {
@@ -1174,7 +1222,10 @@ void CImage::render () {
 	    break;
 	}
 
-	if (*cur == this->m_finalPass.pass) {
+	const bool startsEmpty = this->canHoldLayers () && !this->getImage ().copyBackground;
+	if (cur == this->m_passes.begin () && *cur != this->m_finalPass.pass && (this->m_holdsLayers || startsEmpty)) {
+	    this->renderInside (**cur);
+	} else if (*cur == this->m_finalPass.pass) {
 	    this->renderFinalPass (shown);
 	} else {
 	    (*cur)->render ();
@@ -1444,8 +1495,12 @@ void CImage::updateScreenSpacePosition () {
     }
 
     if (this->getImage ().model->passthrough) {
-	this->m_modelViewProjectionCopy = this->m_modelViewProjectionScreen;
-	this->m_modelViewProjectionCopyInverse = this->m_modelViewProjectionScreenInverse;
+	// what's behind it is always taken from the scene, also when it's inside of another composition layer
+	const auto& camera = this->getScene ().getCamera ();
+	this->m_modelViewProjectionCopy = &camera.getSceneProjection () == &camera.getProjection ()
+	    ? this->m_modelViewProjectionScreen
+	    : camera.getSceneProjection () * camera.getLookAt () * rotModel;
+	this->m_modelViewProjectionCopyInverse = glm::inverse (this->m_modelViewProjectionCopy);
     }
     this->m_viewProjectionMatrixCopy = this->m_modelViewProjectionCopy * glm::inverse (this->m_modelMatrix);
 }

@@ -370,7 +370,10 @@ void CText::render () {
 	= (perspective ? camera.getPerspectiveView () : camera.getProjection () * camera.getLookAt ()) * model;
 
     glEnable (GL_BLEND);
-    glBlendFunc (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glBlendFuncSeparate (
+	GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, getScene ().getPicture () != nullptr ? GL_ONE : GL_SRC_ALPHA,
+	GL_ONE_MINUS_SRC_ALPHA
+    );
     // whatever was drawn before can have left anything here
     if (getScene ().getCamera ().isOrthogonal ()) {
 	glDisable (GL_DEPTH_TEST);

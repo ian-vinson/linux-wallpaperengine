@@ -28,6 +28,25 @@ const glm::vec3& Camera::getUp () const { return this->m_camera.configuration.up
 
 const glm::mat4& Camera::getProjection () const { return this->m_projection; }
 
+const glm::mat4& Camera::getSceneProjection () const {
+    return this->m_projections.empty () ? this->m_projection : this->m_projections.front ();
+}
+
+void Camera::pushPicture (const glm::mat4& place) {
+    // how near things are stays the same, or those in front of the layer would be cut off
+    glm::mat4 flat = place;
+    for (int column = 0; column < 4; column++) {
+	flat[column].z = column == 2 ? 1.0f : 0.0f;
+    }
+    this->m_projections.push_back (this->m_projection);
+    this->m_projection = flat * this->m_projection;
+}
+
+void Camera::popPicture () {
+    this->m_projection = this->m_projections.back ();
+    this->m_projections.pop_back ();
+}
+
 const glm::mat4& Camera::getLookAt () const { return this->m_lookat; }
 
 namespace {

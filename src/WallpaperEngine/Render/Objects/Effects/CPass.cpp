@@ -128,22 +128,32 @@ std::shared_ptr<const CFBO> CPass::resolveFBO (const std::string& name) const {
     return fbo;
 }
 
+const CFBO& CPass::findDrawTo () const {
+    const auto& scene = this->m_renderable.getScene ();
+    const auto picture = scene.getPicture ();
+    return picture != nullptr && this->m_drawTo == scene.getFBO () ? *picture : *this->m_drawTo;
+}
+
 void CPass::setupRenderFramebuffer () const {
+    const CFBO& drawTo = this->findDrawTo ();
+    // measured: what's drawn into a composition layer covers it as much as it can be seen
+    const GLenum cover = &drawTo == this->m_drawTo.get () ? GL_SRC_ALPHA : GL_ONE;
+
     // set the framebuffer we're drawing to
-    glBindFramebuffer (GL_FRAMEBUFFER, this->m_drawTo->getFramebuffer ());
+    glBindFramebuffer (GL_FRAMEBUFFER, drawTo.getFramebuffer ());
 
     // set proper viewport based on what we're drawing to
-    glViewport (0, 0, this->m_drawTo->getRealWidth (), this->m_drawTo->getRealHeight ());
+    glViewport (0, 0, drawTo.getRealWidth (), drawTo.getRealHeight ());
 
     // set texture blending
     switch (this->getBlendingMode ()) {
 	case BlendingMode_Translucent:
 	    glEnable (GL_BLEND);
-	    glBlendFuncSeparate (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	    glBlendFuncSeparate (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, cover, GL_ONE_MINUS_SRC_ALPHA);
 	    break;
 	case BlendingMode_Additive:
 	    glEnable (GL_BLEND);
-	    glBlendFuncSeparate (GL_SRC_ALPHA, GL_ONE, GL_SRC_ALPHA, GL_ONE);
+	    glBlendFuncSeparate (GL_SRC_ALPHA, GL_ONE, cover, GL_ONE);
 	    break;
 	case BlendingMode_Multiply:
 	    glEnable (GL_BLEND);
@@ -155,7 +165,7 @@ void CPass::setupRenderFramebuffer () const {
 	    break;
 	case BlendingMode_AlphaToCoverage:
 	    // the shader leaves out what can't be seen. With samples it's as many of them as it can be seen
-	    if (this->m_drawTo->hasSamples ()) {
+	    if (drawTo.hasSamples ()) {
 		glEnable (GL_SAMPLE_ALPHA_TO_COVERAGE);
 	    }
 	case BlendingMode_Normal:
@@ -599,7 +609,7 @@ void CPass::render () {
     this->setupRenderableUniforms ();
     this->setupRenderAttributes ();
     this->renderGeometry ();
-    this->m_drawTo->markChanged ();
+    this->findDrawTo ().markChanged ();
     this->cleanupRenderSetup ();
 }
 

@@ -91,6 +91,12 @@ public:
     [[nodiscard]] bool isCursorLeftDown () const;
 
     [[nodiscard]] const std::vector<CObject*>& getObjectsByRenderOrder () const;
+    /** Draws the layers inside of a composition layer into its picture. The place turns the screen into that picture */
+    void drawInside (const CObject& layer, const std::shared_ptr<const CFBO>& picture, const glm::mat4& place);
+    /** @return Whether there's anything to draw for that */
+    [[nodiscard]] bool hasInside (const CObject& layer) const;
+    /** @return The picture of the composition layer that is drawn into at the moment, nullptr if it's the scene */
+    [[nodiscard]] std::shared_ptr<const CFBO> getPicture () const;
     void setVolume (double volume) override;
     [[nodiscard]] const CObject* getObject (int id) const;
 
@@ -206,6 +212,11 @@ private:
     /** Everything that can be seen through from back to front, for 3D scenes that want that */
     std::vector<CObject*> m_objectsByDepth = {};
     void sortByDepth ();
+    /** The layers inside of composition layers, which draw them into their own picture */
+    std::map<const CObject*, std::vector<CObject*>> m_inside = {};
+    void findInside ();
+    /** Where everything meant for the scene ends up at the moment, empty for the scene itself */
+    std::vector<std::shared_ptr<const CFBO>> m_pictures = {};
     std::unordered_set<int> m_pendingDestruction = {};
     std::vector<DynamicValue*> m_scriptedValues = {};
     std::vector<Timeline> m_timelines = {};

@@ -388,6 +388,7 @@ ObjectParser::parseImage (const JSON& it, const Project& project, ObjectData bas
 	    .size = it.user ("size", properties, glm::vec2 (0.0f))->value->getVec2 (),
 	    .isEmpty = it.optional ("size").has_value ()
 		&& it.user ("size", properties, glm::vec2 (0.0f))->value->getVec2 () == glm::vec2 (0.0f),
+	    .copyBackground = it.optional ("copybackground", true),
 	    .colorBlendMode = it.user ("colorBlendMode", properties, 0),
 	    .brightness = it.user ("brightness", properties, 1.0f),
 	    .model = std::move (model),

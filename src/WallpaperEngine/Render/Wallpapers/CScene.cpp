@@ -21,6 +21,7 @@
 #include <limits>
 #include <map>
 #include <ranges>
+#include <set>
 
 #include "WallpaperEngine/Input/InputContext.h"
 #include "WallpaperEngine/Input/MouseInput.h"
@@ -818,8 +819,15 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 	    }
 	}
     } else {
+	this->findInside ();
+	std::set<const CObject*> inside;
+	for (const auto& [layer, objects] : this->m_inside) {
+	    inside.insert (objects.begin (), objects.end ());
+	}
 	for (auto* object : this->m_objectsByRenderOrder | std::views::filter (wanted)) {
-	    object->render ();
+	    if (!inside.contains (object)) {
+		object->render ();
+	    }
 	}
     }
     scenePicture->endSamples ();
@@ -914,6 +922,57 @@ void CScene::drawShadows () {
 	}
     }
     this->m_shadows->end ();
+}
+
+void CScene::findInside () {
+    this->m_inside.clear ();
+
+    const auto holds = [] (const CObject* object) {
+	return object->is<Objects::CImage> () && object->as<Objects::CImage> ()->canHoldLayers ();
+    };
+    if (!this->m_camera->isOrthogonal () || std::ranges::none_of (this->m_objectsByRenderOrder, holds)) {
+	return;
+    }
+
+    constexpr int maxDepth = 32;
+    for (auto* object : this->m_objectsByRenderOrder) {
+	const CObject* outer = object;
+	for (int depth = 0; depth < maxDepth && outer->getObject ().parent.has_value (); depth++) {
+	    outer = this->getObject (*outer->getObject ().parent);
+	    if (outer == nullptr) {
+		break;
+	    }
+	    if (holds (outer)) {
+		this->m_inside[outer].push_back (object);
+		break;
+	    }
+	}
+    }
+}
+
+bool CScene::hasInside (const CObject& layer) const { return this->m_inside.contains (&layer); }
+
+std::shared_ptr<const CFBO> CScene::getPicture () const {
+    return this->m_pictures.empty () ? nullptr : this->m_pictures.back ();
+}
+
+void CScene::drawInside (const CObject& layer, const std::shared_ptr<const CFBO>& picture, const glm::mat4& place) {
+    const auto inside = this->m_inside.find (&layer);
+    if (inside == this->m_inside.end ()) {
+	return;
+    }
+
+    this->m_pictures.push_back (picture);
+    this->m_camera->pushPicture (place);
+    for (auto* object : inside->second) {
+	// not everything chooses where it draws to by itself
+	glBindFramebuffer (GL_FRAMEBUFFER, picture->getFramebuffer ());
+	glViewport (0, 0, picture->getRealWidth (), picture->getRealHeight ());
+	glColorMask (true, true, true, true);
+	object->render ();
+    }
+    this->m_camera->popPicture ();
+    this->m_pictures.pop_back ();
 }
 
 void CScene::sortByDepth () {

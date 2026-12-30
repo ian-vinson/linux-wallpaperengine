@@ -31,6 +31,8 @@ class CImage final : public CRenderable, public ScriptableObject {
     friend CObject;
 
 public:
+    /** @return Whether it's a composition layer, those inside of it are drawn into its picture */
+    [[nodiscard]] bool canHoldLayers () const;
     CImage (Wallpapers::CScene& scene, const Image& image);
     /**
      * The picture of another layer, which has a size that can change
@@ -117,6 +119,7 @@ protected:
     void buildEffect (EffectPasses& built);
     void buildTintPass (const glm::vec3& tint);
     void buildPuppetPass ();
+    [[nodiscard]] Effects::CPass* buildPassthrough ();
     void buildColorBlendPass ();
 
 /** Whether this is a layer that stands somewhere in a 3D scene */
@@ -262,6 +265,12 @@ private:
     bool m_usedByOthers = false;
     /** A compose layer without effects isn't drawn, it only has a picture for others */
     bool m_onlyForOthers = false;
+    /** There are layers inside of this composition layer */
+    bool m_holdsLayers = false;
+    /** Only puts the picture in the scene, for composition layers without effects */
+    Effects::CPass* m_plainPass = nullptr;
+    /** Starts the picture of a composition layer, without or with what's behind it, and adds the layers inside */
+    void renderInside (Effects::CPass& background);
 
     /** The pass that draws the finished layer: into the scene, and into the layer's own FBO if others use it */
     struct FinalPass {

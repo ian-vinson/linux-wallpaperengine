@@ -1300,6 +1300,42 @@ void main() { gl_FragColor = vec4(u_light, 0.0, 0.0, 0.5); }
             (404, 480): lit, (145, 360): GREY, (284, 500): GREY, (640, 644): BLUE, (889, 573): RED}
 
 
+def composed(folder):
+    """Layers inside of composition layers are drawn into their picture: cut off at its edges, with its effects, and where
+    it is in the order. Hues of scripts go around once from 0 to 1"""
+    solid = {"image": "models/util/solidlayer.json", "size": "100 100", "parallaxDepth": "0 0", "color": "1 0 0"}
+    compose = {"image": "models/util/composelayer.json", "size": "200 200", "parallaxDepth": "0 0"}
+    half = [{"id": 100, "name": "Fade", "file": "effects/fade/effect.json",
+             "passes": [{"id": 101, "constantshadervalues": {"alpha": 0.5}}]}]
+    save(folder, {
+        "version": 1, "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [
+            # drawn before the layer it's in, half of it is outside
+            {**solid, "id": 11, "name": "Early", "origin": "100 50 0", "parent": 10},
+            {**compose, "id": 10, "name": "Empty", "origin": "200 500 0", "copybackground": False, "effects": half},
+            {**solid, "id": 12, "name": "Over", "size": "40 40", "origin": "280 560 0", "color": "1 1 1"},
+            {"id": 13, "name": "Group", "origin": "-50 -50 0", "parent": 10},
+            {**solid, "id": 14, "name": "Late", "size": "60 60", "origin": "0 0 0", "color": "0 1 0", "parent": 13},
+            # one in another, both turned and without effects
+            {**compose, "id": 20, "name": "Outer", "origin": "600 500 0", "angles": "0 0 1.5707963"},
+            {**compose, "id": 21, "name": "Inner", "size": "100 100", "origin": "50 0 0", "parent": 20},
+            {**solid, "id": 22, "name": "Deep", "size": "40 40", "origin": "50 0 0", "color": "0 0 1", "parent": 21},
+            # nothing of what's behind it can be seen in it, not even with an effect that shows more
+            {**solid, "id": 30, "name": "Behind", "origin": "1000 500 0"},
+            {**compose, "id": 31, "name": "Nothing", "origin": "1000 500 0", "copybackground": False, "effects": [
+                {"id": 102, "name": "Mark", "file": "effects/mark/effect.json",
+                 "passes": [{"id": 103, "constantshadervalues": {"mark": "0 0 1"}}]}]},
+            {**solid, "id": 40, "name": "Hue", "origin": "200 200 0", "color": {"value": "1 0 0", "script":
+                "import * as WEColor from 'WEColor';\nexport function update() { "
+                "const c = WEColor.rgb2hsv(new Vec3(0, 1, 0)); return WEColor.hsv2rgb({x: c.x + 1.3333333, y: c.y, z: c.z}); }"}},
+        ],
+    }, [*effect("fade", FADE), *effect("mark", MARK)])
+    return {(265, 200): (153, 26, 26), (255, 145): (153, 26, 26), (290, 200): (153, 26, 26), (310, 200): GREY,
+            (280, 160): (255, 255, 255), (150, 270): (26, 153, 26), (185, 270): GREY,
+            (600, 113): GREY, (600, 133): BLUE, (600, 165): GREY, (600, 185): GREY, (200, 520): BLUE, (1000, 220): RED}
+
+
 def bright(folder):
     """What is brighter than white glows in scenes with HDR, and the brightness of a layer makes it so"""
     save(folder, {
@@ -1422,7 +1458,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
         scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, started, answering,
-                  layered, switched, placed, buffered, unfolded, written, paged, timed, spatial, turned, distant, bright,
+                  layered, switched, placed, buffered, unfolded, written, paged, timed, spatial, turned, distant, composed, bright,
                   shadowed, beaming, reduced, dimmed)
         expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
         capture = [sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",

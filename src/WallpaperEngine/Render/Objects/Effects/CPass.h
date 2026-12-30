@@ -264,6 +264,8 @@ private:
     std::unique_ptr<Render::Shaders::Shader> m_shader = nullptr;
 
     std::shared_ptr<const CFBO> m_drawTo = nullptr;
+    /** The same, except for what's meant for the scene but belongs to a composition layer */
+    [[nodiscard]] const CFBO& findDrawTo () const;
     std::shared_ptr<const TextureProvider> m_input = nullptr;
     std::shared_ptr<const TextureProvider> m_previousInput = nullptr;
     glm::vec4 m_texture0Resolution = {};

@@ -4,6 +4,7 @@
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
+#include <vector>
 
 #include "WallpaperEngine/Data/Model/Wallpaper.h"
 
@@ -64,6 +65,11 @@ public:
     [[nodiscard]] const glm::vec3& getEye () const;
     [[nodiscard]] const glm::vec3& getUp () const;
     [[nodiscard]] const glm::mat4& getProjection () const;
+    /** The same, also while something is drawn into the picture of a layer */
+    [[nodiscard]] const glm::mat4& getSceneProjection () const;
+    /** Puts everything somewhere else in the picture, on top of what's there already. For while a frame is drawn */
+    void pushPicture (const glm::mat4& place);
+    void popPicture ();
     [[nodiscard]] const glm::mat4& getLookAt () const;
     [[nodiscard]] Wallpapers::CScene& getScene () const;
     [[nodiscard]] bool isOrthogonal () const;
@@ -84,6 +90,8 @@ private:
     SceneView m_sceneView = {};
     float m_visibleHeight = 1.0f;
     glm::mat4 m_projection = {};
+    /** The projections before every pushPicture */
+    std::vector<glm::mat4> m_projections = {};
     glm::mat4 m_lookat = {};
     const SceneData::Camera& m_camera;
     Wallpapers::CScene& m_scene;
