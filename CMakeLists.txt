@@ -354,6 +354,8 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Audio/Drivers/Recorders/PulseAudioPlaybackRecorder.h
     src/WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.cpp
     src/WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.h
+    src/WallpaperEngine/Audio/Spectrum.cpp
+    src/WallpaperEngine/Audio/Spectrum.h
 
     src/WallpaperEngine/Audio/Drivers/Detectors/PulseAudioPlayingDetector.cpp
     src/WallpaperEngine/Audio/Drivers/Detectors/PulseAudioPlayingDetector.h
@@ -655,6 +657,7 @@ if(BUILD_TESTING)
         src/WallpaperEngine/Testing/Cases/TextureParser.cpp
         src/WallpaperEngine/Testing/Cases/TextLayout.cpp
         src/WallpaperEngine/Testing/Cases/Shaders.cpp
+        src/WallpaperEngine/Testing/Cases/Spectrum.cpp
         src/WallpaperEngine/Testing/Cases/Glow.cpp
         src/WallpaperEngine/Testing/Cases/Lights.cpp
         src/WallpaperEngine/Testing/Cases/Timelines.cpp

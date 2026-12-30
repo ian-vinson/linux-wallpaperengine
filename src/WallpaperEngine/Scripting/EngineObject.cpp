@@ -484,6 +484,8 @@ EngineObject::~EngineObject () {
 	JS_FreeValue (this->m_engine.getContext (), interval.callback);
     }
     for (const auto& binding : this->m_audioBuffers) {
+	JS_FreeValue (this->m_engine.getContext (), binding.left);
+	JS_FreeValue (this->m_engine.getContext (), binding.right);
 	JS_FreeValue (this->m_engine.getContext (), binding.average);
     }
 
@@ -554,16 +556,23 @@ JSValue EngineObject::registerAudioBuffers (int32_t resolution) {
     const uint32_t bands = resolution >= 64 ? 64 : (resolution >= 32 ? 32 : 16);
     JSContext* ctx = this->m_engine.getContext ();
 
-    JSValue averageArray = JS_NewArray (ctx);
-
-    for (uint32_t i = 0; i < bands; i++) {
-	JS_SetPropertyUint32 (ctx, averageArray, i, JS_NewFloat64 (ctx, 0.0));
-    }
-
     JSValue result = JS_NewObject (ctx);
-    JS_SetPropertyStr (ctx, result, "average", JS_DupValue (ctx, averageArray));
 
-    this->m_audioBuffers.push_back (AudioBufferBinding { .resolution = bands, .average = averageArray });
+    const auto create = [ctx, bands, result] (const char* name) {
+	JSValue array = JS_NewArray (ctx);
+
+	for (uint32_t i = 0; i < bands; i++) {
+	    JS_SetPropertyUint32 (ctx, array, i, JS_NewFloat64 (ctx, 0.0));
+	}
+
+	JS_SetPropertyStr (ctx, result, name, JS_DupValue (ctx, array));
+	return array;
+    };
+
+    this->m_audioBuffers.push_back (
+	AudioBufferBinding {
+	    .resolution = bands, .left = create ("left"), .right = create ("right"), .average = create ("average") }
+    );
 
     return result;
 }
@@ -581,18 +590,23 @@ void EngineObject::tick () {
     const auto now = std::chrono::steady_clock::now ();
 
     // refresh any registered audio buffers before running scripts, so update()
-    // functions that read audioBuffer.average see this frame's data
+    // functions that read the buffers see this frame's data
     if (!this->m_audioBuffers.empty ()) {
-	const auto& recorder = this->m_scene.getAudioContext ().getRecorder ();
+	const auto& sound = this->m_scene.getAudioContext ().getRecorder ().bands;
 	JSContext* ctx = this->m_engine.getContext ();
 
 	for (const auto& binding : this->m_audioBuffers) {
-	    const float* source = binding.resolution == 64 ? recorder.audio64
-				 : binding.resolution == 32 ? recorder.audio32
-							     : recorder.audio16;
+	    const float* left = binding.resolution == 64 ? sound.left64.data ()
+		: binding.resolution == 32		 ? sound.left32.data ()
+							 : sound.left16.data ();
+	    const float* right = binding.resolution == 64 ? sound.right64.data ()
+		: binding.resolution == 32		  ? sound.right32.data ()
+							  : sound.right16.data ();
 
 	    for (uint32_t i = 0; i < binding.resolution; i++) {
-		JS_SetPropertyUint32 (ctx, binding.average, i, JS_NewFloat64 (ctx, source[i]));
+		JS_SetPropertyUint32 (ctx, binding.left, i, JS_NewFloat64 (ctx, left[i]));
+		JS_SetPropertyUint32 (ctx, binding.right, i, JS_NewFloat64 (ctx, right[i]));
+		JS_SetPropertyUint32 (ctx, binding.average, i, JS_NewFloat64 (ctx, (left[i] + right[i]) / 2.0f));
 	    }
 	}
     }

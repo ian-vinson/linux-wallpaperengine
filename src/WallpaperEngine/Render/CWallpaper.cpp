@@ -417,15 +417,11 @@ void CWallpaper::renderOwnFrame (const glm::ivec4& viewport) {
     } else {
 	// these are shared between all wallpapers in the same way
 	auto& recorder = this->getAudioContext ().getRecorder ();
-	const auto sound = recorder;
+	const auto sound = recorder.bands;
 
-	std::ranges::fill (recorder.audio16, 0.0f);
-	std::ranges::fill (recorder.audio32, 0.0f);
-	std::ranges::fill (recorder.audio64, 0.0f);
+	recorder.bands = {};
 	this->renderFrame (viewport);
-	std::ranges::copy (sound.audio16, recorder.audio16);
-	std::ranges::copy (sound.audio32, recorder.audio32);
-	std::ranges::copy (sound.audio64, recorder.audio64);
+	recorder.bands = sound;
     }
 
     g_Time = time;

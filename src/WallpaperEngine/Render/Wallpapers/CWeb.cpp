@@ -244,18 +244,15 @@ void CWeb::injectAudio () {
 
     const auto& recorder = this->getAudioContext ().getRecorder ();
 
-    // Build an array with 128 elements: [0..63] left, [64..127] right.
-    // lwe does not separate left/right channels — mirror audio64 for both, matching
-    // how CPass assigns g_AudioSpectrum64Left == g_AudioSpectrum64Right.
+    // 64 values for the left side, then 64 for the right one
     std::ostringstream js;
     js << "window.__mural&&window.__mural.audio([";
 
-    for (int i = 0; i < 64; ++i) {
-	if (i > 0) js << ',';
-	js << recorder.audio64[i];
+    for (const float value : recorder.bands.left64) {
+	js << value << ',';
     }
-    for (int i = 0; i < 64; ++i) {
-	js << ',' << recorder.audio64[i];
+    for (const float value : recorder.bands.right64) {
+	js << value << ',';
     }
 
     js << "])";

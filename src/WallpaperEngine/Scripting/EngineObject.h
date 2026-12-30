@@ -27,7 +27,7 @@ public:
     void clearInterval (uint32_t id);
     /**
      * Implements engine.registerAudioBuffers(resolution): returns an object whose
-     * "average" array is refreshed every tick() with the current per-band audio
+     * "left", "right" and "average" arrays are refreshed every tick() with the current per-band audio
      * magnitude data (the same data driving the g_AudioSpectrumNN shader uniforms).
      *
      * @param resolution Requested band count; snapped to the nearest supported
@@ -49,7 +49,9 @@ protected:
     struct AudioBufferBinding {
 	/** Band count for this binding: always 16, 32 or 64 */
 	uint32_t resolution;
-	/** The JS array exposed as `average`, refreshed in place every tick() */
+	/** The JS arrays exposed under these names, refreshed in place every tick() */
+	JSValue left;
+	JSValue right;
 	JSValue average;
     };
 

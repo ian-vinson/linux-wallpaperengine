@@ -1122,12 +1122,12 @@ void CPass::setupUniforms () {
     }
     this->addUniform ("g_TexelSize", glm::vec2 (1.0 / scene.getWidth (), 1.0 / scene.getHeight ()));
     this->addUniform ("g_TexelSizeHalf", glm::vec2 (0.5 / scene.getWidth (), 0.5 / scene.getHeight ()));
-    this->addUniform ("g_AudioSpectrum16Left", recorder.audio16, 16);
-    this->addUniform ("g_AudioSpectrum16Right", recorder.audio16, 16);
-    this->addUniform ("g_AudioSpectrum32Left", recorder.audio32, 32);
-    this->addUniform ("g_AudioSpectrum32Right", recorder.audio32, 32);
-    this->addUniform ("g_AudioSpectrum64Left", recorder.audio64, 64);
-    this->addUniform ("g_AudioSpectrum64Right", recorder.audio64, 64);
+    this->addUniform ("g_AudioSpectrum16Left", recorder.bands.left16.data (), 16);
+    this->addUniform ("g_AudioSpectrum16Right", recorder.bands.right16.data (), 16);
+    this->addUniform ("g_AudioSpectrum32Left", recorder.bands.left32.data (), 32);
+    this->addUniform ("g_AudioSpectrum32Right", recorder.bands.right32.data (), 32);
+    this->addUniform ("g_AudioSpectrum64Left", recorder.bands.left64.data (), 64);
+    this->addUniform ("g_AudioSpectrum64Right", recorder.bands.right64.data (), 64);
 }
 
 void CPass::addAttribute (const std::string& name, GLint type, GLint elements, const GLuint* value) {

@@ -1,11 +1,9 @@
 #pragma once
 
 #include "PlaybackRecorder.h"
-#include "kiss_fftr.h"
+#include <chrono>
 #include <pulse/pulseaudio.h>
 #include <string>
-
-#define WAVE_BUFFER_SIZE 1024
 
 namespace WallpaperEngine::Audio::Drivers::Recorders {
 class PlaybackRecorder;
@@ -16,12 +14,8 @@ public:
      * Struct that contains all the required data for the PulseAudio callbacks
      */
     struct PulseAudioData {
-	kiss_fftr_cfg kisscfg;
-	uint8_t* audioBuffer;
-	uint8_t* audioBufferTmp;
-	size_t currentWritePointer;
-	bool fullFrameReady;
-	pa_stream* captureStream;
+	Spectrum spectrum;
+	pa_stream* captureStream = nullptr;
 	std::string monitorName;
     };
 
@@ -35,11 +29,6 @@ private:
     pa_mainloop_api* m_mainloopApi;
     pa_context* m_context;
     PulseAudioData m_captureData;
-
-    float m_audioFFTbuffer[WAVE_BUFFER_SIZE] = { 0.0f };
-    kiss_fft_cpx m_FFTinfo[WAVE_BUFFER_SIZE / 2 + 1] = { { .r = 0.0f, .i = 0.0f } };
-    float m_FFTdestination64[64] = { 0 };
-    float m_FFTdestination32[32] = { 0 };
-    float m_FFTdestination16[16] = { 0 };
+    std::chrono::steady_clock::time_point m_lastUpdate = std::chrono::steady_clock::now ();
 };
 } // namespace WallpaperEngine::Audio::Drivers::Recorders
