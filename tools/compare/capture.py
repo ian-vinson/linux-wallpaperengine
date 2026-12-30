@@ -131,8 +131,7 @@ def inside(job):
                 time.sleep(0.1)
             origin = time.monotonic()
             if job["clip"]:
-                nudge(pointer, job["pointer"])
-                record(bus, job, out, result, origin)
+                record(bus, job, out, result, origin, pointer)
             for at in job["times"] if not job["clip"] else ():
                 # KWin takes the title bar away shortly after the first frame, so once isn't enough
                 while (left := origin + at - time.monotonic()) > 0:
@@ -156,7 +155,7 @@ def inside(job):
     (out / f"{job['name']}.json").write_text(json.dumps(result))
 
 
-def record(bus, job, out, result, origin):
+def record(bus, job, out, result, origin, pointer):
     """A clip instead of stills, with the time every frame was taken"""
     first, result["clock"] = screen(bus), []
     clip = subprocess.Popen(
@@ -165,6 +164,9 @@ def record(bus, job, out, result, origin):
         stdin=subprocess.PIPE)
     result["size"] = first.size
     for frame in range(int(job["clip"] * job["fps"])):
+        # the title bar can go away late here as well, and the mouse stays off by its height
+        if frame < job["fps"]:
+            nudge(pointer, job["pointer"])
         time.sleep(max(0, origin + frame / job["fps"] - time.monotonic()))
         image = screen(bus)
         result["clock"].append(round(time.monotonic() - origin, 4))
