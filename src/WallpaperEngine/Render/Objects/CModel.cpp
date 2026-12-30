@@ -115,6 +115,8 @@ void CModel::setup () {
 	    input = this->getContext ().resolveTexture ("util/white", this->getAssetLocator ());
 	}
 	sub.pass->setInput (input);
+	// measured: a model has no brightness of its own, what its material says counts
+	sub.pass->setLayerColors (CPass::LayerColors::UnlessSet);
 	sub.pass->setModelMatrix (&this->m_modelMatrix);
 	sub.pass->setViewProjectionMatrix (&this->m_viewProjectionMatrix);
 	// See m_modelViewProjectionMatrix's declaration in CModel.h -- without these, any shader

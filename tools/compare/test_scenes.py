@@ -15,7 +15,7 @@ shaders are told about settings and places, "buffered" effects with framebuffers
 animations and timelines that share their pace. "paged" is a web page
 with a square for everything pages are given. "spatial" is a 3D scene seen along the path of a camera, with fog, a particle
 and things that are drawn from back to front, with the rules measured in the real program. "turned" has layers that
-aren't seen from the front, "bright" the glow of HDR, "shadowed" a shadow and "beaming" a lamp whose light can be seen,
+aren't seen from the front, "bright" the glow of HDR, "overbright" what shaders get then, "shadowed" a shadow and "beaming" a lamp whose light can be seen,
 all with places and colors from recordings of the real one. "reduced" and "dimmed" are drawn with lower quality settings. Like capture.py this needs KWin and the files of an installed Wallpaper Engine, and
 never touches the real desktop.
 """
@@ -1404,6 +1404,39 @@ def bright(folder):
             (280, 360): (0, 0, 0)}
 
 
+def overbright(folder):
+    """Shaders know if the scene keeps more than white, and the brightness of a material counts then"""
+    corners = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)]
+    settings = {"blending": "normal", "cullmode": "nocull", "depthtest": "disabled", "depthwrite": "disabled"}
+    lamp = lambda brightness: {"passes": [{
+        **settings, "shader": "generic4", "textures": ["util/white"], "combos": {"LIGHTING": 0, "FOG": 0},
+        "constantshadervalues": {"color": "0.1 0.1 0.1", "brightness": brightness}}]}
+    names = ("dim", "lit", "asks")
+    save(folder, {
+        "version": 1,
+        "general": {**GENERAL, "orthogonalprojection": None, "clearcolor": "0 0 0", "hdr": True, "bloom": True,
+                    "bloomhdrstrength": 0.0, "bloomhdrthreshold": 100.0},
+        "camera": {"eye": f"0 0 {3.6 / math.tan(math.radians(25))}", "center": "0 0 0", "up": "0 1 0"},
+        "objects": [{"id": 1 + i, "name": name, "model": f"models/{name}.mdl", "origin": f"{(240 + 400 * i - 640) / 100} 0 0",
+                     "scale": "1 1 1"} for i, name in enumerate(names)],
+    }, [(f"models/{name}.mdl", model(f"materials/{name}.json", corners, (0, 0, 1))) for name in names] + [
+        ("materials/dim.json", lamp(1)), ("materials/lit.json", lamp(4)),
+        ("materials/asks.json", {"passes": [{**settings, "shader": "asks"}]}),
+        ("shaders/asks.vert", b"""uniform mat4 g_ModelMatrix;
+uniform mat4 g_ViewProjectionMatrix;
+attribute vec3 a_Position;
+void main() { gl_Position = mul(mul(vec4(a_Position, 1.0), g_ModelMatrix), g_ViewProjectionMatrix); }
+"""), ("shaders/asks.frag", b"""void main() {
+#if HDR == 1
+	gl_FragColor = vec4(0.2, 0.6, 0.4, 1.0);
+#else
+	gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0);
+#endif
+}
+""")])
+    return {(240, 360): (26, 26, 26), (640, 360): (102, 102, 102), (1040, 360): (51, 153, 102)}
+
+
 def shadowed(folder):
     """A square throws a shadow on the wall behind it, and another one doesn't because it isn't allowed to"""
     material = {"passes": [{"shader": "generic4", "blending": "normal", "cullmode": "nocull", "depthtest": "enabled",
@@ -1510,7 +1543,7 @@ def main():
         root = (args.keep or Path(temporary) / "scenes").resolve()
         scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, started, answering,
                   layered, switched, placed, buffered, unfolded, written, paged, timed, spatial, turned, distant, composed,
-                  pointed, bright, shadowed, beaming, reduced, dimmed)
+                  pointed, bright, overbright, shadowed, beaming, reduced, dimmed)
         expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
         capture = [sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
                    f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "8", "--force", "--pointer", "320,360"]

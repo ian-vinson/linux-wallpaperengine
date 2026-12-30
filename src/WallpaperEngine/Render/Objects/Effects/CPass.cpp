@@ -771,6 +771,11 @@ void CPass::setupShaders () {
     // flat scenes are looked at straight from the front everywhere, lit layers would shine in the wrong places otherwise
     this->m_combos.emplace ("SCENE_ORTHO", this->m_renderable.getScene ().getCamera ().isOrthogonal () ? 1 : 0);
 
+    // measured: only there if more than white is kept, what shaders make brighter depends on it
+    if (this->m_renderable.getScene ().getScreenFormat () == TextureFormat_RGBA16161616f) {
+	this->m_combos.emplace ("HDR", 1);
+    }
+
     const auto& sceneData = this->m_renderable.getScene ().getScene ();
     if (sceneData.fogDistance.enabled->value->getBool ()) {
 	this->m_combos.emplace ("SCENE_FOG_DIST", 1);
