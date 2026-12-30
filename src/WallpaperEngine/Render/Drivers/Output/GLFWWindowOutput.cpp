@@ -33,8 +33,16 @@ GLFWWindowOutput::GLFWWindowOutput (ApplicationContext& context, VideoDriver& dr
 }
 
 void GLFWWindowOutput::repositionWindow () const {
+    const auto& window = this->m_context.settings.render.window;
+
+    // the position is that of the picture, so at 0x0 a title bar would be outside of the screen
+    if (!window.title.empty ()) {
+	this->m_driver.resizeWindow (glm::ivec2 (window.geometry.z, window.geometry.w));
+	return;
+    }
+
     // reposition the window
-    this->m_driver.resizeWindow (this->m_context.settings.render.window.geometry);
+    this->m_driver.resizeWindow (window.geometry);
 }
 
 void GLFWWindowOutput::reset () {

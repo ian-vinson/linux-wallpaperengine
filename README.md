@@ -184,6 +184,7 @@ If you're one of those developers, feel free to open an issue to get your projec
 | `--post-processing <level>` | Glow in scenes: `disabled`, `enabled` or `ultra` (default: `ultra`) |
 | `--reflections <on\|off>` | Reflections in scenes (default: `on`) |
 | `--window <XxYxWxH>` | Run in windowed mode with custom size/position |
+| `--window-title <name>` | With `--window`: a title bar with this name, and Escape closes the window |
 | `--screen-root <screen>` | Set as background for specific screen |
 | `--screen-span <screen-1>,<screen-2>,...` | Stretch a single wallpaper across multiple screens |
 | `--bg <id/path>` | Assign a background to a specific screen (use after `--screen-root`/`--screen-span`) |

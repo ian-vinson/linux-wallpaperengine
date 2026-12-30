@@ -359,6 +359,9 @@ void ApplicationContext::loadSettingsFromArgv () {
 	    this->settings.render.window.geometry.w = strtol (delim3 + 1, nullptr, 10);
 	})
 	.append ();
+    backgroundMode.add_argument ("--window-title")
+	.help ("Gives the window of --window a title bar with this name, and lets Escape close it")
+	.action ([this] (const std::string& value) -> void { this->settings.render.window.title = value; });
     backgroundMode.add_argument ("-r", "--screen-root")
 	.help ("The screen the following settings will have an effect on")
 	.action ([this, &lastScreen] (const std::string& value) -> void {

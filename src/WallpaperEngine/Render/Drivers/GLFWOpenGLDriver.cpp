@@ -15,6 +15,14 @@
 
 using namespace WallpaperEngine::Render::Drivers;
 
+namespace {
+void closeOnEscape (GLFWwindow* window, int key, int, int action, int) {
+    if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
+	glfwSetWindowShouldClose (window, GLFW_TRUE);
+    }
+}
+}
+
 void CustomGLFWErrorHandler (int errorCode, const char* reason) { sLog.error ("GLFW error ", errorCode, ": ", reason); }
 
 GLFWOpenGLDriver::GLFWOpenGLDriver (const char* windowTitle, ApplicationContext& context, WallpaperApplication& app) :
@@ -36,11 +44,15 @@ GLFWOpenGLDriver::GLFWOpenGLDriver (const char* windowTitle, ApplicationContext&
     glfwWindowHintString (GLFW_X11_CLASS_NAME, "linux-wallpaperengine");
     glfwWindowHintString (GLFW_X11_INSTANCE_NAME, "linux-wallpaperengine");
 
+    const std::string& title = context.settings.render.window.title;
+    const bool titled
+	= context.settings.render.mode == Application::ApplicationContext::EXPLICIT_WINDOW && !title.empty ();
+
     // for forced window mode, we can set some hints that'll help position the window
     if (context.settings.render.mode == Application::ApplicationContext::EXPLICIT_WINDOW) {
 	glfwWindowHint (GLFW_RESIZABLE, GLFW_FALSE);
-	glfwWindowHint (GLFW_DECORATED, GLFW_FALSE);
-	glfwWindowHint (GLFW_FLOATING, GLFW_TRUE);
+	glfwWindowHint (GLFW_DECORATED, titled ? GLFW_TRUE : GLFW_FALSE);
+	glfwWindowHint (GLFW_FLOATING, titled ? GLFW_FALSE : GLFW_TRUE);
     }
 
 #if !NDEBUG
@@ -48,10 +60,14 @@ GLFWOpenGLDriver::GLFWOpenGLDriver (const char* windowTitle, ApplicationContext&
 #endif /* DEBUG */
 
     // create window, size doesn't matter as long as we don't show it
-    this->m_window = glfwCreateWindow (640, 480, windowTitle, nullptr, nullptr);
+    this->m_window = glfwCreateWindow (640, 480, titled ? title.c_str () : windowTitle, nullptr, nullptr);
 
     if (this->m_window == nullptr) {
 	sLog.exception ("Cannot create window");
+    }
+
+    if (titled) {
+	glfwSetKeyCallback (this->m_window, closeOnEscape);
     }
 
     // make context current, required for glew initialization

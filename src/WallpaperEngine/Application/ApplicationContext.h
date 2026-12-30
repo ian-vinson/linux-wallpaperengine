@@ -217,6 +217,8 @@ public:
 	    struct {
 		/** The window size used in explicit window */
 		glm::ivec4 geometry;
+		/** Gives that window a title bar with this name, and lets Escape close it. Without one it has no frame */
+		std::string title;
 		TextureFlags clamp;
 		WallpaperEngine::Render::WallpaperState::TextureUVsScaling scalingMode;
 		/** Custom UV offset used in window mode (--offset-x/--offset-y) */
@@ -313,6 +315,7 @@ public:
 	            },
             .window = {
                 .geometry = {},
+                .title = "",
                 .clamp = TextureFlags_ClampUVs,
                 .scalingMode = WallpaperEngine::Render::WallpaperState::TextureUVsScaling::DefaultUVs,
                 .offsetX = 0.0f,
