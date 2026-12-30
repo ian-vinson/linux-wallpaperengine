@@ -99,6 +99,25 @@ struct ControlPointData {
     bool worldSpace { false };
 };
 
+/**
+ * How far a sequence of particles is, from 0 to 1. It starts again after the end, or goes back with mirror
+ */
+float sequencePart (unsigned int index, float count, bool mirror);
+
+struct RingPlace {
+    glm::vec3 position { 0.0f };
+    glm::vec3 velocity { 0.0f };
+};
+
+/**
+ * Puts something on the ring around an axis that it's away from, y upwards
+ *
+ * @param from Where it is, seen from the middle
+ * @param turn Where on the ring, 1 is once around
+ * @param speed Around the ring, outwards, and along the axis
+ */
+RingPlace placeOnRing (const glm::vec3& from, const glm::vec3& axis, float turn, const glm::vec3& speed);
+
 /** How much of something is left with this sound: 0 is nothing, 1 all of it, which is also what's without sound options */
 float soundFactor (const SoundResponse& response, const Audio::Bands& bands);
 
@@ -260,6 +279,10 @@ protected:
     [[nodiscard]] bool isPaused () const;
     void removeParticles ();
     void updateControlPoints ();
+    /** Takes over the offsets that the layer has for its points */
+    void overridePoints ();
+    /** Where a point is for the particles, unless it follows the mouse */
+    void placePoint (ControlPointData& point) const;
     /** Lets time pass for all copies of a child, after its parent */
     void updateChild (float dt);
     void updateChildren (float dt);

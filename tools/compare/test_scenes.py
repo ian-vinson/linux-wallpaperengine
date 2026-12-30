@@ -1336,6 +1336,58 @@ def composed(folder):
             (600, 113): GREY, (600, 133): BLUE, (600, 165): GREY, (600, 185): GREY, (200, 520): BLUE, (1000, 220): RED}
 
 
+def pointed(folder):
+    """Particles start at the first control point, which counts upwards, can be a place in the scene, and can be changed by
+    the layer. They are pulled to points nearby, and rings are placed around them"""
+    def system(points=None, emitter=None, initializers=(), **more):
+        return {"maxcount": 1, "starttime": 1, "material": "materials/dot.json",
+                "emitter": [{"id": 1, "name": "sphererandom", "rate": 50, "distancemin": 0, "distancemax": 0,
+                             **(emitter or {})}],
+                "controlpoint": [{"id": i, "flags": flags, "offset": offset}
+                                 for i, (offset, flags) in (points or {}).items()],
+                "initializer": [{"id": 2, "name": "sizerandom", "min": 24, "max": 24},
+                                {"id": 3, "name": "lifetimerandom", "min": 100, "max": 100}, *initializers],
+                "operator": [{"id": 4, "name": "movement", "gravity": "0 0 0", "drag": 0}],
+                "renderer": [{"id": 5, "name": "sprite"}], **more}
+
+    def ring(**settings):
+        return {"id": 6, "name": "mapsequencearoundcontrolpoint", "count": 4, **settings}
+
+    pull = {"id": 7, "name": "controlpointattract", "controlpoint": 1, "scale": 400, "threshold": 100}
+    still = system()["operator"]
+    # scripts start later than particles, so there have to be new ones
+    brief = [{"id": 10, "name": "lifetimerandom", "min": 0.2, "max": 0.2}]
+    systems = {
+        "first": (system({0: ("60 40 0", 0)}), {}),
+        "none": (system({0: ("60 40 0", 0)}, {"controlpoint": -1}), {}),
+        "place": (system({0: ("700 560 0", 2)}), {"angles": "0 0 1", "scale": "2 1 1"}),
+        "changed": (system({0: ("60 40 0", 0)}), {"instanceoverride": {"id": 8, "controlpoint0": "-60 -40 0"}}),
+        "driven": (system({0: ("60 40 0", 0)}, initializers=brief, maxcount=4), {"instanceoverride": {"id": 9, "controlpoint0": {
+            "value": "0 0 0", "script": "export function update(value) { value.y = -60; return value; }"}}}),
+        # around a point that isn't where they start: 50 away from it, half of the circle
+        "around": (system({1: ("0 -50 0", 0)}, maxcount=3, initializers=[
+            ring(controlpoint=1, count=2, bounds="0 0.5")]), {}),
+        # the one that's too far away stays
+        "near": (system({1: ("0 -60 0", 0)}, operator=[*still, pull]), {}),
+        "far": (system({1: ("0 -110 0", 0)}, operator=[*still, pull]), {}),
+    }
+    save(folder, {
+        "version": 1, "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [{"id": i + 1, "name": name, "particle": f"particles/{name}.json", "scale": "1 1 1",
+                     "origin": f"{160 + 300 * (i % 4)} {520 - 340 * (i // 4)} 0", **layer}
+                    for i, (name, (_, layer)) in enumerate(systems.items())],
+    }, [("materials/dot.json", {"passes": [{"shader": "genericparticle", "blending": "translucent", "cullmode": "nocull",
+                                             "depthtest": "disabled", "depthwrite": "disabled", "textures": ["util/white"]}]}),
+        *((f"particles/{name}.json", data) for name, (data, _) in systems.items())])
+    white = (255, 255, 255)
+    return {(220, 160): white, (160, 200): GREY, (220, 240): GREY, (460, 200): white, (520, 160): GREY,
+            (700, 160): white, (760, 200): GREY, (1000, 240): white, (1060, 200): GREY, (1120, 160): GREY,
+            (160, 600): white, (220, 500): GREY, (160, 540): GREY,
+            (460, 540): white, (510, 590): white, (460, 640): white, (410, 590): GREY,
+            (760, 540): GREY, (1060, 540): white}
+
+
 def bright(folder):
     """What is brighter than white glows in scenes with HDR, and the brightness of a layer makes it so"""
     save(folder, {
@@ -1458,8 +1510,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
         scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, started, answering,
-                  layered, switched, placed, buffered, unfolded, written, paged, timed, spatial, turned, distant, composed, bright,
-                  shadowed, beaming, reduced, dimmed)
+                  layered, switched, placed, buffered, unfolded, written, paged, timed, spatial, turned, distant, composed,
+                  pointed, bright, shadowed, beaming, reduced, dimmed)
         expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
         capture = [sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
                    f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "8", "--force", "--pointer", "320,360"]

@@ -40,6 +40,7 @@ ValueKind ScriptableObject::getPropertyKind (const std::string& name) {
 	{ "color", ValueKind::Color },
 	{ "colorn", ValueKind::Vector3 },
 	{ "backgroundcolor", ValueKind::Color },
+	{ "controlpoint", ValueKind::Vector3 },
 	{ "parallaxDepth", ValueKind::Vector2 },
 	{ "padding", ValueKind::Vector2 },
 	{ "visible", ValueKind::Boolean },
@@ -57,7 +58,14 @@ ValueKind ScriptableObject::getPropertyKind (const std::string& name) {
 	{ "anchor", ValueKind::Text },
     };
     // some belong to a part of the layer, which comes first in their name
-    const auto it = kinds.find (name.substr (name.rfind (' ') + 1));
+    auto kind = name.substr (name.rfind (' ') + 1);
+
+    // particles have several of these, with a number at the end
+    if (kind.starts_with ("controlpoint")) {
+	kind = "controlpoint";
+    }
+
+    const auto it = kinds.find (kind);
     return it != kinds.end () ? it->second : ValueKind::Number;
 }
 

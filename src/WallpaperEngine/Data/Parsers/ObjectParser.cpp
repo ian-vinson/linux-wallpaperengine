@@ -909,7 +909,9 @@ ParticleInitializerUniquePtr ObjectParser::parseParticleInitializer (const JSON&
     } else if (name == "mapsequencearoundcontrolpoint") {
 	return std::make_unique<MapSequenceAroundControlPointInitializer> (
 	    it.user ("controlpoint", properties, 0), it.user ("count", properties, 1),
-	    it.user ("speedmin", properties, glm::vec3 (0.0f)), it.user ("speedmax", properties, glm::vec3 (100.0f))
+	    it.user ("speedmin", properties, glm::vec3 (0.0f)), it.user ("speedmax", properties, glm::vec3 (0.0f)),
+	    it.user ("axis", properties, glm::vec3 (0.0f, 0.0f, 1.0f)), it.user ("bounds", properties, glm::vec2 (0.0f, 1.0f)),
+	    it.optional<std::string> ("limitbehavior", "repeat") == "mirror"
 	);
     }
 
@@ -967,7 +969,7 @@ ParticleOperatorUniquePtr ObjectParser::parseParticleOperator (const JSON& it, c
 	);
     } else if (name == "controlpointattract") {
 	return std::make_unique<ControlPointAttractOperator> (
-	    it.optional ("controlpoint", 0), it.user ("origin", properties, glm::vec3 (0.0f)),
+	    it.optional ("controlpoint", 0),
 	    it.user ("scale", properties, 100.0f), it.user ("threshold", properties, 1000.0f)
 	);
     } else if (name == "oscillatealpha") {
@@ -1126,7 +1128,7 @@ ParticleChild ObjectParser::parseParticleChild (const JSON& it, const Project& p
 }
 
 ParticleInstanceOverride ObjectParser::parseParticleInstanceOverride (const JSON& it, const Properties& properties) {
-    return ParticleInstanceOverride {
+    ParticleInstanceOverride result {
 	.enabled = it.user ("enabled", properties, true),
 	.alpha = it.user ("alpha", properties, 1.0f),
 	.size = it.user ("size", properties, 1.0f),
@@ -1139,6 +1141,16 @@ ParticleInstanceOverride ObjectParser::parseParticleInstanceOverride (const JSON
 	.hasColor = it.contains ("color"),
 	.hasColorn = it.contains ("colorn"),
     };
+
+    for (size_t i = 0; i < result.controlPoints.size (); i++) {
+	const auto name = "controlpoint" + std::to_string (i);
+
+	if (it.contains (name)) {
+	    result.controlPoints[i] = it.user (name, properties, glm::vec3 (0.0f));
+	}
+    }
+
+    return result;
 }
 
 CameraPathQueue ObjectParser::parseCameraPaths (const JSON& it, const Project& project) {

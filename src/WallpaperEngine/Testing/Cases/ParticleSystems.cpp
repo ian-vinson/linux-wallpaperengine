@@ -114,3 +114,52 @@ TEST_CASE ("The sound changes how fast particles appear, but not those that come
 
     REQUIRE (amount == 4);
 }
+
+TEST_CASE ("Sequences of particles start again or go back at the end, which belongs to them", "[particles]") {
+    const auto part = [] (const unsigned int index, const float count, const bool mirror = false) {
+	return Catch::Approx (sequencePart (index, count, mirror)).margin (0.0001);
+    };
+
+    REQUIRE (0.0f == part (0, 4.0f));
+    REQUIRE (0.75f == part (3, 4.0f));
+    REQUIRE (1.0f == part (4, 4.0f));
+    REQUIRE (0.25f == part (5, 4.0f));
+    REQUIRE (1.0f == part (8, 4.0f));
+    REQUIRE (0.5f == part (3, 2.0f));
+    REQUIRE (0.75f == part (5, 4.0f, true));
+    REQUIRE (0.0f == part (8, 4.0f, true));
+    // it doesn't have to be a whole number, and can be nothing
+    REQUIRE (0.3636f == part (3, 2.2f));
+    REQUIRE (0.0f == part (3, 0.0f));
+}
+
+TEST_CASE ("Rings of particles start at the top and go around the axis", "[particles]") {
+    const auto at = [] (const glm::vec3& found, const glm::vec3& expected) {
+	return glm::distance (found, expected) < 0.01f;
+    };
+    const glm::vec3 up (0.0f, 1.0f, 0.0f), depth (0.0f, 0.0f, 1.0f), speed (10.0f, 20.0f, 5.0f);
+
+    RingPlace place = placeOnRing ({ 60.0f, 0.0f, 0.0f }, depth, 0.0f, speed);
+    REQUIRE (at (place.position, { 0.0f, 60.0f, 0.0f }));
+    REQUIRE (at (place.velocity, { 10.0f, 20.0f, 5.0f }));
+
+    place = placeOnRing ({ 60.0f, 0.0f, 0.0f }, depth, 0.25f, speed);
+    REQUIRE (at (place.position, { 60.0f, 0.0f, 0.0f }));
+    REQUIRE (at (place.velocity, { 20.0f, -10.0f, 5.0f }));
+
+    // the same way around for the opposite one, and that's what it is without an axis
+    REQUIRE (at (placeOnRing ({ 60.0f, 0.0f, 0.0f }, -depth, 0.25f, speed).position, { 60.0f, 0.0f, 0.0f }));
+    REQUIRE (at (placeOnRing ({ 60.0f, 0.0f, 0.0f }, {}, 0.25f, speed).position, { 60.0f, 0.0f, 0.0f }));
+
+    // how far along the axis it is doesn't change
+    place = placeOnRing ({ 48.0f, 36.0f, 0.0f }, up, 0.125f, speed);
+    REQUIRE (at (place.position, { 33.94f, 36.0f, -33.94f }));
+    REQUIRE (place.velocity.x == Catch::Approx (21.21f).margin (0.01));
+    REQUIRE (place.velocity.y == Catch::Approx (5.0f));
+
+    // seen in the running program
+    const glm::vec3 tilted (0.3f, 0.2f, 1.0f);
+    REQUIRE (glm::distance (glm::vec2 (placeOnRing ({ 48.0f, 36.0f, 0.0f }, tilted, 0.0f, speed).position), { 49.0f, 33.0f }) < 1.0f);
+    REQUIRE (glm::distance (glm::vec2 (placeOnRing ({ 48.0f, 36.0f, 0.0f }, tilted, 0.125f, speed).position), { 59.0f, -8.0f }) < 1.0f);
+    REQUIRE (glm::distance (glm::vec2 (placeOnRing ({ 48.0f, 36.0f, 0.0f }, tilted, 0.25f, speed).position), { 37.0f, -43.0f }) < 1.0f);
+}

@@ -309,14 +309,19 @@ class MapSequenceAroundControlPointInitializer : public ParticleInitializerBase 
 public:
     MapSequenceAroundControlPointInitializer (
 	UserSettingUniquePtr controlPoint, UserSettingUniquePtr count, UserSettingUniquePtr speedMin,
-	UserSettingUniquePtr speedMax
+	UserSettingUniquePtr speedMax, UserSettingUniquePtr axis, UserSettingUniquePtr bounds, bool mirror
     ) :
 	controlPoint (std::move (controlPoint)), count (std::move (count)), speedMin (std::move (speedMin)),
-	speedMax (std::move (speedMax)) { }
+	speedMax (std::move (speedMax)), axis (std::move (axis)), bounds (std::move (bounds)), mirror (mirror) { }
     UserSettingUniquePtr controlPoint;
     UserSettingUniquePtr count;
     UserSettingUniquePtr speedMin;
     UserSettingUniquePtr speedMax;
+    UserSettingUniquePtr axis;
+    /** The part of the ring that's used, 0 to 1 is all of it */
+    UserSettingUniquePtr bounds;
+    /** Goes back at the end instead of starting again */
+    bool mirror;
 };
 
 using ParticleInitializerUniquePtr = std::unique_ptr<ParticleInitializerBase>;
@@ -449,12 +454,11 @@ public:
 class ControlPointAttractOperator : public ParticleOperatorBase {
 public:
     ControlPointAttractOperator (
-	int controlPoint, UserSettingUniquePtr origin, UserSettingUniquePtr scale, UserSettingUniquePtr threshold
+	int controlPoint, UserSettingUniquePtr scale, UserSettingUniquePtr threshold
     ) :
-	controlPoint (controlPoint), origin (std::move (origin)), scale (std::move (scale)),
+	controlPoint (controlPoint), scale (std::move (scale)),
 	threshold (std::move (threshold)) { }
     int controlPoint;
-    UserSettingUniquePtr origin;
     UserSettingUniquePtr scale;
     UserSettingUniquePtr threshold;
 };
@@ -566,6 +570,8 @@ struct ParticleInstanceOverride {
     /** Particles keep their own color unless the layer has one, even if that's white */
     bool hasColor = false;
     bool hasColorn = false;
+    /** Offsets for control points, empty for those that keep their own */
+    std::array<UserSettingUniquePtr, 8> controlPoints {};
 };
 
 struct ParticleData {
