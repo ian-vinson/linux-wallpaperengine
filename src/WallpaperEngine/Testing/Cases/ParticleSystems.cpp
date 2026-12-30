@@ -185,3 +185,23 @@ TEST_CASE ("Turbulence is as strong as in the running program, and almost the sa
     REQUIRE (near / PLACES < 0.2f);
     REQUIRE (far / PLACES > 0.6f);
 }
+
+TEST_CASE ("Round emitters are balls that were made flat, with a hole in the middle", "[particles]") {
+    const auto near = [] (const glm::vec3& a, const glm::vec3& b) { return glm::length (a - b) < 0.001f; };
+    REQUIRE (near (placeInSphere ({ 0.3f, 0.4f, 0.5f }, { 1.0f, 1.0f, 0.0f }, 0.0f, 100.0f), { 30.0f, 40.0f, 0.0f }));
+    // the hole is as big in every direction, whatever the directions say
+    REQUIRE (near (placeInSphere ({ 0.3f, 0.4f, 0.5f }, { 1.0f, 1.0f, 0.0f }, 50.0f, 150.0f), { 60.0f, 80.0f, 0.0f }));
+    REQUIRE (near (placeInSphere ({ 0.0f, 1.0f, 0.0f }, { 1.0f, 0.5f, 0.0f }, 50.0f, 150.0f), { 0.0f, 100.0f, 0.0f }));
+    REQUIRE (near (placeInSphere ({ 0.0f, 0.0f, 1.0f }, { 1.0f, 1.0f, 0.0f }, 50.0f, 150.0f), { 0.0f, 0.0f, 0.0f }));
+
+    std::mt19937 rng (1);
+    float squares = 0.0f, parts = 0.0f;
+    for (int i = 0; i < 20000; i++) {
+	const glm::vec3 point = WallpaperEngine::Maths::randomInBall (rng);
+	REQUIRE (glm::length (point) <= 1.0001f);
+	squares += point.x * point.x;
+	parts += WallpaperEngine::Maths::randomPart (rng, 3.0f);
+    }
+    REQUIRE (std::abs (squares / 20000.0f - 0.2f) < 0.01f);
+    REQUIRE (std::abs (parts / 20000.0f - 0.25f) < 0.01f);
+}

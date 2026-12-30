@@ -869,29 +869,34 @@ ParticleInitializerUniquePtr ObjectParser::parseParticleInitializer (const JSON&
 	// unlike every other color, these are written as 0-255
 	return std::make_unique<ColorRandomInitializer> (
 	    it.color ("min", properties, Builders::ColorBuilder::Black),
-	    it.color ("max", properties, Color (255.0f, 255.0f, 255.0f, 1.0f))
+	    it.color ("max", properties, Color (255.0f, 255.0f, 255.0f, 1.0f)),
+	    it.user ("exponent", properties, 1.0f)
 	);
     } else if (name == "sizerandom") {
 	return std::make_unique<SizeRandomInitializer> (
-	    it.user ("min", properties, 0.0f), it.user ("max", properties, 20.0f),
+	    it.user ("min", properties, 0.0f), it.user ("max", properties, 50.0f),
 	    it.user ("exponent", properties, 1.0f)
 	);
     } else if (name == "alpharandom") {
 	return std::make_unique<AlphaRandomInitializer> (
-	    it.user ("min", properties, 0.05f), it.user ("max", properties, 1.0f)
+	    it.user ("min", properties, 0.05f), it.user ("max", properties, 1.0f),
+	    it.user ("exponent", properties, 1.0f)
 	);
     } else if (name == "lifetimerandom") {
 	return std::make_unique<LifetimeRandomInitializer> (
-	    it.user ("min", properties, 0.0f), it.user ("max", properties, 1.0f)
+	    it.user ("min", properties, 0.0f), it.user ("max", properties, 1.0f),
+	    it.user ("exponent", properties, 1.0f)
 	);
     } else if (name == "velocityrandom") {
 	return std::make_unique<VelocityRandomInitializer> (
-	    it.user ("min", properties, glm::vec3 (-32.0f)), it.user ("max", properties, glm::vec3 (32.0f))
+	    it.user ("min", properties, glm::vec3 (-32.0f)), it.user ("max", properties, glm::vec3 (32.0f)),
+	    it.user ("exponent", properties, 1.0f)
 	);
     } else if (name == "rotationrandom") {
 	return std::make_unique<RotationRandomInitializer> (
 	    it.user ("min", properties, glm::vec3 (0.0f)),
-	    it.user ("max", properties, glm::vec3 (0.0f, 0.0f, glm::two_pi<float> ()))
+	    it.user ("max", properties, glm::vec3 (0.0f, 0.0f, glm::two_pi<float> ())),
+	    it.user ("exponent", properties, 1.0f)
 	);
     } else if (name == "angularvelocityrandom") {
 	return std::make_unique<AngularVelocityRandomInitializer> (
@@ -946,7 +951,7 @@ ParticleOperatorUniquePtr ObjectParser::parseParticleOperator (const JSON& it, c
     } else if (name == "colorchange") {
 	return std::make_unique<ColorChangeOperator> (
 	    it.user ("starttime", properties, 0.0f), it.user ("endtime", properties, 1.0f),
-	    it.user ("startvalue", properties, glm::vec3 (1.0f)), it.user ("endvalue", properties, glm::vec3 (1.0f))
+	    it.user ("startvalue", properties, glm::vec3 (1.0f)), it.user ("endvalue", properties, glm::vec3 (0.0f))
 	);
     } else if (name == "turbulence") {
 	return std::make_unique<TurbulenceOperator> (
@@ -970,7 +975,7 @@ ParticleOperatorUniquePtr ObjectParser::parseParticleOperator (const JSON& it, c
     } else if (name == "controlpointattract") {
 	return std::make_unique<ControlPointAttractOperator> (
 	    it.optional ("controlpoint", 0),
-	    it.user ("scale", properties, 100.0f), it.user ("threshold", properties, 1000.0f)
+	    it.user ("scale", properties, 512.0f), it.user ("threshold", properties, 512.0f)
 	);
     } else if (name == "oscillatealpha") {
 	return std::make_unique<OscillateAlphaOperator> (

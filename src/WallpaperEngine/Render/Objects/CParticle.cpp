@@ -29,6 +29,14 @@ glm::vec3 WallpaperEngine::Render::Objects::turbulencePush (const glm::vec3& pla
     return curlNoise (place * 1.4f) * 0.43f;
 }
 
+glm::vec3 WallpaperEngine::Render::Objects::placeInSphere (
+    const glm::vec3& point, const glm::vec3& directions, const float nearest, const float furthest
+) {
+    const glm::vec3 place = point * directions;
+    const float length = glm::length (place);
+    return place * (furthest - nearest) + (length > 0.0f ? place / length * nearest : glm::vec3 (0.0f));
+}
+
 float WallpaperEngine::Render::Objects::sequencePart (const unsigned int index, const float count, const bool mirror) {
     if (count <= 0.0f) {
 	return 0.0f;
@@ -973,46 +981,9 @@ EmitterFunc CParticle::createSphereEmitter (const ParticleEmitter& emitter) {
 		spawnOrigin += m_controlPoints[controlPointIndex].position;
 	    }
 
-	    // Spawn at random position on ellipsoid surface
-	    glm::vec3 randomPos;
-
-	    // Orthographic particles (flags & 4 == 0): use 2D disk distribution in X/Y plane
-	    // Perspective particles (flags & 4 != 0) and everything in 3D scenes: use 3D spherical shell distribution
-	    if ((m_particle.flags & 4) == 0 && getScene ().getCamera ().isOrthogonal ()) {
-		// 2D disk distribution with random Z offset
-		float angle = WallpaperEngine::Maths::randomFloat (m_rng, 0.0f, glm::two_pi<float> ());
-		float minRadius = emitter.distanceMin.x;
-		float maxRadius = emitter.distanceMax.x;
-
-		// Use sqrt for uniform area distribution in annulus
-		float minRadiusSq = minRadius * minRadius;
-		float maxRadiusSq = maxRadius * maxRadius;
-		float radiusXY = std::sqrt (WallpaperEngine::Maths::randomFloat (m_rng, minRadiusSq, maxRadiusSq));
-
-		randomPos = glm::vec3 (
-		    radiusXY * std::cos (angle), radiusXY * std::sin (angle),
-		    WallpaperEngine::Maths::randomFloat (m_rng, -maxRadius, maxRadius)
-		);
-
-		randomPos *= emitter.directions;
-	    } else {
-		// 3D spherical shell distribution
-		float theta = WallpaperEngine::Maths::randomFloat (m_rng, 0.0f, glm::two_pi<float> ());
-		float cosTheta = WallpaperEngine::Maths::randomFloat (m_rng, -1.0f, 1.0f);
-		float sinTheta = std::sqrt (1.0f - cosTheta * cosTheta);
-
-		randomPos = glm::vec3 (sinTheta * std::cos (theta), sinTheta * std::sin (theta), cosTheta);
-
-		// Use cubic root for uniform volume distribution
-		float minRadius = emitter.distanceMin.x;
-		float maxRadius = emitter.distanceMax.x;
-		float minRadiusCubed = minRadius * minRadius * minRadius;
-		float maxRadiusCubed = maxRadius * maxRadius * maxRadius;
-		float radius = std::cbrt (WallpaperEngine::Maths::randomFloat (m_rng, minRadiusCubed, maxRadiusCubed));
-
-		randomPos *= radius;
-		randomPos *= emitter.directions;
-	    }
+	    glm::vec3 randomPos = placeInSphere (
+		WallpaperEngine::Maths::randomInBall (m_rng), emitter.directions, emitter.distanceMin.x, emitter.distanceMax.x
+	    );
 
 	    // Apply sign property to force positive/negative values per axis
 	    // 0 = both, 1 = positive only, -1 = negative only
@@ -1118,10 +1089,15 @@ void CParticle::setupInitializers () {
 InitializerFunc CParticle::createColorRandomInitializer (const ColorRandomInitializer& init) {
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
+    DynamicValue* exponentValue = init.exponent->value.get ();
 
-    return [this, minValue, maxValue] (ParticleInstance& p) {
+    return [this, minValue, maxValue, exponentValue] (ParticleInstance& p) {
+	// measured: it's somewhere on the way from one color to the other, not every channel on its own
 	p.ownColor = Data::Builders::ColorBuilder::fromBytes (
-	    WallpaperEngine::Maths::randomVec3 (m_rng, minValue->getVec3 (), maxValue->getVec3 ())
+	    glm::mix (
+		minValue->getVec3 (), maxValue->getVec3 (),
+		WallpaperEngine::Maths::randomPart (m_rng, exponentValue->getFloat ())
+	    )
 	);
 	// measured: with a color of the layer it turns into that one, which then counts twice. See docs/origin
 	p.color = this->hasLayerColor () ? this->layerColor () * this->layerColor () : p.ownColor;
@@ -1151,10 +1127,14 @@ InitializerFunc CParticle::createSizeRandomInitializer (const SizeRandomInitiali
 InitializerFunc CParticle::createAlphaRandomInitializer (const AlphaRandomInitializer& init) {
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
+    DynamicValue* exponentValue = init.exponent->value.get ();
     DynamicValue* alphaOverride = m_override.alpha->value.get ();
 
-    return [this, minValue, maxValue, alphaOverride] (ParticleInstance& p) {
-	p.alpha = WallpaperEngine::Maths::randomFloat (m_rng, minValue->getFloat (), maxValue->getFloat ())
+    return [this, minValue, maxValue, exponentValue, alphaOverride] (ParticleInstance& p) {
+	p.alpha = glm::mix (
+		      minValue->getFloat (), maxValue->getFloat (),
+		      WallpaperEngine::Maths::randomPart (m_rng, exponentValue->getFloat ())
+		  )
 	    * alphaOverride->getFloat ();
 	p.initial.alpha = p.alpha;
     };
@@ -1163,10 +1143,14 @@ InitializerFunc CParticle::createAlphaRandomInitializer (const AlphaRandomInitia
 InitializerFunc CParticle::createLifetimeRandomInitializer (const LifetimeRandomInitializer& init) {
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
+    DynamicValue* exponentValue = init.exponent->value.get ();
     DynamicValue* lifetimeOverride = m_override.lifetime->value.get ();
 
-    return [this, minValue, maxValue, lifetimeOverride] (ParticleInstance& p) {
-	p.lifetime = WallpaperEngine::Maths::randomFloat (m_rng, minValue->getFloat (), maxValue->getFloat ())
+    return [this, minValue, maxValue, exponentValue, lifetimeOverride] (ParticleInstance& p) {
+	p.lifetime = glm::mix (
+			 minValue->getFloat (), maxValue->getFloat (),
+			 WallpaperEngine::Maths::randomPart (m_rng, exponentValue->getFloat ())
+		     )
 	    * lifetimeOverride->getFloat ();
 	p.initial.lifetime = p.lifetime;
     };
@@ -1175,10 +1159,13 @@ InitializerFunc CParticle::createLifetimeRandomInitializer (const LifetimeRandom
 InitializerFunc CParticle::createVelocityRandomInitializer (const VelocityRandomInitializer& init) {
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
+    DynamicValue* exponentValue = init.exponent->value.get ();
     DynamicValue* speedOverride = m_override.speed->value.get ();
 
-    return [this, minValue, maxValue, speedOverride] (ParticleInstance& p) {
-	glm::vec3 vel = WallpaperEngine::Maths::randomVec3 (m_rng, minValue->getVec3 (), maxValue->getVec3 ())
+    return [this, minValue, maxValue, exponentValue, speedOverride] (ParticleInstance& p) {
+	glm::vec3 vel = WallpaperEngine::Maths::randomVec3 (
+			    m_rng, minValue->getVec3 (), maxValue->getVec3 (), exponentValue->getFloat ()
+			)
 	    * speedOverride->getFloat ();
 	vel.y = -vel.y;
 	p.velocity += vel;
@@ -1189,8 +1176,12 @@ InitializerFunc CParticle::createRotationRandomInitializer (const RotationRandom
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
 
-    return [this, minValue, maxValue] (ParticleInstance& p) {
-	p.rotation = WallpaperEngine::Maths::randomVec3 (m_rng, minValue->getVec3 (), maxValue->getVec3 ());
+    DynamicValue* exponentValue = init.exponent->value.get ();
+
+    return [this, minValue, maxValue, exponentValue] (ParticleInstance& p) {
+	p.rotation = WallpaperEngine::Maths::randomVec3 (
+	    m_rng, minValue->getVec3 (), maxValue->getVec3 (), exponentValue->getFloat ()
+	);
     };
 }
 
@@ -1845,7 +1836,8 @@ OperatorFunc CParticle::createOscillateAlphaOperator (const OscillateAlphaOperat
 		float w = p.oscillateAlpha.frequency;
 		float t = p.age;
 		float cosVal = (std::cos (w * t + p.oscillateAlpha.phase) + 1.0f) * 0.5f;
-		float multiplier = glm::mix (scaleMin, scaleMax, cosVal);
+		// measured: every particle has a limit of its own
+		float multiplier = glm::mix (scaleMin, p.oscillateAlpha.scale, cosVal);
 
 		// Apply to base value (alphafade updates base each frame if present)
 		p.alpha = p.oscillateAlpha.base * multiplier;
@@ -1889,7 +1881,7 @@ OperatorFunc CParticle::createOscillateSizeOperator (const OscillateSizeOperator
 		float w = p.oscillateSize.frequency;
 		float t = p.age;
 		float cosVal = (std::cos (w * t + p.oscillateSize.phase) + 1.0f) * 0.5f;
-		float multiplier = glm::mix (scaleMin, scaleMax, cosVal);
+		float multiplier = glm::mix (scaleMin, p.oscillateSize.scale, cosVal);
 
 		// Apply to base value (sizeChange updates base each frame if present)
 		p.size = p.oscillateSize.base * multiplier;
@@ -1923,11 +1915,13 @@ OperatorFunc CParticle::createOscillatePositionOperator (const OscillatePosition
 	for (uint32_t i = 0; i < count; i++) {
 	    auto& p = particles[i];
 
-	    // Initialize per-particle oscillator values on first use (per axis)
+	    // measured: how fast and how far is the same for all axes, only where they start isn't
 	    if (!p.oscillatePosition.initialized) {
+		const float frequency = WallpaperEngine::Maths::randomFloat (m_rng, freqMin, freqMax);
+		const float scale = WallpaperEngine::Maths::randomFloat (m_rng, scaleMin, scaleMax);
 		for (int axis = 0; axis < 3; axis++) {
-		    p.oscillatePosition.frequency[axis] = WallpaperEngine::Maths::randomFloat (m_rng, freqMin, freqMax);
-		    p.oscillatePosition.scale[axis] = WallpaperEngine::Maths::randomFloat (m_rng, scaleMin, scaleMax);
+		    p.oscillatePosition.frequency[axis] = frequency;
+		    p.oscillatePosition.scale[axis] = scale;
 		    p.oscillatePosition.phase[axis]
 			= WallpaperEngine::Maths::randomFloat (m_rng, phaseMin, phaseMax + 2.0f * glm::pi<float> ());
 		}

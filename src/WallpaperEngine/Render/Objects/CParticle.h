@@ -103,6 +103,12 @@ struct ControlPointData {
 glm::vec3 turbulencePush (const glm::vec3& place);
 
 /**
+ * Where a particle of a round emitter appears. Measured with scenes of our own, see docs/origin: a point in a ball is
+ * made flat by the directions first, and is then moved away from the middle by the smallest distance.
+ */
+glm::vec3 placeInSphere (const glm::vec3& point, const glm::vec3& directions, float nearest, float furthest);
+
+/**
  * How far a sequence of particles is, from 0 to 1. It starts again after the end, or goes back with mirror
  */
 float sequencePart (unsigned int index, float count, bool mirror);

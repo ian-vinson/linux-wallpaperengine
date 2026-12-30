@@ -20,6 +20,25 @@ glm::vec3 WallpaperEngine::Maths::randomVec3 (std::mt19937& rng, const glm::vec3
     );
 }
 
+float WallpaperEngine::Maths::randomPart (std::mt19937& rng, const float exponent) {
+    return std::pow (randomFloat (rng, 0.0f, 1.0f), exponent);
+}
+
+glm::vec3 WallpaperEngine::Maths::randomVec3 (
+    std::mt19937& rng, const glm::vec3& min, const glm::vec3& max, const float exponent
+) {
+    const float x = randomPart (rng, exponent), y = randomPart (rng, exponent), z = randomPart (rng, exponent);
+    return min + glm::vec3 (x, y, z) * (max - min);
+}
+
+glm::vec3 WallpaperEngine::Maths::randomInBall (std::mt19937& rng) {
+    const float turn = randomFloat (rng, 0.0f, 6.2831853f);
+    const float height = randomFloat (rng, -1.0f, 1.0f);
+    const float around = std::sqrt (1.0f - height * height);
+    return glm::vec3 (around * std::cos (turn), around * std::sin (turn), height)
+	* std::cbrt (randomFloat (rng, 0.0f, 1.0f));
+}
+
 // Helper: Linear interpolation
 float WallpaperEngine::Maths::lerp (float t, float a, float b) { return a + t * (b - a); }
 

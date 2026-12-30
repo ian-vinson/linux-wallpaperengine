@@ -6,6 +6,11 @@
 namespace WallpaperEngine::Maths {
 float randomFloat (std::mt19937& rng, float min, float max);
 glm::vec3 randomVec3 (std::mt19937& rng, const glm::vec3& min, const glm::vec3& max);
+/** How far something random is on the way from its smallest to its biggest value. High exponents prefer the smallest */
+float randomPart (std::mt19937& rng, float exponent);
+/** Every axis is random on its own */
+glm::vec3 randomVec3 (std::mt19937& rng, const glm::vec3& min, const glm::vec3& max, float exponent);
+glm::vec3 randomInBall (std::mt19937& rng);
 float lerp (float t, float a, float b);
 float fadeValue (float life, float startTime, float endTime, float startValue, float endValue);
 
