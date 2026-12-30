@@ -122,6 +122,8 @@ struct ImageData {
     glm::vec2 size;
     /** The size was given as zero, which is not the same as not giving any */
     bool isEmpty = false;
+    /** Has no picture of its own, only what its effects draw. As wide and high as the scene is high, unless a size is given */
+    bool isShape = false;
     /** The color blending mode for this image */
     UserSettingUniquePtr colorBlendMode;
     /** The brightness of the image */

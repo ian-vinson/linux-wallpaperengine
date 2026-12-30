@@ -27,6 +27,8 @@ private:
     static TextUniquePtr parseText (const JSON& it, const Project& project, ObjectData base, bool usedByOthers);
     /** What draws a text with effects, or one that others need the picture of */
     static ImageUniquePtr
+    parseShape (const JSON& it, const Project& project, ObjectData base);
+    static ImageUniquePtr
     parseTextImage (const JSON& it, const Project& project, const ObjectData& base, bool usedByOthers);
     static CameraObjectUniquePtr parseCamera (const JSON& it, const Project& project, ObjectData base);
     static CameraPathQueue parseCameraPaths (const JSON& it, const Project& project);

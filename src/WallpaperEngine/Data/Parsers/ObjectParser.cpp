@@ -37,7 +37,6 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project, con
     const auto particleIt = it.find ("particle");
     const auto textIt = it.find ("text");
     const auto lightIt = it.find ("light");
-    // use shape to refer to VolumeLight
     const auto shapeIt = it.find ("shape");
     const auto cameraIt = it.find ("camera");
     const auto modelIt = it.find ("model");
@@ -137,7 +136,10 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project, con
 	}
 	sLog.error ("Unknown type of light, object ", basedata.id, ": ", lightIt->dump ());
     } else if (shapeIt != it.end ()) {
-	sLog.debug ("VolumeLight (shape) object skipped (not yet implemented): id=", basedata.id, " name=", basedata.name);
+	if (shapeIt->is_string () && shapeIt->get<std::string> () == "quad") {
+	    return parseShape (it, project, std::move (basedata));
+	}
+	sLog.error ("Unknown shape, object ", basedata.id, ": ", shapeIt->dump ());
     } else {
 	// Suppress the warning for typeless objects that carry only known annotation fields:
 	//   solid=true      — compositor sort hint (already suppresses when true)
@@ -198,6 +200,54 @@ SoundUniquePtr ObjectParser::parseSound (const JSON& it, const Project& project,
 	    .sounds = sounds,
 	    .volume = it.user ("volume", project.properties, 1.0f),
 	    .startSilent = it.optional ("startsilent", false),
+	}
+    );
+}
+
+ImageUniquePtr ObjectParser::parseShape (const JSON& it, const Project& project, ObjectData base) {
+    const auto& properties = project.properties;
+    const auto effects = it.optional ("effects");
+
+    // measured: whatever the effects draw is added to what's behind it, and color, alpha and blend mode of the layer
+    // don't matter
+    auto material = std::make_unique<Material> ();
+    material->filename = "shape";
+    material->passes.push_back (
+	std::make_unique<MaterialPass> (MaterialPass {
+	    .blending = BlendingMode_Additive,
+	    .cullmode = CullingMode_Disable,
+	    .depthtest = DepthtestMode_Disabled,
+	    .depthwrite = DepthwriteMode_Disabled,
+	    .shader = "flat",
+	    .textures = {},
+	    .usertextures = {},
+	    .combos = {},
+	    .constants = {},
+	})
+    );
+    auto model = std::make_unique<ModelStruct> ();
+    model->filename = "shape";
+    model->material = std::move (material);
+
+    using Builders::UserSettingBuilder;
+    return std::make_unique<Image> (
+	std::move (base),
+	ImageData {
+	    .scale = it.user ("scale", properties, glm::vec3 (1.0f)),
+	    .angles = it.user ("angles", properties, glm::vec3 (0.0f)),
+	    .visible = it.user ("visible", properties, true),
+	    .alpha = UserSettingBuilder::fromValue (0.0f),
+	    .color = UserSettingBuilder::fromValue (glm::vec3 (0.0f)),
+	    .alignment = "center",
+	    .size = it.user ("size", properties, glm::vec2 (0.0f))->value->getVec2 (),
+	    .isShape = true,
+	    .colorBlendMode = UserSettingBuilder::fromValue (0),
+	    .brightness = UserSettingBuilder::fromValue (1.0f),
+	    .model = std::move (model),
+	    .effects = effects.has_value () ? parseEffects (*effects, project) : std::vector<ImageEffectUniquePtr> {},
+	    .animationLayers = {},
+	    .solid = it.user ("solid", properties, true),
+	    .perspective = it.user ("perspective", properties, false),
 	}
     );
 }

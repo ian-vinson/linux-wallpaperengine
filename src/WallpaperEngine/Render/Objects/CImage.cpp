@@ -108,6 +108,10 @@ CImage::CImage (
     glm::vec2 size = this->getSize ();
     glm::vec3 scale = transform.scale;
 
+    if (this->m_image.isShape && (size.x == 0.0f || size.y == 0.0f)) {
+	size = glm::vec2 (scene_height);
+    }
+
     if (texture != nullptr) {
 	this->m_texture = std::move (texture);
     } else {
