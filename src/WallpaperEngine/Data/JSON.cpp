@@ -13,7 +13,8 @@ namespace {
 // Drops commas that appear (ignoring whitespace) right before a closing ']' or '}', as long as
 // they're outside a string literal. A single linear scan is enough -- each comma only needs to
 // know what immediately follows it, not the surrounding bracket nesting.
-std::string stripTrailingCommas (const std::string& text) {
+// Zeros in front of a number go too: "range":[0,01] is in an effect many wallpapers use.
+std::string repair (const std::string& text) {
     std::string result;
     result.reserve (text.size ());
 
@@ -43,6 +44,14 @@ std::string stripTrailingCommas (const std::string& text) {
 	    continue;
 	}
 
+	const auto isDigit = [] (const char character) { return character >= '0' && character <= '9'; };
+	const char before = result.empty () ? ' ' : result.back ();
+
+	if (c == '0' && i + 1 < text.size () && isDigit (text[i + 1]) && !isDigit (before) && before != '.'
+	    && before != 'e' && before != 'E' && before != '+') {
+	    continue;
+	}
+
 	if (c == ',') {
 	    size_t next = i + 1;
 
@@ -69,7 +78,7 @@ JSON WallpaperEngine::Data::JSON::parseLenient (const std::string& text) {
 	return JSON::parse (text);
     } catch (const nlohmann::json::parse_error&) {
 	const auto originalError = std::current_exception ();
-	const std::string repaired = stripTrailingCommas (text);
+	const std::string repaired = repair (text);
 
 	if (repaired == text) {
 	    std::rethrow_exception (originalError);
@@ -77,10 +86,10 @@ JSON WallpaperEngine::Data::JSON::parseLenient (const std::string& text) {
 
 	try {
 	    JSON result = JSON::parse (repaired);
-	    sLog.error ("JSON had trailing comma(s), tolerated after stripping them");
+	    sLog.error ("JSON had trailing commas or numbers starting with 0, tolerated");
 	    return result;
 	} catch (const nlohmann::json::parse_error&) {
-	    // stripping trailing commas didn't fix it either -- some other error, surface the
+	    // that didn't fix it either -- some other error, surface the
 	    // original diagnostic (its line/column match the real file, not the repaired copy)
 	    std::rethrow_exception (originalError);
 	}
