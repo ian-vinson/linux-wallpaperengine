@@ -52,7 +52,7 @@ public:
 	callback->Continue (CEF_PERMISSION_RESULT_DENY);
 	return true;
     }
-    /** A wallpaper stays on its page: no links to other pages, and no pages inside of it */
+    /** A wallpaper stays on its page: no links to other pages, not even for the pages inside of it */
     bool OnBeforeBrowse (
 	CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request, bool user_gesture,
 	bool is_redirect

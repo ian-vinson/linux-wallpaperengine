@@ -34,8 +34,8 @@ bool BrowserClient::OnBeforeBrowse (
     const std::string url = request->GetURL ();
 
     if (!frame->IsMain ()) {
-	// measured in the real program: frames stay empty, no matter where their page is
-	return !url.starts_with ("about:");
+	// some wallpapers are nothing but a page of the internet inside of theirs. Clicks don't lead away in there either
+	return user_gesture || url.starts_with ("file:");
     }
     if (this->m_page.empty ()) {
 	this->m_page = url;
