@@ -15,7 +15,6 @@ public:
     enum UnitType { UnitType_Vertex = 0, UnitType_Fragment = 1 };
 
     GLSLContext ();
-    ~GLSLContext ();
 
     /**
      * Compiles both shaders for OpenGL
@@ -35,7 +34,5 @@ public:
 private:
     [[nodiscard]] static std::pair<std::string, std::string>
     compileGlsl (const std::string& vertex, const std::string& fragment);
-
-    static std::unique_ptr<GLSLContext> sInstance;
 };
 } // namespace WallpaperEngine::Render::Shaders

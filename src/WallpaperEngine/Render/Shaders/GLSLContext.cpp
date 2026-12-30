@@ -320,19 +320,15 @@ TBuiltInResource BuiltInResource = { .maxLights = 32,
 				     } };
 
 GLSLContext::GLSLContext () {
-    assert (this->sInstance == nullptr);
-
     glslang::InitializeProcess ();
 }
 
-GLSLContext::~GLSLContext () { glslang::FinalizeProcess (); }
-
 GLSLContext& GLSLContext::get () {
-    if (sInstance == nullptr) {
-	sInstance = std::make_unique<GLSLContext> ();
-    }
+    // never cleaned up: at the end of the program the memory pool of glslang can be gone before anything else that is
+    // static, and its symbol tables are in there
+    static auto* instance = new GLSLContext ();
 
-    return *sInstance;
+    return *instance;
 }
 
 std::pair<std::string, std::string> GLSLContext::toGlsl (
@@ -402,5 +398,3 @@ GLSLContext::compileGlsl (const std::string& vertex, const std::string& fragment
     return { clearVaryings (vertexCompiler.compile ()) + "#if 0\n" + vertex + "\n#endif",
 	     fragmentCompiler.compile () + "#if 0\n" + fragment + "\n#endif" };
 }
-
-std::unique_ptr<GLSLContext> GLSLContext::sInstance = nullptr;
