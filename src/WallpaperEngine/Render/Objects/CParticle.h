@@ -99,6 +99,9 @@ struct ControlPointData {
     bool worldSpace { false };
 };
 
+/** Where turbulence pushes something, places are multiplied with its scale. It's stronger in some places than in others */
+glm::vec3 turbulencePush (const glm::vec3& place);
+
 /**
  * How far a sequence of particles is, from 0 to 1. It starts again after the end, or goes back with mirror
  */

@@ -11,6 +11,7 @@
 #include <GL/glew.h>
 #include <algorithm>
 #include <cmath>
+#include <glm/gtc/noise.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <limits>
@@ -22,6 +23,11 @@ extern float g_Time;
 using namespace WallpaperEngine::Render::Objects;
 using namespace WallpaperEngine::Render::Utils;
 using namespace WallpaperEngine::Data::Model;
+
+glm::vec3 WallpaperEngine::Render::Objects::turbulencePush (const glm::vec3& place) {
+    // how big its swirls are and how strong it is come from recordings of the running program
+    return curlNoise (place * 1.4f) * 0.43f;
+}
 
 float WallpaperEngine::Render::Objects::sequencePart (const unsigned int index, const float count, const bool mirror) {
     if (count <= 0.0f) {
@@ -1234,78 +1240,46 @@ InitializerFunc CParticle::createTurbulentVelocityRandomInitializer (const Turbu
 	forward.y = -forward.y;
 	right.y = -right.y;
 
-	if (glm::length (forward) > 0.0001f) {
-	    forward = glm::normalize (forward);
-	} else {
-	    // Default forward direction when not specified (up in centered space)
-	    forward = glm::vec3 (0.0f, 1.0f, 0.0f);
-	}
-	if (glm::length (right) > 0.0001f) {
-	    right = glm::normalize (right);
-	} else {
-	    right = glm::vec3 (1.0f, 0.0f, 0.0f);
-	}
+	// without one it's this in the running program
+	forward = glm::length (forward) > 0.0001f ? glm::normalize (forward) : glm::normalize (glm::vec3 (-1.0f, -1.0f, 0.0f));
+	right = glm::length (right) > 0.0001f ? glm::normalize (right) : glm::vec3 (1.0f, 0.0f, 0.0f);
 
-	float speed = WallpaperEngine::Maths::randomFloat (m_rng, speedMin->getFloat (), speedMax->getFloat ());
-	float scale = scaleVal->getFloat ();
-	float offset = offsetVal->getFloat ();
-	float timeScale = timeScaleVal->getFloat ();
-	float phaseMin = phaseMinVal->getFloat ();
-	float phaseMax = phaseMaxVal->getFloat ();
+	const float speed = WallpaperEngine::Maths::randomFloat (m_rng, speedMin->getFloat (), speedMax->getFloat ());
+	const float phase = WallpaperEngine::Maths::randomFloat (m_rng, phaseMinVal->getFloat (), phaseMaxVal->getFloat ());
+	const float time = (static_cast<float> (m_clock) + phase) * timeScaleVal->getFloat ();
+	// Where a particle is doesn't matter: those that start together fly the same way, that's what keeps ropes in one
+	// piece. The noise is read along a line that isn't parallel to anything in it
+	const glm::vec3 place = glm::vec3 (0.36f, 0.48f, 0.8f) * time;
+	const float scale = scaleVal->getFloat () / 2.0f;
+	const bool flat = (m_particle.flags & 4) == 0 && getScene ().getCamera ().isOrthogonal ();
+	glm::vec3 result = forward;
 
-	// Sample noise at particle position + time-based offset.
-	// timescale shifts the noise field over time so particles spawned at different
-	// times get gradually changing directions (creates smooth evolving vapor stream).
-	// Position component provides spatial coherence for nearby particles.
-	glm::vec3 noisePos = p.position * 0.1f;
-	noisePos += glm::vec3 (static_cast<float> (m_clock) * timeScale);
+	if (flat) {
+	    // clockwise from the forward direction
+	    const float angle = glm::simplex (place) * glm::two_pi<float> () * scale;
 
-	// Phase adds per-particle randomization to noise position
-	float phase = WallpaperEngine::Maths::randomFloat (m_rng, phaseMin, phaseMax);
-	glm::vec3 samplePos = noisePos + glm::vec3 (phase, phase * 0.7f, phase * 1.3f);
+	    result = glm::vec3 (
+		forward.x * std::cos (angle) - forward.y * std::sin (angle),
+		forward.x * std::sin (angle) + forward.y * std::cos (angle), 0.0f
+	    );
+	} else if (const glm::vec3 noise = curlNoise (place); glm::length (noise) > 0.0001f) {
+	    const glm::vec3 direction = glm::normalize (noise);
+	    const glm::vec3 axis = glm::cross (forward, direction);
 
-	// Sample curl noise for direction and normalize
-	glm::vec3 result = curlNoise (samplePos);
-	float len = glm::length (result);
-	if (len < 0.0001f) {
-	    result = forward;
-	} else {
-	    result = result / len;
-	}
-
-	// Scale limits how far direction can deviate from forward
-	if (scale < 2.0f) {
-	    float cosAngle = glm::dot (result, forward);
-	    float angle = std::acos (glm::clamp (cosAngle, -1.0f, 1.0f)) / glm::pi<float> ();
-	    float maxAngle = scale / 2.0f;
-
-	    if (angle > maxAngle && maxAngle > 0.0001f) {
-		glm::vec3 axis = glm::cross (result, forward);
-		float axisLen = glm::length (axis);
-		if (axisLen > 0.0001f) {
-		    axis = axis / axisLen;
-		    float rotAngle = (angle - maxAngle) * glm::pi<float> ();
-		    glm::mat3 rot = glm::mat3 (glm::rotate (glm::mat4 (1.0f), rotAngle, axis));
-		    result = rot * result;
-		}
+	    if (glm::length (axis) > 0.0001f) {
+		const float angle = std::acos (glm::clamp (glm::dot (forward, direction), -1.0f, 1.0f)) * scale;
+		result = glm::mat3 (glm::rotate (glm::mat4 (1.0f), angle, glm::normalize (axis))) * forward;
 	    }
 	}
 
 	// Offset rotates result around right axis (tilts up/down)
-	if (std::abs (offset) > 0.0001f) {
-	    glm::mat3 rot = glm::mat3 (glm::rotate (glm::mat4 (1.0f), -offset, right));
-	    result = rot * result;
+	if (const float offset = offsetVal->getFloat (); std::abs (offset) > 0.0001f) {
+	    result = glm::mat3 (glm::rotate (glm::mat4 (1.0f), -offset, right)) * result;
 	}
 
-	// For 2D/orthographic particles (flags & 4 == 0), project direction onto XY plane.
-	// curlNoise is 3D but z-drift is meaningless for 2D particles and causes
-	// rope segments to diverge in depth, breaking visual connectivity.
-	if ((m_particle.flags & 4) == 0 && getScene ().getCamera ().isOrthogonal ()) {
+	if (flat) {
 	    result.z = 0.0f;
-	    float len2d = glm::length (result);
-	    if (len2d > 0.0001f) {
-		result /= len2d;
-	    }
+	    result = glm::length (result) > 0.0001f ? glm::normalize (result) : forward;
 	}
 
 	// Apply speed and instance override
@@ -1607,33 +1581,24 @@ OperatorFunc CParticle::createColorChangeOperator (const ColorChangeOperator& op
 }
 
 OperatorFunc CParticle::createTurbulenceOperator (const TurbulenceOperator& op) {
-    DynamicValue* scaleValue = op.scale->value.get ();
-    DynamicValue* speedMinValue = op.speedMin->value.get ();
-    DynamicValue* speedMaxValue = op.speedMax->value.get ();
-    DynamicValue* timeScaleValue = op.timeScale->value.get ();
-    DynamicValue* maskValue = op.mask->value.get ();
-    DynamicValue* phaseMinValue = op.phaseMin->value.get ();
-    DynamicValue* phaseMaxValue = op.phaseMax->value.get ();
-    DynamicValue* speedOverride = m_override.speed->value.get ();
-
-    // Phase and speed are randomized once per operator instance, not per particle
-    const float phase
-	= WallpaperEngine::Maths::randomFloat (m_rng, phaseMinValue->getFloat (), phaseMaxValue->getFloat ());
-    const float turbSpeed
-	= WallpaperEngine::Maths::randomFloat (m_rng, speedMinValue->getFloat (), speedMaxValue->getFloat ());
-
-    return [this, sound = op.sound, scaleValue, timeScaleValue, maskValue, speedOverride, phase, turbSpeed] (
+    return [this, sound = op.sound, scaleValue = op.scale->value.get (), speedMin = op.speedMin->value.get (),
+	    speedMax = op.speedMax->value.get (), timeScale = op.timeScale->value.get (), maskValue = op.mask->value.get (),
+	    speedOverride = m_override.speed->value.get ()] (
 	       std::vector<ParticleInstance>& particles, uint32_t count, const std::vector<ControlPointData>&,
 	       float currentTime, float dt
 	   ) {
-	const float noiseScale = scaleValue->getFloat () * 2.0f;
-	const float timeScale = timeScaleValue->getFloat ();
-	const glm::vec3 mask = maskValue->getVec3 ();
 	const float speed = speedOverride->getFloat () * this->getSoundFactor (sound);
 
-	if (turbSpeed <= 0.0001f || speed == 0.0f) {
+	if (speed == 0.0f) {
 	    return;
 	}
+
+	const float scale = scaleValue->getFloat ();
+	const float slowest = speedMin->getFloat ();
+	const float range = speedMax->getFloat () - slowest;
+	const glm::vec3 mask = maskValue->getVec3 ();
+	// the pattern changes where it is, it doesn't move. The phase makes no difference in the running program
+	const glm::vec3 time (0.0f, 0.0f, currentTime * timeScale->getFloat ());
 
 	for (size_t i = 0; i < count; ++i) {
 	    ParticleInstance& p = particles[i];
@@ -1641,18 +1606,10 @@ OperatorFunc CParticle::createTurbulenceOperator (const TurbulenceOperator& op) 
 		continue;
 	    }
 
-	    glm::vec3 noisePos = p.position;
-	    noisePos.x += phase + timeScale * currentTime;
-	    noisePos *= noiseScale;
+	    // every particle has its own speed, which it keeps
+	    const float part = static_cast<float> (static_cast<uint32_t> (p.id * 2654435769u)) / 4294967296.0f;
 
-	    glm::vec3 curlDir = curlNoise (noisePos);
-	    const float len = glm::length (curlDir);
-	    if (len > 0.0001f) {
-		curlDir = (curlDir / len) * turbSpeed;
-	    }
-
-	    curlDir *= mask;
-	    p.velocity += curlDir * dt * speed;
+	    p.velocity += turbulencePush ((p.position + time) * scale) * mask * (slowest + range * part) * dt * speed;
 	}
     };
 }

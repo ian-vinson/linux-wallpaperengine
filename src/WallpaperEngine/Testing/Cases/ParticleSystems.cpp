@@ -163,3 +163,25 @@ TEST_CASE ("Rings of particles start at the top and go around the axis", "[parti
     REQUIRE (glm::distance (glm::vec2 (placeOnRing ({ 48.0f, 36.0f, 0.0f }, tilted, 0.125f, speed).position), { 59.0f, -8.0f }) < 1.0f);
     REQUIRE (glm::distance (glm::vec2 (placeOnRing ({ 48.0f, 36.0f, 0.0f }, tilted, 0.25f, speed).position), { 37.0f, -43.0f }) < 1.0f);
 }
+
+TEST_CASE ("Turbulence is as strong as in the running program, and almost the same for what's close", "[particles]") {
+    std::mt19937 rng (1);
+    std::uniform_real_distribution<float> anywhere (-9.0f, 9.0f);
+    glm::vec2 squares (0.0f);
+    float near = 0.0f, far = 0.0f;
+    constexpr int PLACES = 4000;
+
+    for (int i = 0; i < PLACES; i++) {
+	const glm::vec3 place (anywhere (rng), anywhere (rng), 0.0f);
+	const glm::vec2 push (turbulencePush (place));
+
+	squares += push * push;
+	near += glm::distance (push, glm::vec2 (turbulencePush (place + glm::vec3 (0.05f, 0.0f, 0.0f))));
+	far += glm::distance (push, glm::vec2 (turbulencePush (place + glm::vec3 (0.8f, 0.0f, 0.0f))));
+    }
+
+    REQUIRE (std::sqrt (squares.x / PLACES) == Catch::Approx (0.44f).margin (0.04));
+    REQUIRE (std::sqrt (squares.y / PLACES) == Catch::Approx (0.44f).margin (0.04));
+    REQUIRE (near / PLACES < 0.2f);
+    REQUIRE (far / PLACES > 0.6f);
+}
