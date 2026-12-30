@@ -71,7 +71,7 @@ protected:
     /** Where the object is, with everything it belongs to. Flat scenes count from their lower left corner */
     [[nodiscard]] glm::mat4 worldMatrix (const Object& object) const;
     /** The same for drawing in a flat scene: from the middle, y down on both sides, and without any depth */
-    [[nodiscard]] glm::mat4 flatMatrix (const Object& object) const;
+    [[nodiscard]] glm::mat4 flatMatrix (const Object& object, bool keepDepth = false) const;
     /** Same without the place of the object itself, so only what it belongs to */
     [[nodiscard]] glm::mat4 parentMatrix (const Object& object) const;
     [[nodiscard]] glm::mat4 chainMatrix (const Object& object, bool own) const;

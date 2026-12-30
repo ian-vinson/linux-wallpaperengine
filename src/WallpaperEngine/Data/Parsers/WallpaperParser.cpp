@@ -108,7 +108,7 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
                     .height = (projection.has_value () && !projection->optional ("auto", false)) ? projection->require <int> ("height", "Projection must have a height") : 0,
                     .isAuto = projection.has_value () && projection->optional ("auto", false),
                     .hasOrthogonal = projection.has_value (),
-                    .perspectiveOverrideFov = general.optional ("perspectiveoverridefov", 0.0f),
+                    .perspectiveOverrideFov = general.optional ("perspectiveoverridefov", 95.0f),
                     .nearz = general.user ("nearz", properties, 0.0f),
                     .farz = general.user ("farz", properties, 10000.0f),
                     .fov = general.user ("fov", properties, 50.0f),

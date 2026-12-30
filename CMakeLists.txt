@@ -642,6 +642,7 @@ if(BUILD_TESTING)
 
         src/WallpaperEngine/Testing/Cases/CameraPaths.cpp
         src/WallpaperEngine/Testing/Cases/CameraShake.cpp
+        src/WallpaperEngine/Testing/Cases/CameraPerspective.cpp
         src/WallpaperEngine/Testing/Cases/ControlSocket.cpp
         src/WallpaperEngine/Testing/Cases/DisplaySettings.cpp
         src/WallpaperEngine/Testing/Cases/Transitions.cpp
@@ -652,8 +653,8 @@ if(BUILD_TESTING)
         src/WallpaperEngine/Testing/Input/TestingMouseInput.h
         src/WallpaperEngine/Testing/Harnesses/RenderHarness.cpp
         src/WallpaperEngine/Testing/Harnesses/RenderHarness.h
-        src/WallpaperEngine/Testing/Cases/MediaPlayers.cpp
         src/WallpaperEngine/Testing/Cases/LenientJson.cpp
+        src/WallpaperEngine/Testing/Cases/MediaPlayers.cpp
         src/WallpaperEngine/Testing/Cases/ModelParser.cpp
         src/WallpaperEngine/Testing/Cases/MouseCoordinates.cpp
         src/WallpaperEngine/Testing/Cases/ParticleSystems.cpp

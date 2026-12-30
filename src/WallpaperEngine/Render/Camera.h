@@ -41,6 +41,20 @@ public:
     /** Back to how the scene is seen without a camera placed in it */
     void resetView ();
 
+    /**
+     * For everything in a flat scene that is marked as perspective: at depth 0 the same as the normal view, but bigger
+     * and further from the middle the closer it is. Includes the look at matrix.
+     */
+    [[nodiscard]] glm::mat4 getPerspectiveView () const;
+    /** How far in front of depth 0 the eye of that view is, 0 if it's flat as well */
+    [[nodiscard]] float getPerspectiveDistance () const;
+    /** How much of the height of a flat scene fits on the screen, 0..1 */
+    void setVisibleHeight (float part) { this->m_visibleHeight = part; }
+    /** The point farthest away that is seen at a place of the picture, 0..1 from the lower left corner */
+    [[nodiscard]] static glm::vec3 seenAt (const glm::mat4& view, const glm::vec2& place);
+    /** @return A flat view as seen from this far in front of depth 0 */
+    [[nodiscard]] static glm::mat4 addPerspective (glm::mat4 view, float distance, float near, float far);
+
     /** How far the camera is from the middle of a flat scene, y up */
     [[nodiscard]] const glm::vec2& getOffset () const;
     [[nodiscard]] const SceneView& getSceneView () const;
@@ -62,11 +76,13 @@ public:
 private:
     float m_width;
     float m_height;
+    float m_zoom = 1.0f;
     glm::vec2 m_offset = {};
     glm::vec3 m_shake = {};
     bool m_isOrthogonal = false;
     glm::vec3 m_eye = {};
     SceneView m_sceneView = {};
+    float m_visibleHeight = 1.0f;
     glm::mat4 m_projection = {};
     glm::mat4 m_lookat = {};
     const SceneData::Camera& m_camera;

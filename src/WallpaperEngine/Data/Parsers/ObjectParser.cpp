@@ -312,7 +312,7 @@ ImageUniquePtr ObjectParser::parseTextImage (
 	    .effects = std::move (parsed),
 	    .animationLayers = {},
 	    .solid = UserSettingBuilder::fromValue (true),
-	    .perspective = UserSettingBuilder::fromValue (false),
+	    .perspective = it.user ("perspective", project.properties, false),
 	}
     );
 }

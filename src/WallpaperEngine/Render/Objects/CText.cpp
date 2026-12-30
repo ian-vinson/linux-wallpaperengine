@@ -358,13 +358,16 @@ void CText::render () {
     const glm::vec4 color = m_text.color->value->getVec4 ();
     const float alpha = m_text.alpha->value->getFloat ();
 
+    const auto& camera = getScene ().getCamera ();
+    const bool perspective = camera.isOrthogonal () && m_text.perspective->value->getBool ();
     glm::mat4 model = glm::translate (glm::mat4 (1.0f), glm::vec3 (this->parallaxShift (this->getObject ()), 0.0f))
-	* this->flatMatrix (this->getObject ());
+	* this->flatMatrix (this->getObject (), perspective);
     if (!getScene ().getCamera ().isOrthogonal ()) {
 	model = glm::scale (this->worldMatrix (this->getObject ()), glm::vec3 (1.0f, -1.0f, 1.0f));
     }
 
-    const glm::mat4 mvp = getScene ().getCamera ().getProjection () * getScene ().getCamera ().getLookAt () * model;
+    const glm::mat4 mvp
+	= (perspective ? camera.getPerspectiveView () : camera.getProjection () * camera.getLookAt ()) * model;
 
     glEnable (GL_BLEND);
     glBlendFunc (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

@@ -2222,20 +2222,9 @@ void CParticle::updateParticleViewProjection () {
 	m_viewProjectionMatrix = camera.getProjection () * camera.getLookAt ();
 	m_eyePosition = camera.getEye ();
     } else if ((system->m_particle.flags & 4) != 0) {
-	// Perspective particles use a dedicated perspective projection
-	float width = getScene ().getCamera ().getWidth ();
-	float height = getScene ().getCamera ().getHeight ();
-	float aspect = width / height;
-	float fov = glm::radians (getScene ().getCamera ().getFov ());
-	float nearz = getScene ().getCamera ().getNearZ ();
-	float farz = getScene ().getCamera ().getFarZ ();
-
-	glm::mat4 perspectiveProj = glm::perspective (fov, aspect, nearz, farz);
-	glm::mat4 perspectiveView
-	    = glm::lookAt (glm::vec3 (0.0f, 0.0f, 1000.0f), glm::vec3 (0.0f, 0.0f, 0.0f), glm::vec3 (0.0f, 1.0f, 0.0f));
-
-	m_viewProjectionMatrix = perspectiveProj * perspectiveView;
-	m_eyePosition = glm::vec3 (0.0f, 0.0f, 1000.0f);
+	m_viewProjectionMatrix = camera.getPerspectiveView ();
+	const float distance = camera.getPerspectiveDistance ();
+	m_eyePosition = glm::vec3 (0.0f, 0.0f, distance > 0.0f ? distance : 1000.0f);
     } else {
 	// Orthographic projection from scene camera
 	m_viewProjectionMatrix = getScene ().getCamera ().getProjection () * getScene ().getCamera ().getLookAt ();

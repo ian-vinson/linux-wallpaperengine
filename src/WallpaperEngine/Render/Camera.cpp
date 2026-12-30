@@ -3,6 +3,9 @@
 
 #include "Camera.h"
 
+#include <algorithm>
+#include <cmath>
+
 using namespace WallpaperEngine;
 using namespace WallpaperEngine::Render;
 
@@ -79,6 +82,7 @@ void Camera::setView (const glm::vec2& offset, float zoom) {
 	zoom *= sceneZoom;
     }
 
+    this->m_zoom = zoom;
     this->m_offset = offset + glm::vec2 (this->m_shake);
     const glm::vec2 half = glm::vec2 (this->m_width, this->m_height) / (2.0f * zoom);
 
@@ -124,6 +128,53 @@ void Camera::resetView () {
     const glm::mat4 stored = glm::translate (glm::mat4 (1.0f), this->getEye ());
     this->m_projection
 	= this->m_projection * glm::inverse (stored) * toScreen * view * glm::inverse (toScreen) * stored;
+}
+
+float Camera::getPerspectiveDistance () const {
+    const float fov = this->m_scene.getScene ().camera.projection.perspectiveOverrideFov;
+
+    if (fov <= 0.0f || fov >= 180.0f) {
+	return 0.0f;
+    }
+
+    // measured: it's the part on the screen that has this field of view
+    return this->m_visibleHeight * this->m_height / (2.0f * this->m_zoom * std::tan (glm::radians (fov) / 2.0f));
+}
+
+glm::mat4 Camera::getPerspectiveView () const {
+    glm::mat4 view = this->m_projection * this->m_lookat;
+
+    if (const float distance = this->getPerspectiveDistance (); distance > 0.0f) {
+	// measured: seen from the eye, the limits of the scene don't count
+	const float fov = this->m_scene.getScene ().camera.projection.perspectiveOverrideFov;
+	view = Camera::addPerspective (view, distance, 9.0f / std::tan (glm::radians (fov) / 2.0f), 15000.0f);
+    }
+
+    return view;
+}
+
+glm::mat4 Camera::addPerspective (glm::mat4 view, const float distance, const float near, const float far) {
+    // x and y stay, and are divided by how far away the point is. That is 1 at depth 0
+    const float range = std::max (far - near, 0.001f);
+    const float depth = (far + near) / range;
+
+    for (int column = 0; column < 4; column++) {
+	view[column].z = view[column].w = 0.0f;
+    }
+
+    view[2].z = -depth / distance;
+    view[3].z = depth - 2.0f * far * near / range / distance;
+    view[2].w = -1.0f / distance;
+    view[3].w = 1.0f;
+
+    return view;
+}
+
+glm::vec3 Camera::seenAt (const glm::mat4& view, const glm::vec2& place) {
+    // the scene is drawn upside down
+    const glm::vec4 point = glm::inverse (view) * glm::vec4 (place.x * 2.0f - 1.0f, 1.0f - place.y * 2.0f, 1.0f, 1.0f);
+
+    return glm::vec3 (point) / (point.w == 0.0f ? 1.0f : point.w);
 }
 
 const glm::vec2& Camera::getOffset () const { return this->m_offset; }

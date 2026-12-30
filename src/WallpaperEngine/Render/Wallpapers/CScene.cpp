@@ -681,6 +681,12 @@ Camera& CScene::getCamera () const { return *this->m_camera; }
 
 glm::vec3 CScene::getCursorWorldPosition () const {
     const glm::mat4 mvp = this->m_camera->getProjection () * this->m_camera->getLookAt ();
+
+    // measured: in 3D scenes it's as far away as anything can be seen
+    if (!this->m_camera->isOrthogonal ()) {
+	return Camera::seenAt (mvp, this->m_mousePositionNormalized);
+    }
+
     const glm::mat4 inverseMvp = glm::inverse (mvp);
 
     // m_mousePositionNormalized is already 0..1 in OpenGL convention (0=bottom/left, 1=top/right),
@@ -919,6 +925,9 @@ void CScene::sortByDepth () {
 }
 
 void CScene::updateCamera () {
+    const auto uvs = this->getState ().getTextureUVs ();
+    this->m_camera->setVisibleHeight (std::clamp (std::abs (uvs.vend - uvs.vstart), 0.01f, 1.0f));
+
     const auto& shake = this->getScene ().camera.shake;
     if (shake.enabled->value->getBool ()) {
 	const bool flat = this->m_camera->isOrthogonal ();

@@ -1371,6 +1371,7 @@ void CImage::updateScreenSpacePosition () {
 
     // the corners are where they'd be if nothing was turned, so take that away before putting them in their place
     glm::mat4 rotModel = glm::mat4 (1.0f);
+    const bool perspective = !this->isInSpace () && this->getImage ().perspective->value->getBool ();
     if (!this->isInSpace () && !this->getImage ().model->fullscreen) {
 	const auto divide = [] (const float scale) { return scale != 0.0f ? 1.0f / scale : 1.0f; };
 	const glm::vec3 origin (
@@ -1379,7 +1380,7 @@ void CImage::updateScreenSpacePosition () {
 	);
 	const glm::mat4 turned = glm::translate (
 	    glm::scale (
-		this->flatMatrix (this->getImage ()), glm::vec3 (divide (transform.scale.x), divide (transform.scale.y), 1.0f)
+		this->flatMatrix (this->getImage (), perspective), glm::vec3 (divide (transform.scale.x), divide (transform.scale.y), 1.0f)
 	    ),
 	    -origin
 	);
@@ -1406,6 +1407,8 @@ void CImage::updateScreenSpacePosition () {
 	// these always cover the screen, wherever the camera is
 	const glm::vec2 half = glm::vec2 (this->getScene ().getWidth (), this->getScene ().getHeight ()) / 2.0f;
 	viewProjection = glm::ortho<float> (-half.x, half.x, -half.y, half.y);
+    } else if (perspective) {
+	viewProjection = this->getScene ().getCamera ().getPerspectiveView ();
     } else {
 	viewProjection
 	    = this->getScene ().getCamera ().getProjection () * this->getScene ().getCamera ().getLookAt ();
