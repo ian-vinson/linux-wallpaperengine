@@ -22,6 +22,20 @@ uint32_t emitted (EmissionTimer& timer, const float seconds, const float countFa
 }
 } // namespace
 
+TEST_CASE ("Particles are drawn from age 0 until their lifetime is over", "[particles]") {
+    ParticleInstance particle;
+    particle.alive = true;
+    particle.lifetime = 0.02f;
+
+    // measured in the running program: one that lives shorter than a frame is still drawn once
+    REQUIRE (particle.isAlive ());
+    REQUIRE (!particle.isAlive (1.0f / 30.0f));
+
+    // and there is no time added at the end, where sprite sheets would start again
+    particle.age = particle.lifetime;
+    REQUIRE (!particle.isAlive ());
+}
+
 TEST_CASE ("The first particle takes as long as every other one", "[particles]") {
     EmissionTimer timer (ParticleEmitter { .rate = 2.0f });
 

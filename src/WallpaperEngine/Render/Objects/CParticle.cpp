@@ -656,8 +656,8 @@ void CParticle::simulate (const float dt) {
 	}
     }
 
-    // Update particle age
-    for (uint32_t i = 0; i < m_particleCount; i++) {
+    // measured: new particles are drawn once at the very start of their life, however short it is
+    for (uint32_t i = 0; i < before; i++) {
 	m_particles[i].age += dt;
     }
 
