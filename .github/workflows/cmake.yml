@@ -57,7 +57,7 @@ jobs:
           key: ${{ github.job }}-${{ matrix.os }}
 
       - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get -y install libgl-dev libglew-dev freeglut3-dev libsdl2-dev liblz4-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libglm-dev libglfw3-dev libmpv-dev mpv libmpv2 libfftw3-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev
+        run: sudo apt-get update && sudo apt-get -y install libgl-dev libglew-dev freeglut3-dev libsdl2-dev liblz4-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libglm-dev libglfw3-dev libmpv-dev mpv libmpv2 libfftw3-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev xvfb libgl1-mesa-dri
 
       - name: Configure CMake
         # Configure CMake in a 'build' subdirectory. `CMAKE_BUILD_TYPE` is only required if you are using a single-configuration generator such as make.
@@ -69,8 +69,8 @@ jobs:
         run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --target tests --verbose
 
       - name: Run tests
-        # Run the unit tests available
-        run: ${{github.workspace}}/build/output/tests
+        # Run the unit tests available. One of them opens a window, which needs a screen
+        run: xvfb-run -a ${{github.workspace}}/build/output/tests
 
   build:
     needs: tests
