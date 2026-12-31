@@ -185,6 +185,7 @@ If you're one of those developers, feel free to open an issue to get your projec
 | `--reflections <on\|off>` | Reflections in scenes (default: `on`) |
 | `--window <XxYxWxH>` | Run in windowed mode with custom size/position |
 | `--window-title <name>` | With `--window`: a title bar with this name, and Escape closes the window |
+| `--window-hidden` | With `--window`: never shows the window, to take a picture with `--screenshot` |
 | `--screen-root <screen>` | Set as background for specific screen |
 | `--screen-span <screen-1>,<screen-2>,...` | Stretch a single wallpaper across multiple screens |
 | `--bg <id/path>` | Assign a background to a specific screen (use after `--screen-root`/`--screen-span`) |
@@ -192,6 +193,7 @@ If you're one of those developers, feel free to open an issue to get your projec
 | `--clamping <mode>` | Set texture clamping: `clamp`, `border`, `repeat` |
 | `--assets-dir <path>` | Set custom path for assets |
 | `--screenshot <file>` | Save screenshot (PNG, JPEG, BMP) |
+| `--screenshot-every <seconds>` | With `--screenshot`: takes it again and again, always into the same file |
 | `--list-properties` | Show customizable properties of a wallpaper |
 | `--set-property name=value` | Override a specific property |
 | `--disable-mouse` | Disable mouse interaction |

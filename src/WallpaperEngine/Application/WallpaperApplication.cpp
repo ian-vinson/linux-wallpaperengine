@@ -1113,12 +1113,23 @@ void WallpaperApplication::takeScreenshot (const std::filesystem::path& filename
 	    delete[] capture.buffer;
 	}
 
+	// whoever waits for the picture must not find half of it
+	auto unfinished = filename;
+	unfinished += ".part";
+
 	if (extStr == ".bmp") {
-	    stbi_write_bmp (filename.c_str (), width, height, 3, bitmap);
+	    stbi_write_bmp (unfinished.c_str (), width, height, 3, bitmap);
 	} else if (extStr == ".png") {
-	    stbi_write_png (filename.c_str (), width, height, 3, bitmap, width * 3);
+	    stbi_write_png (unfinished.c_str (), width, height, 3, bitmap, width * 3);
 	} else if (extStr == ".jpg" || extStr == ".jpeg") {
-	    stbi_write_jpg (filename.c_str (), width, height, 3, bitmap, 100);
+	    stbi_write_jpg (unfinished.c_str (), width, height, 3, bitmap, 100);
+	}
+
+	std::error_code error;
+	std::filesystem::rename (unfinished, filename, error);
+
+	if (error) {
+	    sLog.error ("Cannot save the screenshot: ", error.message ());
 	}
 
 	delete[] bitmap;
@@ -1513,7 +1524,20 @@ void WallpaperApplication::render () {
 
     this->updatePlaylists ();
 
-    if (!this->m_context.settings.screenshot.take || this->m_screenShotTaken == true) {
+    const auto& screenshot = this->m_context.settings.screenshot;
+
+    if (!screenshot.take) {
+	return;
+    }
+
+    if (this->m_screenShotTaken) {
+	const std::chrono::duration<float> passed = std::chrono::steady_clock::now () - this->m_screenShotTime;
+
+	if (screenshot.every > 0.0f && passed.count () >= screenshot.every) {
+	    this->m_screenShotTime = std::chrono::steady_clock::now ();
+	    this->takeScreenshot (screenshot.path);
+	}
+
 	return;
     }
 
@@ -1546,8 +1570,9 @@ void WallpaperApplication::render () {
 	}
     }
 
-    this->takeScreenshot (this->m_context.settings.screenshot.path);
+    this->takeScreenshot (screenshot.path);
     this->m_screenShotTaken = true;
+    this->m_screenShotTime = std::chrono::steady_clock::now ();
 }
 
 void WallpaperApplication::cleanup () {

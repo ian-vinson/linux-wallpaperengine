@@ -286,6 +286,7 @@ private:
     std::atomic<bool> m_reloadPropertiesRequested = false;
     bool m_isPaused = false;
     bool m_screenShotTaken = false;
+    std::chrono::steady_clock::time_point m_screenShotTime {};
     uint32_t m_nextFrameScreenshot = 0;
     // Hard cap on how many extra frames --screenshot will wait for web wallpapers to finish
     // loading beyond m_nextFrameScreenshot, so a wallpaper whose page never fires OnLoadEnd

@@ -362,6 +362,10 @@ void ApplicationContext::loadSettingsFromArgv () {
     backgroundMode.add_argument ("--window-title")
 	.help ("Gives the window of --window a title bar with this name, and lets Escape close it")
 	.action ([this] (const std::string& value) -> void { this->settings.render.window.title = value; });
+    backgroundGroup.add_argument ("--window-hidden")
+	.help ("Never shows the window of --window, to take a picture with --screenshot")
+	.flag ()
+	.action ([this] (const std::string& value) -> void { this->settings.render.window.hidden = true; });
     backgroundMode.add_argument ("-r", "--screen-root")
 	.help ("The screen the following settings will have an effect on")
 	.action ([this, &lastScreen] (const std::string& value) -> void {
@@ -837,6 +841,12 @@ void ApplicationContext::loadSettingsFromArgv () {
 	.help ("Frames to wait before taking the screenshot")
 	.default_value<uint32_t> (5)
 	.store_into (this->settings.screenshot.delay);
+
+    screenshotGroup.add_argument ("--screenshot-every")
+	.help ("Takes the screenshot again after this many seconds, over and over, until the program is ended")
+	.default_value (0.0f)
+	.scan<'g', float> ()
+	.store_into (this->settings.screenshot.every);
 
     auto& contentGroup = program.add_group ("Content options");
 

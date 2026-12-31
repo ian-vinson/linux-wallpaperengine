@@ -220,6 +220,8 @@ public:
 		/** Gives that window a title bar with this name, and lets Escape close it. Without one it has no frame
 		 */
 		std::string title;
+		/** Draws without ever showing that window, to take pictures */
+		bool hidden;
 		TextureFlags clamp;
 		WallpaperEngine::Render::WallpaperState::TextureUVsScaling scalingMode;
 		/** Custom UV offset used in window mode (--offset-x/--offset-y) */
@@ -271,6 +273,8 @@ public:
 	    bool take;
 	    /** The frames to wait until the screenshot is taken */
 	    uint32_t delay;
+	    /** Seconds until the next one replaces it, 0 to take only one */
+	    float every;
 	    /** The path to where the screenshot must be saved */
 	    std::filesystem::path path;
 	} screenshot;
@@ -317,6 +321,7 @@ public:
             .window = {
                 .geometry = {},
                 .title = "",
+                .hidden = false,
                 .clamp = TextureFlags_ClampUVs,
                 .scalingMode = WallpaperEngine::Render::WallpaperState::TextureUVsScaling::DefaultUVs,
                 .offsetX = 0.0f,
@@ -342,6 +347,7 @@ public:
         .screenshot = {
             .take = false,
             .delay = 5,
+            .every = 0.0f,
             .path = "",
         },
     };

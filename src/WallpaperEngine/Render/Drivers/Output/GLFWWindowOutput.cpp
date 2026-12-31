@@ -14,8 +14,9 @@ GLFWWindowOutput::GLFWWindowOutput (ApplicationContext& context, VideoDriver& dr
 	sLog.exception ("Initializing window output when not in output mode, how did you get here?!");
     }
 
-    // window should be visible
-    driver.showWindow ();
+    if (!this->m_context.settings.render.window.hidden) {
+	driver.showWindow ();
+    }
 
     if (this->m_context.settings.render.mode == Application::ApplicationContext::EXPLICIT_WINDOW) {
 	this->m_fullWidth = this->m_context.settings.render.window.geometry.z;
