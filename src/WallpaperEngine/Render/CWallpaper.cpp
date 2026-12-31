@@ -256,6 +256,11 @@ void CWallpaper::resetGLState () {
     glUseProgram (0);
 }
 
+bool CWallpaper::isWaitingForPicture () const {
+    return this->m_firstDrawn.has_value () && !this->hasPicture ()
+	&& std::chrono::steady_clock::now () - *this->m_firstDrawn < LONGEST_WAIT_FOR_PICTURE;
+}
+
 void CWallpaper::render (
     const glm::ivec4& viewport, const bool vflip, const glm::ivec2& globalPosition, const glm::ivec2& logicalSize
 ) {
@@ -277,6 +282,10 @@ void CWallpaper::render (
 	this->updateUVs (this->m_spanInfo.has_value () ? this->m_spanInfo->totalBounds : viewport, vflip);
 	this->renderOwnFrame (sceneViewport);
 	this->m_lastRenderedFrame = currentFrame;
+
+	if (!this->m_firstDrawn.has_value ()) {
+	    this->m_firstDrawn = std::chrono::steady_clock::now ();
+	}
     }
 #if !NDEBUG
     glPopDebugGroup ();

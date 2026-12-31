@@ -30,7 +30,7 @@ An engine without this option doesn't print JSON.
 
 | `cmd` | Fields | What it does |
 |---|---|---|
-| `status` | | Answers with `protocol` (1), `commands`, `screens` (name and wallpaper path of each, also while a monitor is off), `active` (the ones that are on), `playback` (`paused`, `volume`, `muted` and `fps`), `sizes` (`width` and `height` of the wallpaper's picture by screen) and `ready` (the wallpapers are being drawn) |
+| `status` | | Answers with `protocol` (1), `commands`, `screens` (name and wallpaper path of each, also while a monitor is off), `active` (the ones that are on), `playback` (`paused`, `volume`, `muted` and `fps`), `sizes` (`width` and `height` of the wallpaper's picture by screen) and `ready` (every wallpaper has drawn a picture; for pages that's more than an empty background. After 5 seconds nobody waits for it any longer) |
 | `set-wallpaper` | `screen`, `path`, optional `properties`, `scaling`, `display` and `transition` | Replaces the wallpaper. Properties, scaling and display settings that aren't given go back to their defaults. Without a transition the new wallpaper is there at once. The answer comes once the new wallpaper is loaded |
 | `set-properties` | `screen`, `properties` | Changes properties of the wallpaper that's already there. Choosing another picture for a scene loads the scene again |
 | `set-display` | `screen`, `display` | Changes how the wallpaper is shown, see below. Everything that isn't given goes back to its default |

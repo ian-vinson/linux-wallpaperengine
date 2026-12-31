@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <functional>
 #include <iterator>
@@ -302,5 +303,13 @@ nlohmann::json thumbnailEvent (const std::optional<std::string>& url) {
     event["highContrastColor"] = hex (contrast);
 
     return event;
+}
+
+bool isBlank (const void* pixels, const int width, const int height) {
+    const auto* bytes = static_cast<const char*> (pixels);
+    const std::size_t size = static_cast<std::size_t> (std::max (width, 0)) * std::max (height, 0) * 4;
+
+    // all the same if every pixel is like the one after it
+    return size <= 4 || std::memcmp (bytes, bytes + 4, size - 4) == 0;
 }
 } // namespace WallpaperEngine::WebBrowser::WebPage

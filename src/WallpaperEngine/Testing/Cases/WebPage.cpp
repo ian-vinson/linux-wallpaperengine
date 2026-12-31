@@ -1,7 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <vector>
 
 #include "WallpaperEngine/WebBrowser/WebPage.h"
 
@@ -86,4 +88,18 @@ TEST_CASE ("Web pages get the picture and its colors", "[WebPage]") {
     REQUIRE (event["textColor"] == "#FFFFFF");
     REQUIRE (event["highContrastColor"] == "#FFFFFF");
     REQUIRE (event["thumbnail"].get<std::string> ().ends_with ("base64,UDYgNCAxIDI1NQoAAEAAAEAAAED///8="));
+}
+
+TEST_CASE ("Pages that haven't drawn anything are one color", "[WebPage]") {
+    std::vector<unsigned int> pixels (64 * 32, 0xFFFFFFFF);
+    REQUIRE (WebPage::isBlank (pixels.data (), 64, 32));
+    pixels.back () = 0xFFFFFFFE;
+    REQUIRE_FALSE (WebPage::isBlank (pixels.data (), 64, 32));
+    pixels.back () = 0xFFFFFFFF;
+    pixels.front () = 0;
+    REQUIRE_FALSE (WebPage::isBlank (pixels.data (), 64, 32));
+    // a color whose bytes differ is still one color
+    std::ranges::fill (pixels, 0xFF102030);
+    REQUIRE (WebPage::isBlank (pixels.data (), 64, 32));
+    REQUIRE (WebPage::isBlank (pixels.data (), 0, 0));
 }

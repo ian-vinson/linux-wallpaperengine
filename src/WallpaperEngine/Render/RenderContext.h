@@ -57,6 +57,8 @@ namespace Render {
 	    const Assets::AssetLocator& assets
 	);
 	void setPause (bool newState) const;
+	/** @return Whether a wallpaper hasn't drawn its first picture yet, see CWallpaper::isWaitingForPicture */
+	[[nodiscard]] bool isWaitingForPictures () const;
 	/** @see CWallpaper::setVolume */
 	void setVolume (double volume) const;
 	[[nodiscard]] Input::InputContext& getInputContext () const;

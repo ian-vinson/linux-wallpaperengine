@@ -1,5 +1,7 @@
+#include <algorithm>
 #include <array>
 #include <iostream>
+#include <ranges>
 
 #include <GL/glew.h>
 
@@ -128,7 +130,17 @@ void RenderContext::render (Drivers::Output::OutputViewport* viewport) {
     glPopDebugGroup ();
 #endif /* DEBUG */
 
+    // what the screen shows now is better than an empty picture
+    const auto wallpaper = this->m_wallpapers.find (viewport->name);
+    viewport->waiting
+	= !viewport->shown && wallpaper != this->m_wallpapers.end () && wallpaper->second->isWaitingForPicture ();
     viewport->swapOutput ();
+}
+
+bool RenderContext::isWaitingForPictures () const {
+    return std::ranges::any_of (this->m_wallpapers | std::views::values, [] (const auto& wallpaper) {
+	return wallpaper->isWaitingForPicture ();
+    });
 }
 
 void RenderContext::draw (

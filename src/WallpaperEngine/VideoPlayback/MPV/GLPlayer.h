@@ -59,6 +59,8 @@ public:
     void render () const;
 
     int getWidth () const;
+    /** @return Whether a picture of the video was drawn, and not only an empty one */
+    [[nodiscard]] bool hasPicture () const;
     int getHeight () const;
 
 private:
@@ -79,6 +81,8 @@ protected:
     mpv_handle* m_handle = nullptr;
     mpv_render_context* m_renderContext = nullptr;
     double m_volume = 0.0f;
+    mutable bool m_isSized = false;
+    mutable bool m_hasFrame = false;
     bool m_muted = false;
     bool m_untimed = false;
     bool m_paused = false;

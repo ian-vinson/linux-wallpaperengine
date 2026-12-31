@@ -20,6 +20,11 @@ public:
     /** Whether this viewport is single in the framebuffer or shares space with more viewports */
     bool single;
 
+    /** Whether there's nothing worth showing yet. Outputs that can keep what is behind them do so until then */
+    bool waiting = false;
+    /** Whether it has shown anything, from then on it's never waiting */
+    bool shown = false;
+
     /**
      * Activates output's context for drawing
      */

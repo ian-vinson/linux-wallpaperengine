@@ -35,6 +35,10 @@ findIgnoringCase (const std::filesystem::path& folder, const std::filesystem::pa
 nlohmann::json
 mediaEvents (const Media::MediaSource::MediaInfo& media, const std::optional<Media::MediaSource::MediaInfo>& last);
 
+/** @return Whether every pixel has the same color, 4 bytes each. That's how pages look before they have drawn anything
+ */
+bool isBlank (const void* pixels, int width, int height);
+
 /** @return The event for the picture of the album with the colors in it */
 nlohmann::json thumbnailEvent (const std::optional<std::string>& url);
 } // namespace WallpaperEngine::WebBrowser::WebPage

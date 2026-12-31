@@ -2,6 +2,7 @@
 
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
+#include <chrono>
 #include <optional>
 
 #include "WallpaperEngine/Audio/AudioContext.h"
@@ -149,6 +150,12 @@ public:
     [[nodiscard]] virtual int getHeight () const = 0;
 
     /**
+     * @return Whether it's still worth waiting for its first picture. Until then the screen better keeps what it shows.
+     *         Never for long: some wallpapers really are empty
+     */
+    [[nodiscard]] bool isWaitingForPicture () const;
+
+    /**
      * Creates a new instance of CWallpaper based on the information provided by the read backgrounds
      *
      * @param wallpaper
@@ -192,6 +199,9 @@ protected:
 
     /** The display settings changed, for what isn't done while compositing */
     virtual void displayChanged ();
+
+    /** @return Whether what was drawn is more than an empty picture */
+    [[nodiscard]] virtual bool hasPicture () const { return true; }
 
     const Wallpaper& m_wallpaperData;
 
@@ -250,6 +260,9 @@ private:
     glm::vec3 m_borderColour = { 0.0f, 0.0f, 0.0f };
     /** Span info for multi-monitor spanning (optional) */
     std::optional<SpanInfo> m_spanInfo = std::nullopt;
+    static constexpr std::chrono::seconds LONGEST_WAIT_FOR_PICTURE { 5 };
+    /** When it was drawn for the first time */
+    std::optional<std::chrono::steady_clock::time_point> m_firstDrawn;
     /** Frame counter to avoid redundant renderFrame calls when shared across viewports */
     uint32_t m_lastRenderedFrame = UINT32_MAX;
 };

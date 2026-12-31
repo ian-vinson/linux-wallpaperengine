@@ -358,6 +358,8 @@ void WaylandOutputViewport::destroyLS () {
     leftClick = WallpaperEngine::Input::MouseClickStatus::Released;
     rightClick = WallpaperEngine::Input::MouseClickStatus::Released;
     callbackInitialized = false;
+    shown = false;
+    waiting = false;
 }
 
 WaylandOpenGLDriver* WaylandOutputViewport::getDriver () const { return this->m_driver; }
@@ -375,6 +377,12 @@ void WaylandOutputViewport::makeCurrent () {
 void WaylandOutputViewport::swapOutput () {
     this->callbackInitialized = true;
 
+    // a surface without a buffer can't be seen. The driver draws again, as no frame callback does
+    if (this->waiting) {
+	return;
+    }
+
+    this->shown = true;
     this->makeCurrent ();
     frameCallback = wl_surface_frame (surface);
     wl_callback_add_listener (frameCallback, &frameListener, this);

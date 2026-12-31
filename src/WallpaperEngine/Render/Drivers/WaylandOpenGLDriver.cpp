@@ -527,7 +527,7 @@ void WaylandOpenGLDriver::dispatchEventQueue () {
     // get the start time of the frame
     startTime = this->getRenderTime ();
 
-    const bool handledEvents = this->waitForEvents ();
+    bool handledEvents = this->waitForEvents ();
 
     // the display is unusable after an error, so don't set up outputs on it
     if (m_requestedExit) {
@@ -536,6 +536,7 @@ void WaylandOpenGLDriver::dispatchEventQueue () {
 
     // outputs that (re)appeared while running, e.g. a monitor powered back on
     this->setupPendingOutputs ();
+    handledEvents |= this->drawWaitingOutputs ();
 
     // the next frame isn't due yet, so don't count or delay one
     if (!handledEvents) {
@@ -550,6 +551,21 @@ void WaylandOpenGLDriver::dispatchEventQueue () {
     if ((endTime - startTime) < minimumTime) {
 	usleep ((minimumTime - (endTime - startTime)) * CLOCKS_PER_SEC);
     }
+}
+
+bool WaylandOpenGLDriver::drawWaitingOutputs () {
+    bool any = false;
+
+    for (const auto viewport : this->m_screens) {
+	if (viewport->waiting && viewport->eglSurface && !viewport->removed && !viewport->frameCallback) {
+	    viewport->rendering = true;
+	    this->getApp ().update (viewport);
+	    viewport->rendering = false;
+	    any = true;
+	}
+    }
+
+    return any;
 }
 
 void WaylandOpenGLDriver::setPaused (const bool paused) {
@@ -603,7 +619,10 @@ bool WaylandOpenGLDriver::waitForEvents () {
 	{ .fd = this->m_wakeDescriptor, .events = POLLIN, .revents = 0 },
     };
 
-    if (::poll (descriptors, 2, IDLE_DISPATCH_TIMEOUT_MS) == -1 || descriptors[0].revents == 0) {
+    const bool waiting = std::ranges::any_of (this->m_screens, [] (const auto* screen) { return screen->waiting; });
+
+    if (::poll (descriptors, 2, waiting ? WAITING_DISPATCH_TIMEOUT_MS : IDLE_DISPATCH_TIMEOUT_MS) == -1
+	|| descriptors[0].revents == 0) {
 	wl_display_cancel_read (display);
 	return false;
     }

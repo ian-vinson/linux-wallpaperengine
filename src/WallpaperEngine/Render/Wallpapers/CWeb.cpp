@@ -153,6 +153,7 @@ static nlohmann::json filesIn (const std::string& folder, const std::string& typ
 
 void CWeb::injectProperties () {
     this->m_propertiesInjected = true;
+    this->m_propertiesTime = std::chrono::steady_clock::now ();
     this->sendProperties (this->getWeb ().project.properties, true);
     this->sendGeneral ();
 
@@ -309,6 +310,20 @@ void CWeb::renderFrame (const glm::ivec4& viewport) {
     if (this->m_propertiesInjected && this->getWeb ().project.supportsAudioProcessing) {
 	this->injectAudio ();
     }
+}
+
+void CWeb::painted (const void* buffer, const int width, const int height) {
+    // only the first time matters, looking at every picture would be a waste. While the size changes, a part of the
+    // picture is still empty
+    if (!this->m_hasContent && width == this->m_width && height == this->m_height) {
+	this->m_hasContent = !WebPage::isBlank (buffer, width, height);
+    }
+}
+
+bool CWeb::hasPicture () const {
+    // a page that's loaded doesn't have to show anything yet
+    return this->m_hasContent && this->m_propertiesInjected
+	&& std::chrono::steady_clock::now () - this->m_propertiesTime >= OPTIONS_SETTLE_TIME;
 }
 
 void CWeb::updateMouse (const glm::ivec4& viewport) {

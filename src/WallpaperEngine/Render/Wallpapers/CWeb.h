@@ -53,8 +53,12 @@ public:
     void setVolume (double volume) override;
     [[nodiscard]] bool isPageLoaded () const { return this->m_client != nullptr && this->m_client->isPageLoaded (); }
 
+    /** The browser has drawn the page into the texture. @param buffer Its pixels, 4 bytes each */
+    void painted (const void* buffer, int width, int height);
+
 protected:
     void renderFrame (const glm::ivec4& viewport) override;
+    [[nodiscard]] bool hasPicture () const override;
     void updateMouse (const glm::ivec4& viewport);
     void injectProperties ();
     /** @param all Whether these are all options, and not only changed ones */
@@ -84,6 +88,11 @@ private:
 
     std::optional<glm::ivec2> m_mousePosition;
     bool m_propertiesInjected = false;
+    /** Pages need a moment to draw what their options change */
+    static constexpr std::chrono::milliseconds OPTIONS_SETTLE_TIME { 100 };
+    std::chrono::steady_clock::time_point m_propertiesTime;
+    /** Whether the page has drawn anything, and not only its empty background */
+    bool m_hasContent = false;
     bool m_muted = false;
     bool m_paused = false;
     int m_sentFps = -1;

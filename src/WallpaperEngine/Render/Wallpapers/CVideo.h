@@ -29,6 +29,7 @@ public:
 protected:
     void renderFrame (const glm::ivec4& viewport) override;
     void displayChanged () override;
+    [[nodiscard]] bool hasPicture () const override { return this->m_player->hasPicture (); }
 
     friend class CWallpaper;
 

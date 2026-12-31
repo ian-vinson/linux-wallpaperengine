@@ -110,6 +110,8 @@ private:
     void setupPendingOutputs ();
     void freeRemovedOutputs ();
     static constexpr int IDLE_DISPATCH_TIMEOUT_MS = 250;
+    /** The same while an output waits for its first picture, nobody else asks for the next frame then */
+    static constexpr int WAITING_DISPATCH_TIMEOUT_MS = 10;
     void retrySetup (Output::WaylandOutputViewport* viewport);
     void releaseViewport (Output::WaylandOutputViewport* viewport);
     void initEGL ();
@@ -117,6 +119,8 @@ private:
     void finishEGL () const;
     /** Waits for the compositor, @return false if something else has to be handled first */
     bool waitForEvents ();
+    /** Draws the outputs that aren't shown yet. @return Whether there are any */
+    bool drawWaitingOutputs ();
 
     uint32_t m_frameCounter = 0;
     ApplicationContext& m_context;

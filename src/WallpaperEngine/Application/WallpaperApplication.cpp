@@ -589,7 +589,7 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
 		{ "volume", std::lround (this->m_context.settings.audio.volume * 100.0 / 128.0) },
 		{ "muted", !this->m_context.settings.audio.enabled },
 		{ "fps", this->m_context.settings.render.maximumFPS } } },
-	    { "ready", this->m_videoDriver->getFrameCounter () > 2 && this->allWebWallpapersLoaded () },
+	    { "ready", this->m_videoDriver->getFrameCounter () > 2 && !this->m_renderContext->isWaitingForPictures () },
 	};
     }
 
@@ -1390,6 +1390,7 @@ void WallpaperApplication::updatePause () {
     const auto now = std::chrono::steady_clock::now ();
     const bool pause = this->m_context.state.general.keepRunning
 	&& this->m_videoDriver->getFrameCounter () >= FRAMES_BEFORE_PAUSE
+	&& !this->m_renderContext->isWaitingForPictures ()
 	&& ((this->m_pauseRequested && now >= this->m_drawUntil) || this->m_fullScreenDetector->anythingFullscreen ());
 
     if (pause == this->m_isPaused) {

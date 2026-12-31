@@ -211,6 +211,7 @@ void GLPlayer::render () const {
 
 	this->m_width = width;
 	this->m_height = height;
+	this->m_isSized = true;
 	// reconfigure the texture
 	glBindTexture (GL_TEXTURE_2D, this->m_outputTexture);
 	glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA8, this->m_width, this->m_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
@@ -238,8 +239,12 @@ void GLPlayer::render () const {
 				  { MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &block_for_target_time },
 				  { MPV_RENDER_PARAM_INVALID, nullptr } };
 
+    this->m_hasFrame
+	= this->m_hasFrame || (mpv_render_context_update (this->m_renderContext) & MPV_RENDER_UPDATE_FRAME) != 0;
     mpv_render_context_render (this->m_renderContext, params);
 }
+
+bool GLPlayer::hasPicture () const { return this->m_isSized && this->m_hasFrame; }
 
 int GLPlayer::getWidth () const { return this->m_width; }
 int GLPlayer::getHeight () const { return this->m_height; }
@@ -358,6 +363,8 @@ void GLPlayer::stop () {
 	mpv_render_context_free (this->m_renderContext);
 	this->m_renderContext = nullptr;
     }
+
+    this->m_isSized = this->m_hasFrame = false;
 
     if (this->m_handle) {
 	mpv_terminate_destroy (this->m_handle);
