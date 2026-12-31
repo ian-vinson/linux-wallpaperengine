@@ -406,7 +406,7 @@ EngineObject::EngineObject (ScriptEngine& engine, Render::Wallpapers::CScene& sc
 	JS_NewCFunction (this->m_engine.getContext (), engine_set_value, "set", 1), JS_PROP_ENUMERABLE
     );
     for (const auto& [name, function, length] :
-	 { std::tuple { "registerAsset", engine_register_asset, 2 }, { "isLandscape", engine_is_landscape, 0 },
+	 { std::tuple<const char*, JSCFunction*, int> { "registerAsset", engine_register_asset, 2 }, { "isLandscape", engine_is_landscape, 0 },
 	   { "isDesktopDevice", engine_is_wallpaper, 0 }, { "isMobileDevice", engine_is_screensaver, 0 } }) {
 	JS_DefinePropertyValueStr (
 	    this->m_engine.getContext (), this->m_instance, name,
