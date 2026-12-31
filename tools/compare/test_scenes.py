@@ -7,7 +7,8 @@
 layers that start hidden, are used by another layer or have no size. "moved" has the mouse a quarter from the left,
 with the places measured in recordings of the real Wallpaper Engine, and "sized" takes its size from its layer, "zoomed"
 has a zoom of its own and one of a camera, and "shaken" stands still where the camera shake starts. "particles" has
-systems with a start time, a color, children, a rope and a trail. "scripted" has scripts on the settings of the scene,
+systems with a start time, a color, children, a rope and a trail, "chance" has the defaults and exponent measured for
+particle initializers, and "attracting" the defaults of the operator that pulls particles to points. "scripted" has scripts on the settings of the scene,
 "glowing" a glow that a script switches on, with the brightness measured in a recording, "started" dots that are there
 before a script changes their size, "answering" a square for
 everything scripts have to find, "layered" the colors of layers with effects, "switched" effects that come and go and lenient shaders, "placed" what
@@ -306,6 +307,68 @@ def particles(folder):
     return {(200, 120): GREEN, (400, 120): (128, 0, 255), (640, 220): RED, (640, 120): GREEN, (740, 220): BLUE,
             (300, 405): GREEN, (300, 435): GREEN, (300, 470): GREY, (690, 505): GREEN, (690, 535): GREEN, (590, 520): GREY,
             (923, 211): GREEN, (909, 197): GREY, (1100, 196): GREEN, (1117, 203): GREY}
+
+
+def marker(size=64):
+    """A texture that is white on its right side, for seeing how a particle is turned"""
+    rows = [b"".join(bytes((255, 255, 255, 255)) if 34 <= x < 60 and 12 <= y < 52 else bytes(4)
+                      for x in range(size)) for y in range(size)]
+    return (b"TEXV0005\0TEXI0001\0" + struct.pack("<7i", 0, 0, size, size, size, size, 0) + b"TEXB0003\0"
+            + struct.pack("<3i", 1, -1, 1) + struct.pack("<5i", size, size, 0, 0, size * size * 4) + b"".join(rows))
+
+
+def chance(folder):
+    """Sizes without one end use the measured defaults min 5 and max 50, and exponent 3 turns a marked sprite mostly
+    towards the fixed direction"""
+    def single(**settings):
+        return {
+            "emitter": [{"id": 10, "name": "sphererandom", "rate": 0, "instantaneous": 1, "distancemax": 0,
+                         "distancemin": 0, "directions": "1 1 0", "origin": "0 0 0"}],
+            "initializer": [{"id": 1, "name": "sizerandom", **settings},
+                            {"id": 2, "name": "lifetimerandom", "min": 100, "max": 100},
+                            {"id": 3, "name": "colorrandom", "min": "255 255 255", "max": "255 255 255"},
+                            {"id": 4, "name": "velocityrandom", "min": "0 0 0", "max": "0 0 0"},
+                            {"id": 5, "name": "rotationrandom", "min": "0 0 0", "max": "0 0 0"}],
+            "operator": [{"id": 6, "name": "movement", "gravity": "0 0 0", "drag": 0}],
+            "renderer": [{"id": 7, "name": "sprite"}], "maxcount": 1, "material": "materials/dot.json"}
+
+    marked = {
+        "emitter": [{"id": 10, "name": "sphererandom", "rate": 0, "instantaneous": 600, "distancemax": 0,
+                     "distancemin": 0, "directions": "1 1 0", "origin": "0 0 0"}],
+        "initializer": [{"id": 1, "name": "sizerandom", "min": 100, "max": 100},
+                        {"id": 2, "name": "lifetimerandom", "min": 100, "max": 100},
+                        {"id": 3, "name": "colorrandom", "min": "255 255 255", "max": "255 255 255"},
+                        {"id": 4, "name": "velocityrandom", "min": "0 0 0", "max": "0 0 0"},
+                        {"id": 5, "name": "alpharandom", "min": 0.02, "max": 0.02},
+                        {"id": 6, "name": "rotationrandom", "min": "0 0 0", "max": "0 0 6.283185", "exponent": 3}],
+        "operator": [{"id": 7, "name": "movement", "gravity": "0 0 0", "drag": 0}],
+        "renderer": [{"id": 8, "name": "sprite"}], "maxcount": 600, "material": "materials/own/marked.json"}
+
+    systems, objects, expected = {}, [], {}
+    for i in range(6):
+        for kind, size, scale, y in (("small", {"max": 5}, "4 4 4", 100), ("large", {"min": 50}, "1 1 1", 420)):
+            name = f"{kind}{i}"
+            systems[name] = single(**size)
+            x = 140 + 100 * i
+            objects.append({"id": 2 * i + (1 if kind == "small" else 2), "name": name,
+                            "particle": f"particles/{name}.json", "origin": f"{x} {720 - y} 0", "scale": scale})
+            expected[(x + (4 if kind == "small" else 11), y)] = (255, 255, 255)
+    systems["marked"] = marked
+    objects.append({"id": 20, "name": "marked", "particle": "particles/marked.json", "scale": "1 1 1",
+                    "origin": "950 570 0"})
+    # exponent 3 keeps the marked side near its fixed direction, where the corner stays bright, unlike an even turn
+    expected[(970, 162)] = (229, 229, 229)
+    save(folder, {
+        "version": 1, "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}, "clearcolor": "0 0 0"},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"}, "objects": objects,
+    }, [("materials/dot.json", {"passes": [{"shader": "genericparticle", "blending": "translucent", "cullmode": "nocull",
+                                            "depthtest": "disabled", "depthwrite": "disabled", "textures": ["util/white"]}]}),
+        ("materials/own/marked.json", {"passes": [{"shader": "genericparticle", "blending": "translucent",
+                                                   "cullmode": "nocull", "depthtest": "disabled", "depthwrite": "disabled",
+                                                   "textures": ["own/marker"]}]}),
+        ("materials/own/marker.tex", marker()),
+        *((f"particles/{name}.json", data) for name, data in systems.items())])
+    return expected
 
 
 def scripted(folder):
@@ -1387,6 +1450,36 @@ def pointed(folder):
             (760, 540): GREY, (1060, 540): white}
 
 
+def attracting(folder):
+    """A particle pulled to a point without a scale uses 512, and one 600 away does not move when the threshold is left out"""
+    def system(pull, distance):
+        return {"maxcount": 1, "starttime": 1, "material": "materials/dot.json",
+                "emitter": [{"id": 1, "name": "sphererandom", "rate": 50, "distancemin": 0, "distancemax": 0,
+                             "directions": "1 1 0", "origin": "0 0 0"}],
+                "controlpoint": [{"id": 0, "flags": 0, "offset": "0 0 0"},
+                                 {"id": 1, "flags": 0, "offset": f"{distance} 0 0"}],
+                "initializer": [{"id": 2, "name": "sizerandom", "min": 80, "max": 80},
+                                {"id": 3, "name": "lifetimerandom", "min": 100, "max": 100},
+                                {"id": 4, "name": "colorrandom", "min": "255 255 255", "max": "255 255 255"},
+                                {"id": 5, "name": "velocityrandom", "min": "0 0 0", "max": "0 0 0"},
+                                {"id": 6, "name": "rotationrandom", "min": "0 0 0", "max": "0 0 0"}],
+                "operator": [{"id": 7, "name": "movement", "gravity": "0 0 0", "drag": 4},
+                             {"id": 8, "name": "controlpointattract", "controlpoint": 1, **pull}],
+                "renderer": [{"id": 9, "name": "sprite"}]}
+
+    systems = {"scaled": (system({"threshold": 512}, 200), "200 400"),
+               "reached": (system({"scale": 1000}, 600), "700 400")}
+    save(folder, {
+        "version": 1, "general": {**GENERAL, "orthogonalprojection": {"width": 1280, "height": 720}, "clearcolor": "0 0 0"},
+        "camera": {"eye": "0 0 0", "center": "0 0 -1", "up": "0 1 0"},
+        "objects": [{"id": i + 1, "name": name, "particle": f"particles/{name}.json", "origin": f"{place} 0",
+                     "visible": True} for i, (name, (_, place)) in enumerate(systems.items())],
+    }, [("materials/dot.json", {"passes": [{"shader": "genericparticle", "blending": "translucent", "cullmode": "nocull",
+                                            "depthtest": "disabled", "depthwrite": "disabled", "textures": ["util/white"]}]}),
+        *((f"particles/{name}.json", data) for name, (data, _) in systems.items())])
+    return {(398, 320): (255, 255, 255), (700, 320): (255, 255, 255)}
+
+
 def bright(folder):
     """What is brighter than white glows in scenes with HDR, and the brightness of a layer makes it so"""
     save(folder, {
@@ -1541,9 +1634,9 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="lwe-scenes-") as temporary:
         root = (args.keep or Path(temporary) / "scenes").resolve()
-        scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, scripted, glowing, started, answering,
+        scenes = (flat, deep, hidden, moved, sized, zoomed, shaken, particles, chance, scripted, glowing, started, answering,
                   layered, switched, placed, buffered, unfolded, written, paged, timed, spatial, turned, distant, composed,
-                  pointed, bright, overbright, shadowed, beaming, reduced, dimmed)
+                  pointed, attracting, bright, overbright, shadowed, beaming, reduced, dimmed)
         expected = {scene.__name__: scene(root / scene.__name__) for scene in scenes}
         capture = [sys.executable, Path(__file__).with_name("capture.py"), "--out", root, "--engine",
                    f"picture={args.engine.resolve()}", "--times", "2", "--jobs", "8", "--force", "--pointer", "320,360"]

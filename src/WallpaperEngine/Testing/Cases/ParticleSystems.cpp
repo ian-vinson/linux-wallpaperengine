@@ -205,3 +205,18 @@ TEST_CASE ("Round emitters are balls that were made flat, with a hole in the mid
     REQUIRE (std::abs (squares / 20000.0f - 0.2f) < 0.01f);
     REQUIRE (std::abs (parts / 20000.0f - 0.25f) < 0.01f);
 }
+
+TEST_CASE ("The exponent of a random vector prefers its smallest value", "[particles]") {
+    std::mt19937 rng (1);
+    glm::vec3 sum (0.0f);
+    constexpr int COUNT = 20000;
+
+    for (int i = 0; i < COUNT; i++) {
+	sum += WallpaperEngine::Maths::randomVec3 (rng, glm::vec3 (0.0f), glm::vec3 (10.0f), 3.0f);
+    }
+
+    // measured in the running program: the same 1/(exponent+1) part as a single random number
+    REQUIRE (sum.x / COUNT == Catch::Approx (2.5f).margin (0.1f));
+    REQUIRE (sum.y / COUNT == Catch::Approx (2.5f).margin (0.1f));
+    REQUIRE (sum.z / COUNT == Catch::Approx (2.5f).margin (0.1f));
+}
