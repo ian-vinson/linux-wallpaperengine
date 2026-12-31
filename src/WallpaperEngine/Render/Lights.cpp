@@ -71,7 +71,8 @@ void Lights::add (const LightState& light) {
 }
 
 Lights::Place Lights::takeDirectionalPlace (const bool castShadow) {
-    if (castShadow && this->m_directionalShadowUsed < std::min (this->directionalShadowPlaces, this->directionalPlaces)) {
+    if (castShadow
+	&& this->m_directionalShadowUsed < std::min (this->directionalShadowPlaces, this->directionalPlaces)) {
 	this->m_directionalShadowUsed++;
 	return Place::Shadow;
     }

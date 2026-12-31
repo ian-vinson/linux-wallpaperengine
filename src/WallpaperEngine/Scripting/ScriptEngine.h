@@ -20,9 +20,9 @@
 #include <utility>
 #include <vector>
 
+#include "ScriptTypes.h"
 #include "WallpaperEngine/Data/Model/DynamicValue.h"
 #include "WallpaperEngine/Data/Model/Types.h"
-#include "ScriptTypes.h"
 #include "WallpaperEngine/Media/MediaSource.h"
 
 namespace WallpaperEngine::Media {
@@ -172,9 +172,8 @@ private:
     void leaveModule ();
 
     /** Calls a function of the script and frees its arguments. @return What it gave, undefined for errors */
-    JSValue run (
-	const ScriptKey& key, LoadedModule& module, const char* name, std::initializer_list<JSValue> arguments
-    );
+    JSValue
+    run (const ScriptKey& key, LoadedModule& module, const char* name, std::initializer_list<JSValue> arguments);
     JSValue run (const ScriptKey& key, LoadedModule& module, const char* name, JSValue argument) {
 	return this->run (key, module, name, { argument });
     }

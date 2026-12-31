@@ -50,9 +50,8 @@ struct AnimationPosition {
      * @param events Sorted by frame
      * @return The events on the way, in the order they were passed
      */
-    std::vector<AnimationEvent> advance (
-	double frames, AnimationMode mode, double length, const std::vector<AnimationEvent>& events = {}
-    );
+    std::vector<AnimationEvent>
+    advance (double frames, AnimationMode mode, double length, const std::vector<AnimationEvent>& events = {});
 
     /** Jumps to a frame. A mirrored animation keeps its direction */
     void jump (double to);
@@ -97,7 +96,7 @@ struct AnimationTimeline {
 
     /** Total timeline duration in seconds (length is in frames). */
     [[nodiscard]] double durationSeconds () const {
-        return this->fps > 0.0f ? static_cast<double> (this->length) / static_cast<double> (this->fps) : 0.0;
+	return this->fps > 0.0f ? static_cast<double> (this->length) / static_cast<double> (this->fps) : 0.0;
     }
 
     /** @return Which frame it shows after the given time in seconds, with the way loops and mirrors go */

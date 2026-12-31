@@ -52,7 +52,8 @@ std::shared_ptr<CFBO> FBOProvider::create (const FBO& base, uint32_t flags, cons
     }
 
     return this->m_fbos[base.name] = std::make_shared<CFBO> (
-	       base.name, formatByName (base.format, this->getScreenFormat ()), flags, base.scale, size.x, size.y, size.x, size.y, base.clear
+	       base.name, formatByName (base.format, this->getScreenFormat ()), flags, base.scale, size.x, size.y,
+	       size.x, size.y, base.clear
 	   );
 }
 
@@ -61,7 +62,8 @@ std::shared_ptr<CFBO> FBOProvider::create (
     glm::vec2 textureSize
 ) {
     return this->m_fbos[name] = std::make_shared<CFBO> (
-	       name, format == TextureFormat_ARGB8888 ? this->getScreenFormat () : format, flags, scale, realSize.x, realSize.y, textureSize.x, textureSize.y
+	       name, format == TextureFormat_ARGB8888 ? this->getScreenFormat () : format, flags, scale, realSize.x,
+	       realSize.y, textureSize.x, textureSize.y
 	   );
 }
 

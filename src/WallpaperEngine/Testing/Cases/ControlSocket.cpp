@@ -10,8 +10,8 @@
 
 #include "WallpaperEngine/Application/ControlSocket.h"
 
-using WallpaperEngine::Application::ControlSocket;
 using nlohmann::json;
+using WallpaperEngine::Application::ControlSocket;
 
 namespace {
 std::filesystem::path testPath () {

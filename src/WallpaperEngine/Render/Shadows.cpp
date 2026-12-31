@@ -120,17 +120,20 @@ std::array<glm::mat4, Lights::Cascades> Shadows::project (const LightState& ligh
 	const float range = std::max (width * 1.5f, light.cascadeDistances.y * 4.0f);
 	const glm::vec3 middle = eye + forward * width * 0.5f;
 	// only moves by whole points, or the edges would crawl along with the camera
-	const glm::vec2 points = glm::vec2 (glm::dot (middle, across), glm::dot (middle, up)) / width * static_cast<float> (Size);
+	const glm::vec2 points
+	    = glm::vec2 (glm::dot (middle, across), glm::dot (middle, up)) / width * static_cast<float> (Size);
 	const glm::vec2 offset = glm::trunc (points) * 2.0f / static_cast<float> (Size);
 
 	const glm::vec3 x = across * (2.0f / width) * SCALE;
 	const glm::vec3 y = up * (2.0f / width) * SCALE;
 	const glm::vec3 z = toLight / range;
 
-	result[i] = glm::transpose (glm::mat4 (
-	    glm::vec4 (x, -offset.x * SCALE), glm::vec4 (y, -offset.y * SCALE), glm::vec4 (z, 0.5f - glm::dot (eye, z)),
-	    glm::vec4 (0.0f, 0.0f, 0.0f, 1.0f)
-	));
+	result[i] = glm::transpose (
+	    glm::mat4 (
+		glm::vec4 (x, -offset.x * SCALE), glm::vec4 (y, -offset.y * SCALE),
+		glm::vec4 (z, 0.5f - glm::dot (eye, z)), glm::vec4 (0.0f, 0.0f, 0.0f, 1.0f)
+	    )
+	);
     }
     return result;
 }
@@ -143,7 +146,8 @@ void Shadows::begin (const int squares) {
     if (this->m_count != squares) {
 	this->m_count = squares;
 	glTexImage3D (
-	    GL_TEXTURE_2D_ARRAY, 0, GL_DEPTH_COMPONENT24, Size, Size, squares, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr
+	    GL_TEXTURE_2D_ARRAY, 0, GL_DEPTH_COMPONENT24, Size, Size, squares, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT,
+	    nullptr
 	);
 	// shaders get how much of the four closest points is lit
 	glTexParameteri (GL_TEXTURE_2D_ARRAY, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
@@ -193,7 +197,8 @@ void Shadows::use (const glm::mat4& model, const GLuint cutout, const std::vecto
 	const std::vector<glm::mat4> whole (bones.begin (), bones.end ());
 	glBindBuffer (GL_TEXTURE_BUFFER, this->m_bones);
 	glBufferData (
-	    GL_TEXTURE_BUFFER, static_cast<GLsizeiptr> (whole.size () * sizeof (glm::mat4)), whole.data (), GL_STREAM_DRAW
+	    GL_TEXTURE_BUFFER, static_cast<GLsizeiptr> (whole.size () * sizeof (glm::mat4)), whole.data (),
+	    GL_STREAM_DRAW
 	);
 	glBindBuffer (GL_TEXTURE_BUFFER, GL_NONE);
 	glActiveTexture (GL_TEXTURE1);

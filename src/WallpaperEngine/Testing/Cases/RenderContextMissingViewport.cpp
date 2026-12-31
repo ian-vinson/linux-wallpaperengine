@@ -40,8 +40,8 @@ std::size_t countOccurrences (const std::string& haystack, const std::string& ne
 TEST_CASE ("RenderContext::render logs once when a viewport has no mapped wallpaper") {
     // a minimal on-disk "video" project -- the simplest wallpaper type to parse, since
     // WallpaperParser::parseVideo() only stores the filename string without opening it
-    const std::string fixture =
-	(std::filesystem::path (__FILE__).parent_path () / "Fixtures/MinimalVideoWallpaper").string ();
+    const std::string fixture
+	= (std::filesystem::path (__FILE__).parent_path () / "Fixtures/MinimalVideoWallpaper").string ();
 
     char emptyArg[] = "";
     char bgFlag[] = "--bg";

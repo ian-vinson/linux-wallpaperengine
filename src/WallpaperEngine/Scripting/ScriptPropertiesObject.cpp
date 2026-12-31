@@ -200,7 +200,8 @@ JSValue scriptpropertiescreator_finish (JSContext* ctx, JSValueConst this_val, i
 	JSValue data[] = { instance, JS_NewString (ctx, name.c_str ()) };
 	JS_DefinePropertyGetSet (
 	    ctx, result, atom, JS_NewCFunctionData (ctx, scriptproperties_property_get, 0, 0, 2, data),
-	    JS_NewCFunctionData (ctx, scriptproperties_property_set, 1, 0, 2, data), JS_PROP_ENUMERABLE | JS_PROP_CONFIGURABLE
+	    JS_NewCFunctionData (ctx, scriptproperties_property_set, 1, 0, 2, data),
+	    JS_PROP_ENUMERABLE | JS_PROP_CONFIGURABLE
 	);
 	JS_FreeValue (ctx, data[1]);
 	JS_FreeAtom (ctx, atom);

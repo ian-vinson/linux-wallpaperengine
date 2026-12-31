@@ -33,7 +33,8 @@ TEST_CASE ("Colors of scripts can be turned into hues and back") {
     check (ColorModule::toHsv ({ 0.4, 0.4, 0.4 }), { 0.0, 0.0, 0.4 });
     check (ColorModule::toHsv ({ 0.0, 0.0, 0.0 }), { 0.0, 0.0, 0.0 });
 
-    for (const glm::dvec3 color : { glm::dvec3 (0.2, 0.7, 0.3), glm::dvec3 (0.9, 0.3, 0.8), glm::dvec3 (0.6, 0.5, 0.1) }) {
+    for (const glm::dvec3 color :
+	 { glm::dvec3 (0.2, 0.7, 0.3), glm::dvec3 (0.9, 0.3, 0.8), glm::dvec3 (0.6, 0.5, 0.1) }) {
 	check (ColorModule::toRgb (ColorModule::toHsv (color)), color);
     }
 }

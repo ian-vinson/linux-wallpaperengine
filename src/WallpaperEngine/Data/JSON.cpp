@@ -55,8 +55,8 @@ std::string repair (const std::string& text) {
 	if (c == ',') {
 	    size_t next = i + 1;
 
-	    while (next < text.size () &&
-		   (text[next] == ' ' || text[next] == '\t' || text[next] == '\r' || text[next] == '\n')) {
+	    while (next < text.size ()
+		   && (text[next] == ' ' || text[next] == '\t' || text[next] == '\r' || text[next] == '\n')) {
 		next++;
 	    }
 

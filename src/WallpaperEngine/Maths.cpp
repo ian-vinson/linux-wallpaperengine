@@ -54,9 +54,8 @@ float WallpaperEngine::Maths::fadeValue (float life, float startTime, float endT
     }
 }
 
-glm::vec3 WallpaperEngine::Maths::cameraShake (
-    const float time, const float speed, const float roughness, const bool flat
-) {
+glm::vec3
+WallpaperEngine::Maths::cameraShake (const float time, const float speed, const float roughness, const bool flat) {
     const double phase = static_cast<double> (time) * speed * speed;
     const glm::vec3 curve (std::cos (phase), std::sin (phase * 4.0 / 3.0), flat ? 0.0 : std::sin (phase));
     const float distance = glm::length (curve);
@@ -79,7 +78,7 @@ glm::vec3 toHSV (const glm::vec3& color) {
     }
 
     const float hue = value == color.r ? (color.g - color.b) / range
-	: value == color.g	       ? (color.b - color.r) / range + 2.0f
+	: value == color.g             ? (color.b - color.r) / range + 2.0f
 				       : (color.r - color.g) / range + 4.0f;
     return { hue / 6.0f, range / value, value };
 }

@@ -221,7 +221,8 @@ Beams::~Beams () {
 }
 
 bool Beams::isVisible (const LightState& light) {
-    const bool hasBeams = light.type == LightType::Point || light.type == LightType::Spot || light.type == LightType::Directional;
+    const bool hasBeams
+	= light.type == LightType::Point || light.type == LightType::Spot || light.type == LightType::Directional;
     const bool reaches = light.type == LightType::Directional || light.radius > 0.0f;
     return light.castVolumetrics && hasBeams && reaches && light.density > 0.0f
 	&& glm::any (glm::greaterThan (light.color, glm::vec3 (0.0f)));

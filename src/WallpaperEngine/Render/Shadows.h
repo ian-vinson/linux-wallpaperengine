@@ -31,7 +31,8 @@ public:
      * @param view From the scene to what the camera sees
      * @return From the scene to the squares: -1 to 1 across, and a depth from 0 to 1, which is next to the light
      */
-    [[nodiscard]] static std::array<glm::mat4, Lights::Cascades> project (const LightState& light, const glm::mat4& view);
+    [[nodiscard]] static std::array<glm::mat4, Lights::Cascades>
+    project (const LightState& light, const glm::mat4& view);
 
     /** Makes room for that many squares. Things can be drawn from then on until end */
     void begin (int squares);

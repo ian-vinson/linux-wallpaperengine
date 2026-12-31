@@ -20,7 +20,7 @@ namespace WallpaperEngine::Scripting::Adapters {
  * Depends on Mat4Adapter for fromMat4(), which is why Mat4 is constructed first in ScriptEngine.
  */
 class Mat3Adapter : public ObjectAdapter {
-  public:
+public:
     explicit Mat3Adapter (ScriptEngine& engine);
     ~Mat3Adapter () override;
 
@@ -32,7 +32,7 @@ class Mat3Adapter : public ObjectAdapter {
 
     void releaseBeforeRuntimeShutdown ();
 
-  private:
+private:
     JSValue m_prototype;
     std::string m_name;
     uint32_t m_instanceId;

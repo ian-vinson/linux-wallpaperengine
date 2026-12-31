@@ -93,7 +93,9 @@ MdlvSubMesh readPart (Reader& reader, const int version) {
 	}
 	if (has & VertexBones) {
 	    std::memcpy (&part.bones[index * 4], vertexData + boneOffset * sizeof (float), 4 * sizeof (uint32_t));
-	    std::memcpy (&part.boneWeights[index * 4], vertexData + (boneOffset + 4) * sizeof (float), 4 * sizeof (float));
+	    std::memcpy (
+		&part.boneWeights[index * 4], vertexData + (boneOffset + 4) * sizeof (float), 4 * sizeof (float)
+	    );
 	}
 	std::memcpy (&part.uvs[index * 2], vertexData + uvOffset * sizeof (float), 2 * sizeof (float));
     }

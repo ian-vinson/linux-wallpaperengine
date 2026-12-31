@@ -1,7 +1,7 @@
 #pragma once
-#include "WallpaperEngine/Data/Model/Types.h"
 #include "ScriptEngine.h"
 #include "WallpaperEngine/Data/Model/DynamicValue.h"
+#include "WallpaperEngine/Data/Model/Types.h"
 #include "WallpaperEngine/Render/CObject.h"
 
 #include <map>

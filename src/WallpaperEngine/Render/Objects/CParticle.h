@@ -99,7 +99,8 @@ struct ControlPointData {
     bool worldSpace { false };
 };
 
-/** Where turbulence pushes something, places are multiplied with its scale. It's stronger in some places than in others */
+/** Where turbulence pushes something, places are multiplied with its scale. It's stronger in some places than in others
+ */
 glm::vec3 turbulencePush (const glm::vec3& place);
 
 /**
@@ -127,7 +128,8 @@ struct RingPlace {
  */
 RingPlace placeOnRing (const glm::vec3& from, const glm::vec3& axis, float turn, const glm::vec3& speed);
 
-/** How much of something is left with this sound: 0 is nothing, 1 all of it, which is also what's without sound options */
+/** How much of something is left with this sound: 0 is nothing, 1 all of it, which is also what's without sound options
+ */
 float soundFactor (const SoundResponse& response, const Audio::Bands& bands);
 
 /**
@@ -327,8 +329,8 @@ protected:
 
     /** The texture coordinates come from the last two, see genericropeparticle */
     void appendRopeQuad (
-	const RopePoint& before, const RopePoint& start, const RopePoint& end, const RopePoint& after, float trailLength,
-	float trailPosition
+	const RopePoint& before, const RopePoint& start, const RopePoint& end, const RopePoint& after,
+	float trailLength, float trailPosition
     );
     void setupPass ();
     void setupGeometryCallbacks ();

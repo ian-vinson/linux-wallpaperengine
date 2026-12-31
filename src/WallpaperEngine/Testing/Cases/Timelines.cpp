@@ -10,9 +10,8 @@ using WallpaperEngine::Data::Parsers::DynamicValueParser;
 
 namespace {
 AnimationTimeline timeline (const char* mode, const bool wrap) {
-    const auto key = [] (const float frame, const float value) {
-	return JSON { { "frame", frame }, { "value", value } };
-    };
+    const auto key
+	= [] (const float frame, const float value) { return JSON { { "frame", frame }, { "value", value } }; };
     const JSON data = { { "c0", JSON::array ({ key (0.0f, 0.2f), key (30.0f, 0.8f) }) },
 			{ "options",
 			  { { "fps", 30.0f },
@@ -55,10 +54,13 @@ TEST_CASE ("Mirrored timelines go back the way they came") {
 // the numbers are what scripts in the real program read from its timelines
 TEST_CASE ("The handles of keys bend the way between them") {
     const auto curve = [] (const JSON& front, const JSON& back, const bool wrap = false) {
-	const JSON data = { { "c0",
-			      JSON::array ({ { { "frame", 0 }, { "value", 0 }, { "back", back } },
-					     { { "frame", 100 }, { "value", 1000 }, { "front", front }, { "back", back } } }) },
-			    { "options", { { "fps", 100 }, { "length", 200 }, { "mode", "loop" }, { "wraploop", wrap } } } };
+	const JSON data
+	    = { { "c0",
+		  JSON::array (
+		      { { { "frame", 0 }, { "value", 0 }, { "back", back } },
+			{ { "frame", 100 }, { "value", 1000 }, { "front", front }, { "back", back } } }
+		  ) },
+		{ "options", { { "fps", 100 }, { "length", 200 }, { "mode", "loop" }, { "wraploop", wrap } } } };
 	auto result = DynamicValueParser::parseAnimation (data, glm::vec4 (0.0f));
 	result.channels[0][0].front = result.channels[0][1].front;
 	return result;
@@ -102,8 +104,10 @@ TEST_CASE ("The events of timelines are read") {
 
 // what scripts in the real program were told, with events at both ends and in between
 TEST_CASE ("Animations tell which events they passed") {
-    const std::vector<AnimationEvent> events
-	= { { .name = "a", .frame = 0 }, { .name = "x", .frame = 10 }, { .name = "w", .frame = 10 }, { .name = "c", .frame = 30 } };
+    const std::vector<AnimationEvent> events = { { .name = "a", .frame = 0 },
+						 { .name = "x", .frame = 10 },
+						 { .name = "w", .frame = 10 },
+						 { .name = "c", .frame = 30 } };
     const auto go = [&events] (AnimationPosition& position, const double frames, const AnimationMode mode) {
 	std::string names;
 	for (const auto& event : position.advance (frames, mode, 30.0, events)) {

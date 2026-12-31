@@ -61,17 +61,17 @@ namespace {
 /** Most kinds of layers have a value of their own that scripts and timelines change */
 glm::vec3 currentScale (const Object& object) {
     const auto& scale = object.is<Model3D> () ? object.as<Model3D> ()->scale
-	: object.is<Image> ()		      ? object.as<Image> ()->scale
-	: object.is<Text> ()		      ? object.as<Text> ()->scale
-	: object.is<Particle> ()	      ? object.as<Particle> ()->scale
+	: object.is<Image> ()                 ? object.as<Image> ()->scale
+	: object.is<Text> ()                  ? object.as<Text> ()->scale
+	: object.is<Particle> ()              ? object.as<Particle> ()->scale
 					      : object.groupScale;
     return scale->value->getVec3 ();
 }
 
 glm::vec3 currentAngles (const Object& object) {
     const auto& angles = object.is<Model3D> () ? object.as<Model3D> ()->angles
-	: object.is<Image> ()		       ? object.as<Image> ()->angles
-	: object.is<Particle> ()	       ? object.as<Particle> ()->angles
+	: object.is<Image> ()                  ? object.as<Image> ()->angles
+	: object.is<Particle> ()               ? object.as<Particle> ()->angles
 					       : object.groupAngles;
     return angles->value->getVec3 ();
 }
@@ -122,11 +122,13 @@ CObject::ResolvedTransform CObject::resolveTransform (const Object& object) cons
 		const glm::vec2 right ((*point)[0]), up ((*point)[1]);
 		const float width = glm::length (right);
 		const float area = right.x * up.y - right.y * up.x;
-		fold ({
-		    .origin = glm::vec3 (glm::vec2 ((*point)[3]), 0.0f),
-		    .scale = glm::vec3 (width, width > 0.0f ? area / width : 0.0f, 1.0f),
-		    .angle = std::atan2 (right.y, right.x),
-		});
+		fold (
+		    {
+			.origin = glm::vec3 (glm::vec2 ((*point)[3]), 0.0f),
+			.scale = glm::vec3 (width, width > 0.0f ? area / width : 0.0f, 1.0f),
+			.angle = std::atan2 (right.y, right.x),
+		    }
+		);
 	    }
 	}
 	fold (localTransform (*chain[i]));
@@ -179,8 +181,8 @@ glm::mat4 CObject::flatMatrix (const Object& object, const bool keepDepth) const
 
     const auto& camera = this->getScene ().getCamera ();
     const glm::mat4 flip = glm::scale (glm::mat4 (1.0f), glm::vec3 (1.0f, -1.0f, 1.0f));
-    return glm::translate (glm::mat4 (1.0f), glm::vec3 (camera.getWidth () / -2.0f, camera.getHeight () / 2.0f, 0.0f)) * flip
-	* world * flip;
+    return glm::translate (glm::mat4 (1.0f), glm::vec3 (camera.getWidth () / -2.0f, camera.getHeight () / 2.0f, 0.0f))
+	* flip * world * flip;
 }
 
 glm::mat4 CObject::parentMatrix (const Object& object) const { return this->chainMatrix (object, false); }

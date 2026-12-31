@@ -7,7 +7,9 @@
 using WallpaperEngine::Data::JSON::parseLenient;
 
 TEST_CASE ("Numbers can start with zeros and lists can end with a comma", "[json]") {
-    const auto data = parseLenient (R"({"range":[0,01],"small":-007.05,"power":1e-05,"zero":00,"text":"01, 02,]","last":[10,200,],})");
+    const auto data = parseLenient (
+	R"({"range":[0,01],"small":-007.05,"power":1e-05,"zero":00,"text":"01, 02,]","last":[10,200,],})"
+    );
 
     CHECK (data["range"][1] == 1);
     CHECK (data["small"] == -7.05);

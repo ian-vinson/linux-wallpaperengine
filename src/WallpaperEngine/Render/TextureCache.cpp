@@ -13,8 +13,8 @@
 #include "WallpaperEngine/Data/Parsers/TextureParser.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cctype>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <set>
@@ -108,13 +108,13 @@ void TextureCache::releaseExcept (const std::set<std::string>& scopes) {
 std::shared_ptr<const TextureProvider>
 TextureCache::resolveUserTexture (const std::string& filename, const Assets::AssetLocator& assets) {
     try {
-        return this->resolve (filename, assets);
+	return this->resolve (filename, assets);
     } catch (AssetLoadException&) {
-        // the wallpaper's shader references a user texture slot (launcher icon, custom
-        // image, etc) that the user hasn't configured yet -- this is expected, not an error
-        sLog.debug ("User texture slot \"", filename, "\" is not configured, using a transparent placeholder");
+	// the wallpaper's shader references a user texture slot (launcher icon, custom
+	// image, etc) that the user hasn't configured yet -- this is expected, not an error
+	sLog.debug ("User texture slot \"", filename, "\" is not configured, using a transparent placeholder");
 
-        return this->resolveTransparentPlaceholder ();
+	return this->resolveTransparentPlaceholder ();
     }
 }
 
@@ -190,7 +190,7 @@ std::shared_ptr<const TextureProvider> TextureCache::resolveTransparentPlacehold
     static const std::string placeholderName = "$transparentUserTexturePlaceholder";
 
     if (const auto found = this->m_textureCache.find ({ "", placeholderName }); found != this->m_textureCache.end ()) {
-        return found->second;
+	return found->second;
     }
 
     auto header = std::make_unique<Texture> ();
@@ -204,9 +204,9 @@ std::shared_ptr<const TextureProvider> TextureCache::resolveTransparentPlacehold
     mipmap->width = 1;
     mipmap->height = 1;
     mipmap->uncompressedSize = 4;
-    mipmap->uncompressedData = std::unique_ptr<char[]> (new char[4] {0, 0, 0, 0});
+    mipmap->uncompressedData = std::unique_ptr<char[]> (new char[4] { 0, 0, 0, 0 });
 
-    header->images.emplace (0, MipmapList {mipmap});
+    header->images.emplace (0, MipmapList { mipmap });
 
     auto texture = std::make_shared<CTexture> (this->getContext (), std::move (header));
 

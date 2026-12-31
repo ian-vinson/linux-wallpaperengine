@@ -234,7 +234,8 @@ readEvents (const std::vector<char>& data, const size_t from, const size_t to) {
     const std::string_view view (data.data (), to);
     std::vector<WallpaperEngine::Data::Model::AnimationEvent> events;
 
-    for (size_t offset = view.find (Start, from); offset != std::string_view::npos; offset = view.find (Start, offset)) {
+    for (size_t offset = view.find (Start, from); offset != std::string_view::npos;
+	 offset = view.find (Start, offset)) {
 	const auto text = view.substr (offset, view.substr (offset).find ('\0'));
 	offset += Start.size ();
 

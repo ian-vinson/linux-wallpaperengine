@@ -94,8 +94,9 @@ TEST_CASE ("Whole numbers don't cut the numbers they're multiplied with", "[shad
 }
 
 TEST_CASE ("Numbers are widened to the vectors they're used with", "[shaders]") {
-    for (const char* call : { "mix(u_h, u_v, u_h)", "max(u_h, u_v)", "pow(u_h, u_v)", "step(u_h, u_v)",
-			      "smoothstep(u_h, u_v, u_h)", "clamp(u_h, u_v, 1)", "clamp(u_h, 0, u_v)", "min(0, u_v)" }) {
+    for (const char* call :
+	 { "mix(u_h, u_v, u_h)", "max(u_h, u_v)", "pow(u_h, u_v)", "step(u_h, u_v)", "smoothstep(u_h, u_v, u_h)",
+	   "clamp(u_h, u_v, 1)", "clamp(u_h, 0, u_v)", "min(0, u_v)" }) {
 	const auto [vertex, fragment] = translate ("out_FragColor = " + std::string (call) + ";");
 	CAPTURE (call, fragment);
 	CHECK_FALSE (fragment.empty ());
@@ -118,7 +119,8 @@ TEST_CASE ("The engine finds uniforms, attributes and varyings by their names", 
 
 TEST_CASE ("The vertex shader decides about the varyings", "[shaders]") {
     (void)GLSLContext::get ();
-    const std::string smaller = "varying vec2 v_TexCoord;\nvoid main() { vec2 a = v_TexCoord; out_FragColor = vec4(a, a); }\n";
+    const std::string smaller
+	= "varying vec2 v_TexCoord;\nvoid main() { vec2 a = v_TexCoord; out_FragColor = vec4(a, a); }\n";
     CHECK (HlslTranslator::haveDifferentVaryings (VERTEX, smaller));
     CHECK_FALSE (HlslTranslator::haveDifferentVaryings (VERTEX, "varying vec4 v_TexCoord;\nvoid main() {}\n"));
     CHECK (HlslTranslator::translate (VERTEX, smaller).second.find ("in vec4 v_TexCoord;") != std::string::npos);
@@ -128,9 +130,11 @@ TEST_CASE ("The vertex shader decides about the varyings", "[shaders]") {
     CHECK (undeclared.second.find ("in vec4 v_TexCoord;") != std::string::npos);
 
     // the declaration of a branch that isn't used doesn't count
-    CHECK_FALSE (HlslTranslator::haveDifferentVaryings (
-	VERTEX, "#if 0\nvarying vec2 v_TexCoord;\n#else\nvarying vec4 v_TexCoord;\n#endif\nvoid main() {}\n"
-    ));
+    CHECK_FALSE (
+	HlslTranslator::haveDifferentVaryings (
+	    VERTEX, "#if 0\nvarying vec2 v_TexCoord;\n#else\nvarying vec4 v_TexCoord;\n#endif\nvoid main() {}\n"
+	)
+    );
 }
 
 TEST_CASE ("Both stages get one type for a uniform they share", "[shaders]") {

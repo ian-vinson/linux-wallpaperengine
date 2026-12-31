@@ -127,7 +127,9 @@ TEST_CASE ("Damaged models are refused") {
 	file.triangle<uint16_t> (0, 1, 2).add<uint32_t> (0).add<uint16_t> (0);
 	REQUIRE_NOTHROW (parseMdlv (file.data));
 	for (size_t size = 0; size < file.data.size (); size++) {
-	    REQUIRE_THROWS (parseMdlv ({ file.data.begin (), file.data.begin () + static_cast<std::ptrdiff_t> (size) }));
+	    REQUIRE_THROWS (
+		parseMdlv ({ file.data.begin (), file.data.begin () + static_cast<std::ptrdiff_t> (size) })
+	    );
 	}
     }
 }

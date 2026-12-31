@@ -77,8 +77,8 @@ public:
     }
 
     [[nodiscard]] nlohmann::json dumpJson () const override {
-	return { { "type", "slider" }, { "text", this->text },  { "min", this->min },
-		 { "max", this->max },   { "step", this->step }, { "value", this->getFloat () } };
+	return { { "type", "slider" }, { "text", this->text }, { "min", this->min },
+		 { "max", this->max }, { "step", this->step }, { "value", this->getFloat () } };
     }
 };
 
@@ -271,7 +271,9 @@ public:
     }
 
     [[nodiscard]] nlohmann::json dumpJson () const override {
-	return { { "type", this->isDirectory ? "directory" : "file" }, { "text", this->text }, { "value", this->toString () } };
+	return { { "type", this->isDirectory ? "directory" : "file" },
+		 { "text", this->text },
+		 { "value", this->toString () } };
     }
 
     const bool isDirectory;

@@ -186,20 +186,20 @@ WebBrowserContext::~WebBrowserContext () {
     // point. A leftover directory is a minor annoyance, not worth crashing over, so failures
     // here are logged and swallowed rather than propagated.
     if (!this->m_cachePath.empty ()) {
-        std::error_code ec;
+	std::error_code ec;
 
-        // processes that are still ending can write their last file in the meantime
-        for (int i = 0; i < 10; i++) {
-            std::filesystem::remove_all (this->m_cachePath, ec);
-            std::this_thread::sleep_for (std::chrono::milliseconds (i * 5));
+	// processes that are still ending can write their last file in the meantime
+	for (int i = 0; i < 10; i++) {
+	    std::filesystem::remove_all (this->m_cachePath, ec);
+	    std::this_thread::sleep_for (std::chrono::milliseconds (i * 5));
 
-            if (!ec && !std::filesystem::exists (this->m_cachePath)) {
-                break;
-            }
-        }
+	    if (!ec && !std::filesystem::exists (this->m_cachePath)) {
+		break;
+	    }
+	}
 
-        if (ec) {
-            sLog.error ("Failed to remove CEF cache directory ", this->m_cachePath.string (), ": ", ec.message ());
-        }
+	if (ec) {
+	    sLog.error ("Failed to remove CEF cache directory ", this->m_cachePath.string (), ": ", ec.message ());
+	}
     }
 }

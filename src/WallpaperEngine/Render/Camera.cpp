@@ -72,14 +72,17 @@ void Camera::setOrthogonalProjection (const float width, const float height) {
     this->m_width = width;
     this->m_height = height;
 
-    this->m_projection = glm::ortho<float> (-width / 2.0, width / 2.0, -height / 2.0, height / 2.0, -FlatDepth, FlatDepth);
+    this->m_projection
+	= glm::ortho<float> (-width / 2.0, width / 2.0, -height / 2.0, height / 2.0, -FlatDepth, FlatDepth);
     this->m_projection = glm::translate (this->m_projection, this->getEye ());
     this->m_isOrthogonal = true;
     // the position stored in flat scenes has no effect
     this->m_sceneView = {};
 }
 
-void Camera::setPerspectiveProjection (const float width, const float height, const float fov, const float near, const float far) {
+void Camera::setPerspectiveProjection (
+    const float width, const float height, const float fov, const float near, const float far
+) {
     this->m_width = width;
     this->m_height = height;
     const float aspect = width / height;
@@ -107,7 +110,8 @@ void Camera::setView (const glm::vec2& offset, float zoom) {
 
     // the scene is drawn upside down, so up is negative here
     this->m_projection = glm::ortho<float> (-half.x, half.x, -half.y, half.y, -FlatDepth, FlatDepth);
-    this->m_projection = glm::translate (this->m_projection, this->getEye () - glm::vec3 (this->m_offset.x, -this->m_offset.y, 0.0f));
+    this->m_projection
+	= glm::translate (this->m_projection, this->getEye () - glm::vec3 (this->m_offset.x, -this->m_offset.y, 0.0f));
 }
 
 void Camera::setView (const glm::mat4& world, const float fov) {
@@ -142,8 +146,7 @@ void Camera::resetView () {
 
     // scripts count from the lower left corner and upwards, this is drawn from the middle and upside down
     const glm::vec3 middle (this->m_width / 2.0f, this->m_height / 2.0f, 0.0f);
-    const glm::mat4 toScreen
-	= glm::translate (glm::scale (glm::mat4 (1.0f), glm::vec3 (1.0f, -1.0f, 1.0f)), -middle);
+    const glm::mat4 toScreen = glm::translate (glm::scale (glm::mat4 (1.0f), glm::vec3 (1.0f, -1.0f, 1.0f)), -middle);
     const glm::mat4 stored = glm::translate (glm::mat4 (1.0f), this->getEye ());
     this->m_projection
 	= this->m_projection * glm::inverse (stored) * toScreen * view * glm::inverse (toScreen) * stored;

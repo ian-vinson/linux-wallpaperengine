@@ -1,9 +1,9 @@
 #pragma once
 
-#include <set>
 #include <functional>
 #include <glm/gtc/type_ptr.hpp>
 #include <memory>
+#include <set>
 #include <utility>
 
 #include "../../TextureProvider.h"
@@ -110,8 +110,7 @@ private:
 	UniformEntry (
 	    const GLint id, std::string name, UniformType type, const void* value, int count,
 	    std::shared_ptr<const void> owned = nullptr
-	) :
-	    id (id), name (std::move (name)), type (type), value (value), count (count), owned (std::move (owned)) { }
+	) : id (id), name (std::move (name)), type (type), value (value), count (count), owned (std::move (owned)) { }
 
 	const GLint id;
 	std::string name;

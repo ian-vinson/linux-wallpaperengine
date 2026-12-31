@@ -32,9 +32,8 @@ findIgnoringCase (const std::filesystem::path& folder, const std::filesystem::pa
  *
  * @return The events the page has to get, by the name of their listener. The picture isn't part of them
  */
-nlohmann::json mediaEvents (
-    const Media::MediaSource::MediaInfo& media, const std::optional<Media::MediaSource::MediaInfo>& last
-);
+nlohmann::json
+mediaEvents (const Media::MediaSource::MediaInfo& media, const std::optional<Media::MediaSource::MediaInfo>& last);
 
 /** @return The event for the picture of the album with the colors in it */
 nlohmann::json thumbnailEvent (const std::optional<std::string>& url);

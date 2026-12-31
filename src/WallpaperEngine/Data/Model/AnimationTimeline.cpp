@@ -19,8 +19,7 @@ float bezier (const float v0, const float v1, const float v2, const float v3, co
  * is a point on its key.
  */
 float between (
-    const float from, const float to, const AnimationTangent& front, const AnimationTangent& back,
-    const float t
+    const float from, const float to, const AnimationTangent& front, const AnimationTangent& back, const float t
 ) {
     const glm::vec2 start = front.enabled ? glm::vec2 (front.x * 0.5f, front.y) : glm::vec2 (0.0f);
     const glm::vec2 end = back.enabled ? glm::vec2 (back.x * 0.5f, back.y) : glm::vec2 (0.0f);
@@ -80,8 +79,8 @@ double AnimationTimeline::frameAt (const double elapsedSeconds) const {
     const double frame = elapsedSeconds * this->fps;
 
     if (this->mode == AnimationMode::Mirror && this->length > 0.0f && frame > this->length) {
-        const double wrapped = std::fmod (frame, this->length * 2.0);
-        return wrapped > this->length ? this->length * 2.0 - wrapped : wrapped;
+	const double wrapped = std::fmod (frame, this->length * 2.0);
+	return wrapped > this->length ? this->length * 2.0 - wrapped : wrapped;
     }
 
     return frame;

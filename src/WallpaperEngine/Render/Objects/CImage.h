@@ -1,10 +1,10 @@
 #pragma once
 
-#include "WallpaperEngine/Render/Backdrop.h"
 #include "CRenderable.h"
-#include "WallpaperEngine/Render/Objects/Skeleton.h"
+#include "WallpaperEngine/Render/Backdrop.h"
 #include "WallpaperEngine/Render/CObject.h"
 #include "WallpaperEngine/Render/Objects/Effects/CPass.h"
+#include "WallpaperEngine/Render/Objects/Skeleton.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
 
 #include "WallpaperEngine/Render/Shaders/Shader.h"
@@ -51,7 +51,9 @@ public:
     [[nodiscard]] const Image& getImage () const;
     [[nodiscard]] glm::vec2 getSize () const;
     [[nodiscard]] std::optional<glm::vec2> findSize () override;
-    [[nodiscard]] ScriptableObject& getScriptLayer () override { return this->m_layer != nullptr ? *this->m_layer : *this; }
+    [[nodiscard]] ScriptableObject& getScriptLayer () override {
+	return this->m_layer != nullptr ? *this->m_layer : *this;
+    }
     /** Whether the picture starts as a copy of what is behind the layer */
     [[nodiscard]] bool hasBackdrop () const { return this->m_backdrop != nullptr; }
     /** Whether what the scene shows has it too, and not only the picture for others */
@@ -104,12 +106,12 @@ protected:
     );
     /** An effect of this layer, built when it's shown for the first time */
     struct EffectPasses {
-        const ImageEffect& effect;
-        int index;
-        bool built = false;
-        /** Whether it was visible when the passes were arranged */
-        bool shown = false;
-        std::vector<Effects::CPass*> passes = {};
+	const ImageEffect& effect;
+	int index;
+	bool built = false;
+	/** Whether it was visible when the passes were arranged */
+	bool shown = false;
+	std::vector<Effects::CPass*> passes = {};
     };
 
     /** Puts together what's drawn: the layer and the effects that are visible now */
@@ -122,11 +124,11 @@ protected:
     [[nodiscard]] Effects::CPass* buildPassthrough ();
     void buildColorBlendPass ();
 
-/** Whether this is a layer that stands somewhere in a 3D scene */
+    /** Whether this is a layer that stands somewhere in a 3D scene */
     [[nodiscard]] bool isInSpace () const;
     /** Where the corners go. In 3D scenes they only have the size of the layer, its matrix does the rest */
     [[nodiscard]] ResolvedTransform findPlace () const;
-        void updateScreenSpacePosition ();
+    void updateScreenSpacePosition ();
 
     // ResolvedTransform/resolveTransform()/localTransform() moved to CObject so CText (and any
     // other CObject-derived render type) can walk the parent chain the same way CImage does --
@@ -248,8 +250,8 @@ private:
      * pass (an object can have more than one material pass, unlike colorBlendMode's always-one).
      */
     struct FullFrameBufferShadow {
-        Effects::CPass* pass;
-        std::shared_ptr<const CFBO> shadowFBO;
+	Effects::CPass* pass;
+	std::shared_ptr<const CFBO> shadowFBO;
     };
     std::vector<FullFrameBufferShadow> m_fullFrameBufferShadows;
 
@@ -274,14 +276,14 @@ private:
 
     /** The pass that draws the finished layer: into the scene, and into the layer's own FBO if others use it */
     struct FinalPass {
-        Effects::CPass* pass = nullptr;
-        std::shared_ptr<const CFBO> layerFBO = nullptr;
-        GLuint layerPosition = 0;
+	Effects::CPass* pass = nullptr;
+	std::shared_ptr<const CFBO> layerFBO = nullptr;
+	GLuint layerPosition = 0;
 	const glm::mat4* layerModel = nullptr;
 	const glm::mat4* layerViewProjection = nullptr;
-        const glm::mat4* layerProjection = nullptr;
-        const glm::mat4* layerProjectionInverse = nullptr;
-        BlendingMode blending = BlendingMode_Normal;
+	const glm::mat4* layerProjection = nullptr;
+	const glm::mat4* layerProjectionInverse = nullptr;
+	BlendingMode blending = BlendingMode_Normal;
     } m_finalPass;
 
     struct {

@@ -31,7 +31,9 @@ public:
     ~Camera ();
 
     void setOrthogonalProjection (float width, float height);
-    void setPerspectiveProjection (const float width, const float height, const float fov, const float near, const float far);
+    void setPerspectiveProjection (
+	const float width, const float height, const float fov, const float near, const float far
+    );
 
     /** Looks at another part of a flat scene. The offset is from the scene's centre, up is positive. */
     void setView (const glm::vec2& offset, float zoom);

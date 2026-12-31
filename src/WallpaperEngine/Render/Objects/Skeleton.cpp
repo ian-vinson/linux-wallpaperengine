@@ -29,12 +29,14 @@ std::vector<PuppetPlayback> Skeleton::getPlaying () const {
 	    continue;
 	}
 
-	playing.push_back ({
-	    .animation = animation,
-	    .framePosition = this->getFrame (i),
-	    .weight = glm::clamp (layer->blend->value->getFloat (), 0.0f, 1.0f),
-	    .additive = layer->additive,
-	});
+	playing.push_back (
+	    {
+		.animation = animation,
+		.framePosition = this->getFrame (i),
+		.weight = glm::clamp (layer->blend->value->getFloat (), 0.0f, 1.0f),
+		.additive = layer->additive,
+	    }
+	);
     }
 
     return playing;
@@ -62,7 +64,7 @@ std::vector<AnimationEvent> Skeleton::advance (const float seconds) {
 
 	if (const auto* animation = this->findAnimation (i); animation != nullptr && !animation->events.empty ()) {
 	    const auto mode = animation->mode == PuppetPlayMode::Single ? AnimationMode::Single
-		: animation->mode == PuppetPlayMode::Mirror		? AnimationMode::Mirror
+		: animation->mode == PuppetPlayMode::Mirror             ? AnimationMode::Mirror
 									: AnimationMode::Loop;
 	    std::ranges::move (
 		state.passed.advance (
@@ -103,13 +105,12 @@ void Skeleton::play (const size_t layer) {
     state.playing = true;
 }
 
-void Skeleton::pause (const size_t layer) {
-    this->m_playback[layer].playing = false;
-}
+void Skeleton::pause (const size_t layer) { this->m_playback[layer].playing = false; }
 
 float Skeleton::getFrame (const size_t layer) const {
     const auto* animation = this->findAnimation (layer);
-    return animation != nullptr ? animation->framePosition (static_cast<float> (this->m_playback[layer].position), 1.0f) : 0.0f;
+    return animation != nullptr ? animation->framePosition (static_cast<float> (this->m_playback[layer].position), 1.0f)
+				: 0.0f;
 }
 
 int Skeleton::getEnds (const size_t layer) const {
@@ -122,7 +123,7 @@ int Skeleton::getEnds (const size_t layer) const {
     const auto ends = static_cast<float> (this->m_playback[layer].position * animation->fps / last);
     // a mirrored one is only at its end every other time
     return static_cast<int> (
-	animation->mode == PuppetPlayMode::Single	? (ends >= 1.0f ? 1.0f : 0.0f)
+	animation->mode == PuppetPlayMode::Single       ? (ends >= 1.0f ? 1.0f : 0.0f)
 	    : animation->mode == PuppetPlayMode::Mirror ? std::floor ((ends + 1.0f) / 2.0f)
 							: std::floor (ends)
     );

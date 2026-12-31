@@ -1,7 +1,7 @@
 #include "CFBO.h"
 
-#include <algorithm>
 #include "WallpaperEngine/Logging/Log.h"
+#include <algorithm>
 #include <utility>
 
 using namespace WallpaperEngine::Render;
@@ -68,7 +68,8 @@ CFBO::CFBO (
     glBindTexture (GL_TEXTURE_2D, this->m_texture);
     // give OpenGL an empty image
     glTexImage2D (
-	GL_TEXTURE_2D, 0, internalFormat (this->m_format), textureWidth, textureHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr
+	GL_TEXTURE_2D, 0, internalFormat (this->m_format), textureWidth, textureHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+	nullptr
     );
     // label stuff for debugging
 #if !NDEBUG
@@ -153,7 +154,8 @@ void CFBO::copyWithMipmaps (const CFBO& other) {
     glBindFramebuffer (GL_READ_FRAMEBUFFER, other.m_framebuffer);
     glBindTexture (GL_TEXTURE_2D, this->m_texture);
     glCopyTexSubImage2D (
-	GL_TEXTURE_2D, 0, 0, 0, 0, 0, static_cast<GLsizei> (this->m_resolution.x), static_cast<GLsizei> (this->m_resolution.y)
+	GL_TEXTURE_2D, 0, 0, 0, 0, 0, static_cast<GLsizei> (this->m_resolution.x),
+	static_cast<GLsizei> (this->m_resolution.y)
     );
     glGenerateMipmap (GL_TEXTURE_2D);
     glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
@@ -206,7 +208,8 @@ void CFBO::beginSamples (const int samples) {
 	return;
     }
 
-    const glm::ivec3 wanted = { static_cast<int> (this->m_resolution.x), static_cast<int> (this->m_resolution.y), samples };
+    const glm::ivec3 wanted
+	= { static_cast<int> (this->m_resolution.x), static_cast<int> (this->m_resolution.y), samples };
     if (this->m_samplesSize != wanted) {
 	GLint previousFramebuffer = 0;
 	GLint previousRenderbuffer = 0;
@@ -360,7 +363,8 @@ void CFBO::resize (uint32_t realWidth, uint32_t realHeight, uint32_t textureWidt
     // anyone already holding a shared_ptr<const CFBO> to this object sees the new size/contents
     glBindTexture (GL_TEXTURE_2D, this->m_texture);
     glTexImage2D (
-	GL_TEXTURE_2D, 0, internalFormat (this->m_format), textureWidth, textureHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr
+	GL_TEXTURE_2D, 0, internalFormat (this->m_format), textureWidth, textureHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+	nullptr
     );
 
     GLint previousFramebuffer = 0;

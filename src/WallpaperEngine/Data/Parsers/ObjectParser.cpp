@@ -23,10 +23,15 @@ using namespace WallpaperEngine::Data::Parsers;
 using namespace WallpaperEngine::Data::Model;
 
 [[maybe_unused]] static float safeGetFloat (const JSON& j, float defaultVal = 0.0f) {
-    if (j.is_number ()) return j.get<float> ();
+    if (j.is_number ()) {
+	return j.get<float> ();
+    }
     if (j.is_string ()) {
-        try { return std::stof (j.get<std::string> ()); }
-        catch (...) { return defaultVal; }
+	try {
+	    return std::stof (j.get<std::string> ());
+	} catch (...) {
+	    return defaultVal;
+	}
     }
     return defaultVal;
 }
@@ -148,19 +153,13 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project, con
 	//   ledsource       — hardware LED output flag; irrelevant on Linux
 	//   config          — composelayer pass-through config dict; safely ignored
 	const bool knownHintOnly = it.find ("fullscreenlayer") != it.end ()
-	                        || it.find ("disablepropagation") != it.end ()
-	                        || it.find ("ledsource") != it.end ()
-	                        || it.find ("config") != it.end ();
+	    || it.find ("disablepropagation") != it.end () || it.find ("ledsource") != it.end ()
+	    || it.find ("config") != it.end ();
 	// Also suppress for pure group/anchor objects that have no type-discriminating field at
 	// all.  These are organisational containers (parallaxDepth groups, parent anchors, etc.)
 	// that WE silently skips — they only ever carry base fields like name/id/parent/angles.
-	const bool isPureGroup = imageIt == it.end ()
-	                      && soundIt == it.end ()
-	                      && particleIt == it.end ()
-	                      && textIt == it.end ()
-	                      && lightIt == it.end ()
-	                      && shapeIt == it.end ()
-	                      && cameraIt == it.end ();
+	const bool isPureGroup = imageIt == it.end () && soundIt == it.end () && particleIt == it.end ()
+	    && textIt == it.end () && lightIt == it.end () && shapeIt == it.end () && cameraIt == it.end ();
 	if (!it.optional ("solid", false) && !knownHintOnly && !isPureGroup) {
 	    sLog.error ("Unknown object type found: ", it.dump ());
 	}
@@ -252,9 +251,8 @@ ImageUniquePtr ObjectParser::parseShape (const JSON& it, const Project& project,
     );
 }
 
-ImageUniquePtr ObjectParser::parseTextImage (
-    const JSON& it, const Project& project, const ObjectData& base, const bool usedByOthers
-) {
+ImageUniquePtr
+ObjectParser::parseTextImage (const JSON& it, const Project& project, const ObjectData& base, const bool usedByOthers) {
     const auto effects = it.optional ("effects");
     auto parsed = effects.has_value () ? parseEffects (*effects, project) : std::vector<ImageEffectUniquePtr> {};
     auto blendMode = it.user ("colorBlendMode", project.properties, 0);
@@ -371,8 +369,7 @@ ObjectParser::parseImage (const JSON& it, const Project& project, ObjectData bas
     try {
 	model = ModelParser::load (project, image);
     } catch (const std::exception& e) {
-	std::cerr << "WARNING: Cannot load model '" << image << "': " << e.what () << ", skipping object"
-		  << std::endl;
+	std::cerr << "WARNING: Cannot load model '" << image << "': " << e.what () << ", skipping object" << std::endl;
 	return nullptr;
     }
 
@@ -530,7 +527,8 @@ ImageAnimationLayerUniquePtr ObjectParser::parseAnimationLayer (const JSON& it, 
     });
 }
 
-ParticleUniquePtr ObjectParser::parseParticle (const JSON& it, const Project& project, ObjectData base, const int depth) {
+ParticleUniquePtr
+ObjectParser::parseParticle (const JSON& it, const Project& project, ObjectData base, const int depth) {
     try {
 	const auto& properties = project.properties;
 	const auto particleIt = it.find ("particle");
@@ -869,8 +867,7 @@ ParticleInitializerUniquePtr ObjectParser::parseParticleInitializer (const JSON&
 	// unlike every other color, these are written as 0-255
 	return std::make_unique<ColorRandomInitializer> (
 	    it.color ("min", properties, Builders::ColorBuilder::Black),
-	    it.color ("max", properties, Color (255.0f, 255.0f, 255.0f, 1.0f)),
-	    it.user ("exponent", properties, 1.0f)
+	    it.color ("max", properties, Color (255.0f, 255.0f, 255.0f, 1.0f)), it.user ("exponent", properties, 1.0f)
 	);
     } else if (name == "sizerandom") {
 	return std::make_unique<SizeRandomInitializer> (
@@ -884,8 +881,7 @@ ParticleInitializerUniquePtr ObjectParser::parseParticleInitializer (const JSON&
 	);
     } else if (name == "lifetimerandom") {
 	return std::make_unique<LifetimeRandomInitializer> (
-	    it.user ("min", properties, 0.0f), it.user ("max", properties, 1.0f),
-	    it.user ("exponent", properties, 1.0f)
+	    it.user ("min", properties, 0.0f), it.user ("max", properties, 1.0f), it.user ("exponent", properties, 1.0f)
 	);
     } else if (name == "velocityrandom") {
 	return std::make_unique<VelocityRandomInitializer> (
@@ -915,7 +911,8 @@ ParticleInitializerUniquePtr ObjectParser::parseParticleInitializer (const JSON&
 	return std::make_unique<MapSequenceAroundControlPointInitializer> (
 	    it.user ("controlpoint", properties, 0), it.user ("count", properties, 1),
 	    it.user ("speedmin", properties, glm::vec3 (0.0f)), it.user ("speedmax", properties, glm::vec3 (0.0f)),
-	    it.user ("axis", properties, glm::vec3 (0.0f, 0.0f, 1.0f)), it.user ("bounds", properties, glm::vec2 (0.0f, 1.0f)),
+	    it.user ("axis", properties, glm::vec3 (0.0f, 0.0f, 1.0f)),
+	    it.user ("bounds", properties, glm::vec2 (0.0f, 1.0f)),
 	    it.optional<std::string> ("limitbehavior", "repeat") == "mirror"
 	);
     }
@@ -974,8 +971,8 @@ ParticleOperatorUniquePtr ObjectParser::parseParticleOperator (const JSON& it, c
 	);
     } else if (name == "controlpointattract") {
 	return std::make_unique<ControlPointAttractOperator> (
-	    it.optional ("controlpoint", 0),
-	    it.user ("scale", properties, 512.0f), it.user ("threshold", properties, 512.0f)
+	    it.optional ("controlpoint", 0), it.user ("scale", properties, 512.0f),
+	    it.user ("threshold", properties, 512.0f)
 	);
     } else if (name == "oscillatealpha") {
 	return std::make_unique<OscillateAlphaOperator> (
@@ -1235,9 +1232,9 @@ ObjectParser::parseLight (const JSON& it, const Project& project, ObjectData bas
 	    .outerCone = it.user ("outercone", properties, 0.0f),
 	    .controlPoint = it.user ("controlpoint", properties, glm::vec3 (0.0f)),
 	    .castShadow = it.user ("castshadow", properties, false),
-	    .cascadeDistances = { it.user ("cascadedistance0", properties, 3.0f),
-				  it.user ("cascadedistance1", properties, 10.0f),
-				  it.user ("cascadedistance2", properties, 100.0f) },
+	    .cascadeDistances
+	    = { it.user ("cascadedistance0", properties, 3.0f), it.user ("cascadedistance1", properties, 10.0f),
+		it.user ("cascadedistance2", properties, 100.0f) },
 	    .castVolumetrics = it.user ("castvolumetrics", properties, false),
 	    .density = it.user ("density", properties, 2.0f),
 	    .volumetricsExponent = it.user ("volumetricsexponent", properties, 1.0f),
@@ -1320,15 +1317,17 @@ ObjectParser::parseModel3D (const JSON& it, const Project& project, ObjectData b
 	}
 
 	passes.push_back (std::move (pass));
-	subMeshes.push_back (Model3DSubMesh {
-	    .positions = sub.positions,
-	    .normals = sub.normals,
-	    .tangents = sub.tangents,
-	    .uvs = sub.uvs,
-	    .bones = sub.bones,
-	    .boneWeights = sub.boneWeights,
-	    .indices = sub.indices,
-	});
+	subMeshes.push_back (
+	    Model3DSubMesh {
+		.positions = sub.positions,
+		.normals = sub.normals,
+		.tangents = sub.tangents,
+		.uvs = sub.uvs,
+		.bones = sub.bones,
+		.boneWeights = sub.boneWeights,
+		.indices = sub.indices,
+	    }
+	);
     }
 
     const auto& animationLayers = it.optional ("animationlayers");

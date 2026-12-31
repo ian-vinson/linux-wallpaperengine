@@ -46,8 +46,9 @@ MaterialPassUniquePtr MaterialParser::parsePass (const JSON& it, const Project& 
 	.blending = parseBlendMode (it.optional ("blending", std::string ("normal"))),
 	.cullmode = parseCullMode (it.optional ("cullmode", std::string ("nocull"))),
 	// without them it depends on what is drawn
-	.depthtest = it.contains ("depthtest") ? parseDepthtestMode (it.optional ("depthtest", std::string ("disabled")))
-					       : DepthtestMode_Unknown,
+	.depthtest = it.contains ("depthtest")
+	    ? parseDepthtestMode (it.optional ("depthtest", std::string ("disabled")))
+	    : DepthtestMode_Unknown,
 	.depthwrite = it.contains ("depthwrite")
 	    ? parseDepthwriteMode (it.optional ("depthwrite", std::string ("disabled")))
 	    : DepthwriteMode_Unknown,

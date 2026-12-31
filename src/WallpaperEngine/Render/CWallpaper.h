@@ -13,8 +13,8 @@
 #include "WallpaperEngine/Data/Model/Wallpaper.h"
 #include "WallpaperEngine/Media/MediaSource.h"
 
-#include "FBOProvider.h"
 #include "DisplaySettings.h"
+#include "FBOProvider.h"
 #include "WallpaperState.h"
 
 namespace WallpaperEngine::Application {

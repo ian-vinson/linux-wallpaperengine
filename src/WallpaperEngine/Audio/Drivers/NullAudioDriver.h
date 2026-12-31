@@ -12,8 +12,8 @@ namespace WallpaperEngine::Audio::Drivers {
 class NullAudioDriver final : public AudioDriver {
 public:
     NullAudioDriver (
-        Application::ApplicationContext& applicationContext, Detectors::AudioPlayingDetector& detector,
-        Recorders::PlaybackRecorder& recorder
+	Application::ApplicationContext& applicationContext, Detectors::AudioPlayingDetector& detector,
+	Recorders::PlaybackRecorder& recorder
     );
 
     /** @inheritdoc */

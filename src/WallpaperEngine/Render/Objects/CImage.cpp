@@ -10,8 +10,8 @@
 #include <ranges>
 #include <sstream>
 
-#include <glm/gtc/matrix_inverse.hpp>
 #include <glm/glm.hpp>
+#include <glm/gtc/matrix_inverse.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/rotate_vector.hpp>
@@ -83,8 +83,8 @@ CImage::CImage (
     m_texcoordCopy (GL_NONE), m_texcoordPass (GL_NONE), m_modelViewProjectionScreen (),
     m_modelViewProjectionPass (glm::mat4 (1.0)), m_modelViewProjectionCopy (), m_modelViewProjectionScreenInverse (),
     m_modelViewProjectionPassInverse (glm::inverse (m_modelViewProjectionPass)), m_modelViewProjectionCopyInverse (),
-    m_modelMatrix (), m_viewProjectionMatrix (), m_image (image), m_skeleton (image.animationLayers), m_layer (layer), m_middle (middle), m_pos (),
-    m_initialized (false) {
+    m_modelMatrix (), m_viewProjectionMatrix (), m_image (image), m_skeleton (image.animationLayers), m_layer (layer),
+    m_middle (middle), m_pos (), m_initialized (false) {
     // register any properties in use on this object
     this->registerProperty ("origin", *image.origin->value);
     this->registerProperty ("scale", *image.scale->value);
@@ -208,9 +208,8 @@ CImage::CImage (
     // build a list of vertices, these might need some change later (or maybe invert the camera)
     // measured: shaders get the corners around the middle of the layer, without its scale and with y up
     const glm::vec2 corner = size / 2.0f;
-    GLfloat sceneSpacePosition[] = { -corner.x, -corner.y, 0.0f, -corner.x, corner.y, 0.0f,
-				     corner.x,	-corner.y, 0.0f, corner.x,  -corner.y, 0.0f,
-				     -corner.x, corner.y,  0.0f, corner.x,  corner.y,  0.0f };
+    GLfloat sceneSpacePosition[] = { -corner.x, -corner.y, 0.0f, -corner.x, corner.y, 0.0f, corner.x, -corner.y, 0.0f,
+				     corner.x,  -corner.y, 0.0f, -corner.x, corner.y, 0.0f, corner.x, corner.y,  0.0f };
 
     float width = 1.0f;
     float height = 1.0f;
@@ -381,8 +380,7 @@ bool CImage::loadPuppetMesh (const glm::vec2& from, const glm::vec2& to) {
     glGenBuffers (1, &this->m_puppetTexCoord);
     glBindBuffer (GL_ARRAY_BUFFER, this->m_puppetTexCoord);
     glBufferData (
-	GL_ARRAY_BUFFER, puppet.texcoords.size () * sizeof (glm::vec2), puppet.texcoords.data (),
-	GL_STATIC_DRAW
+	GL_ARRAY_BUFFER, puppet.texcoords.size () * sizeof (glm::vec2), puppet.texcoords.data (), GL_STATIC_DRAW
     );
 
     // these are for the texture, but the picture that comes out of effects has only the part that's in use
@@ -398,8 +396,7 @@ bool CImage::loadPuppetMesh (const glm::vec2& from, const glm::vec2& to) {
     glGenBuffers (1, &this->m_puppetIndices);
     glBindBuffer (GL_ELEMENT_ARRAY_BUFFER, this->m_puppetIndices);
     glBufferData (
-	GL_ELEMENT_ARRAY_BUFFER, puppet.indices.size () * sizeof (GLushort), puppet.indices.data (),
-	GL_STATIC_DRAW
+	GL_ELEMENT_ARRAY_BUFFER, puppet.indices.size () * sizeof (GLushort), puppet.indices.data (), GL_STATIC_DRAW
     );
 
     sLog.out (
@@ -449,7 +446,10 @@ void CImage::setupPuppetGeometryCallback (Effects::CPass* pass) const {
 	    const GLboolean cullWasEnabled = glIsEnabled (GL_CULL_FACE);
 	    glDisable (GL_CULL_FACE);
 	    glBindBuffer (GL_ELEMENT_ARRAY_BUFFER, this->m_puppetIndices);
-	    glDrawElements (GL_TRIANGLES, static_cast<GLsizei> (this->m_skeleton.getModel ().indices.size ()), GL_UNSIGNED_SHORT, nullptr);
+	    glDrawElements (
+		GL_TRIANGLES, static_cast<GLsizei> (this->m_skeleton.getModel ().indices.size ()), GL_UNSIGNED_SHORT,
+		nullptr
+	    );
 	    if (cullWasEnabled) {
 		glEnable (GL_CULL_FACE);
 	    }
@@ -484,8 +484,8 @@ void CImage::setup () {
     this->m_holdsLayers = this->m_image.model->passthrough && !this->m_image.model->fullscreen
 	&& this->getScene ().getCamera ().isOrthogonal ()
 	&& std::ranges::any_of (this->getScene ().getScene ().objects, [this] (const auto& object) {
-	       return object->parent == this->getId ();
-	   });
+			      return object->parent == this->getId ();
+			  });
     if (this->m_image.model->passthrough && this->m_image.effects.empty () && !this->m_usedByOthers
 	&& !this->m_holdsLayers) {
 	return;
@@ -572,8 +572,8 @@ void CImage::arrangePasses () {
 
     const bool hasEffects = this->m_passes.size () > this->m_basePasses.size ();
     // measured: texts with effects are not added to what's behind them. Modes 8, 11, 13, 30 and 32 work
-    const bool isPlain = this->m_layer != nullptr && hasEffects
-	&& this->m_image.colorBlendMode->value->getInt () == BLEND_ADDITIVE;
+    const bool isPlain
+	= this->m_layer != nullptr && hasEffects && this->m_image.colorBlendMode->value->getInt () == BLEND_ADDITIVE;
 
     // extra render pass if there's any blending to be done
     if (!debug.baseOnly && !isPlain && this->m_image.colorBlendMode->value->getInt () > 0) {
@@ -642,9 +642,10 @@ void CImage::buildBasePasses () {
 	// constructed: CPass's constructor resolves and caches its texture bindings immediately
 	// (setupShaders() -> setupTextureUniforms()), so registering the shadow afterward is too
 	// late -- it would already have resolved and cached the real, unshadowed FBO.
-	const bool readsFullFrameBuffer = std::ranges::any_of (
-	    cur->textures | std::views::values, [] (const std::string& tex) { return tex == "_rt_FullFrameBuffer"; }
-	);
+	const bool readsFullFrameBuffer
+	    = std::ranges::any_of (cur->textures | std::views::values, [] (const std::string& tex) {
+		  return tex == "_rt_FullFrameBuffer";
+	      });
 
 	std::shared_ptr<const CFBO> shadowFBO;
 	if (readsFullFrameBuffer) {
@@ -740,9 +741,7 @@ void CImage::buildEffect (EffectPasses& built) {
 		const auto& config = *this->m_virtualPassess.emplace_back (std::move (virtualPass));
 
 		// build a pass for a copy shader
-		add (new CPass (
-		    *this, fboProvider, config, std::nullopt, std::nullopt, (*curEffect)->target.value ()
-		));
+		add (new CPass (*this, fboProvider, config, std::nullopt, std::nullopt, (*curEffect)->target.value ()));
 	    } else {
 		for (auto& pass : (*curEffect)->material.value ()->passes) {
 		    const auto override = curOverride != endOverride
@@ -752,12 +751,10 @@ void CImage::buildEffect (EffectPasses& built) {
 			? *(*curEffect)->target
 			: std::optional<std::reference_wrapper<std::string>> (std::nullopt);
 
-		    add (
-			new CPass (
-			    *this, fboProvider, *pass, override, (*curEffect)->binds, target, index,
-			    static_cast<int> (std::distance (cur->effect->passes.begin (), curEffect))
-			)
-		    );
+		    add (new CPass (
+			*this, fboProvider, *pass, override, (*curEffect)->binds, target, index,
+			static_cast<int> (std::distance (cur->effect->passes.begin (), curEffect))
+		    ));
 		}
 
 		if (curOverride != endOverride) {
@@ -892,7 +889,8 @@ void CImage::setupPasses () {
 
 	// lights shine on the layer where it is in the scene, also while it's drawn into its own picture
 	const glm::mat4* model = isFirstPass ? &this->m_modelMatrix : &this->m_modelMatrixPass;
-	const glm::mat4* viewProjection = isFirstPass ? &this->m_viewProjectionMatrixCopy : &this->m_viewProjectionMatrix;
+	const glm::mat4* viewProjection
+	    = isFirstPass ? &this->m_viewProjectionMatrixCopy : &this->m_viewProjectionMatrix;
 	pass->setModelMatrix (model);
 	pass->setNormalModelMatrix (&this->m_normalModelMatrix);
 	pass->setViewProjectionMatrix (viewProjection);
@@ -1320,9 +1318,8 @@ void CImage::updateScenePosition (
 void CImage::uploadGeometryBuffers (const glm::vec2& size) {
     // measured: shaders get the corners around the middle of the layer, without its scale and with y up
     const glm::vec2 corner = size / 2.0f;
-    GLfloat sceneSpacePosition[] = { -corner.x, -corner.y, 0.0f, -corner.x, corner.y, 0.0f,
-				     corner.x,	-corner.y, 0.0f, corner.x,  -corner.y, 0.0f,
-				     -corner.x, corner.y,  0.0f, corner.x,  corner.y,  0.0f };
+    GLfloat sceneSpacePosition[] = { -corner.x, -corner.y, 0.0f, -corner.x, corner.y, 0.0f, corner.x, -corner.y, 0.0f,
+				     corner.x,  -corner.y, 0.0f, -corner.x, corner.y, 0.0f, corner.x, corner.y,  0.0f };
 
     float width = 1.0f;
     float height = 1.0f;
@@ -1431,7 +1428,8 @@ void CImage::updateScreenSpacePosition () {
 	);
 	const glm::mat4 turned = glm::translate (
 	    glm::scale (
-		this->flatMatrix (this->getImage (), perspective), glm::vec3 (divide (transform.scale.x), divide (transform.scale.y), 1.0f)
+		this->flatMatrix (this->getImage (), perspective),
+		glm::vec3 (divide (transform.scale.x), divide (transform.scale.y), 1.0f)
 	    ),
 	    -origin
 	);
@@ -1450,7 +1448,8 @@ void CImage::updateScreenSpacePosition () {
     if (this->isInSpace ()) {
 	rotModel = this->worldMatrix (this->getImage ()) * flip;
     } else if (!this->getImage ().model->fullscreen) {
-	rotModel = glm::translate (glm::mat4 (1.0f), glm::vec3 (this->parallaxShift (this->getImage ()), 0.0f)) * rotModel;
+	rotModel
+	    = glm::translate (glm::mat4 (1.0f), glm::vec3 (this->parallaxShift (this->getImage ()), 0.0f)) * rotModel;
     }
 
     glm::mat4 viewProjection;
@@ -1461,8 +1460,7 @@ void CImage::updateScreenSpacePosition () {
     } else if (perspective) {
 	viewProjection = this->getScene ().getCamera ().getPerspectiveView ();
     } else {
-	viewProjection
-	    = this->getScene ().getCamera ().getProjection () * this->getScene ().getCamera ().getLookAt ();
+	viewProjection = this->getScene ().getCamera ().getProjection () * this->getScene ().getCamera ().getLookAt ();
     }
     const glm::mat4 mvp = viewProjection * rotModel;
     this->m_modelViewProjectionScreen = mvp;
@@ -1471,7 +1469,9 @@ void CImage::updateScreenSpacePosition () {
     const glm::vec3 corner (this->getScene ().getWidth () / 2.0f, this->getScene ().getHeight () / 2.0f, 0.0f);
     const glm::mat4 toCorner = this->isInSpace () ? glm::mat4 (1.0f) : glm::translate (glm::mat4 (1.0f), corner) * flip;
     const glm::vec3 half (glm::max (this->m_size, glm::vec2 (0.001f)) / 2.0f, 1.0f);
-    const glm::vec3 scale ((this->m_pos.z - this->m_pos.x) / 2.0f / half.x, (this->m_pos.y - this->m_pos.w) / 2.0f / half.y, 1.0f);
+    const glm::vec3 scale (
+	(this->m_pos.z - this->m_pos.x) / 2.0f / half.x, (this->m_pos.y - this->m_pos.w) / 2.0f / half.y, 1.0f
+    );
     const glm::mat4 place = rotModel * glm::translate (glm::mat4 (1.0f), this->m_sceneCenter) * flip
 	* glm::scale (glm::mat4 (1.0f), scale);
 
@@ -1490,7 +1490,8 @@ void CImage::updateScreenSpacePosition () {
     // a layer without any width or height can't be seen, but others can use its picture
     if (glm::determinant (this->m_effectMatrices.layer) != 0.0f) {
 	// the picture of the layer is as large as the layer, passes in between go from -1 to 1
-	this->m_modelMatrix = this->m_effectMatrices.pass * glm::ortho<float> (0.0f, this->m_size.x, 0.0f, this->m_size.y, 1.0f, -1.0f);
+	this->m_modelMatrix
+	    = this->m_effectMatrices.pass * glm::ortho<float> (0.0f, this->m_size.x, 0.0f, this->m_size.y, 1.0f, -1.0f);
 	this->m_normalModelMatrix = glm::inverseTranspose (glm::mat3 (this->m_effectMatrices.layer));
     }
 

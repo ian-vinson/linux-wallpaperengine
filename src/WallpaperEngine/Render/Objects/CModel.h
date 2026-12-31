@@ -19,8 +19,8 @@ using namespace WallpaperEngine::Data::Model;
 namespace WallpaperEngine::Render::Objects {
 
 // Renders a 3D model: real mesh geometry with a full 3D transform, viewed through the scene's camera. Each part of it
-// has its own CPass with its own material, there is no chain of effects like CImage has. The shader moves the vertices of
-// models with bones.
+// has its own CPass with its own material, there is no chain of effects like CImage has. The shader moves the vertices
+// of models with bones.
 class CModel final : public CRenderable, public Scripting::ScriptableObject {
     friend CObject;
 

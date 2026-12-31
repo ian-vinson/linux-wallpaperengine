@@ -14,7 +14,7 @@ extern float g_TimeLast;
 
 CCamera::CCamera (Wallpapers::CScene& scene, const Data::Model::CameraObject& camera) :
     CObject (scene, camera), ScriptableObject (scene, camera), m_camera (camera),
-    m_paths (camera.paths, std::random_device {} ()) {
+    m_paths (camera.paths, std::random_device {}()) {
     this->registerProperty ("zoom", *camera.zoom->value);
     this->registerProperty ("fov", *camera.fov->value);
 }

@@ -80,8 +80,8 @@ CText::CText (Wallpapers::CScene& scene, const Text& text) :
     this->registerProperty ("visible", *text.visible->value);
 
     // a text like "1, 2" was read as a vector, and an empty one can be nothing at all
-    if (auto& value = *text.text->value; value.getScriptSource ().has_value ()
-	&& value.getType () != DynamicValue::String) {
+    if (auto& value = *text.text->value;
+	value.getScriptSource ().has_value () && value.getType () != DynamicValue::String) {
 	value.update (value.getSourceText ().value_or (value.getString ()), DynamicValue::UpdateSource::Initialization);
     }
     this->registerProperty ("text", *text.text->value);
@@ -149,7 +149,8 @@ void CText::loadFont (const std::string& font) {
     }
 
     // measured: the real program takes Arial for fonts it can't find
-    const auto name = font.starts_with (SYSTEM_FONT) ? SYSTEM_FONTS.find (font.substr (SYSTEM_FONT.size ())) : SYSTEM_FONTS.end ();
+    const auto name
+	= font.starts_with (SYSTEM_FONT) ? SYSTEM_FONTS.find (font.substr (SYSTEM_FONT.size ())) : SYSTEM_FONTS.end ();
     try {
 	m_layout = std::make_unique<TextLayout> (name != SYSTEM_FONTS.end () ? name->second : "Arial");
     } catch (const std::exception& e) {
@@ -159,7 +160,8 @@ void CText::loadFont (const std::string& font) {
 
 std::string CText::readText () const {
     const auto& value = *m_text.text->value;
-    return value.getType () == DynamicValue::String ? value.getString () : value.getSourceText ().value_or (value.getString ());
+    return value.getType () == DynamicValue::String ? value.getString ()
+						    : value.getSourceText ().value_or (value.getString ());
 }
 
 TextStyle CText::readStyle () const {
@@ -172,7 +174,8 @@ TextStyle CText::readStyle () const {
 	.ellipsis = m_text.ellipsis->value->getBool (),
 	.justify = m_text.blockAlign->value->getBool (),
 	// measured: never less than a pixel
-	.outline = m_text.outline->value->getBool () ? std::max (1.0f, m_text.outlineThickness->value->getFloat ()) : 0.0f,
+	.outline
+	= m_text.outline->value->getBool () ? std::max (1.0f, m_text.outlineThickness->value->getFloat ()) : 0.0f,
     };
 }
 
@@ -316,8 +319,12 @@ glm::vec2 CText::findCorner () const {
     const auto& vertical = this->findProperty ("verticalalign")->getString ();
     // measured: what is below the last baseline doesn't count for the middle
     return {
-	horizontal == "left" ? 0.0f : horizontal == "right" ? -m_size.x : m_size.x / -2.0f,
-	vertical == "top" ? 0.0f : vertical == "bottom" ? -m_size.y : (m_size.y - m_below) / -2.0f,
+	horizontal == "left"        ? 0.0f
+	    : horizontal == "right" ? -m_size.x
+				    : m_size.x / -2.0f,
+	vertical == "top"          ? 0.0f
+	    : vertical == "bottom" ? -m_size.y
+				   : (m_size.y - m_below) / -2.0f,
     };
 }
 
@@ -331,9 +338,8 @@ void CText::render () {
 	this->updateImage ();
 	if (m_image->hasBackdrop ()) {
 	    m_image->setBackColor (
-		hasBackground
-		    ? glm::vec4 (m_text.backgroundColor->value->getVec3 (), m_text.alpha->value->getFloat ())
-		    : glm::vec4 (0.0f)
+		hasBackground ? glm::vec4 (m_text.backgroundColor->value->getVec3 (), m_text.alpha->value->getFloat ())
+			      : glm::vec4 (0.0f)
 	    );
 	}
 	if (!shown || m_image->showsBackdrop () || !hasBackground) {
@@ -397,7 +403,9 @@ void CText::render () {
     const auto to = from + m_size;
     if (hasBackground) {
 	const auto padding = this->readPadding ();
-	this->drawQuad (from - padding, to + padding, glm::vec4 (m_text.backgroundColor->value->getVec3 (), alpha), true);
+	this->drawQuad (
+	    from - padding, to + padding, glm::vec4 (m_text.backgroundColor->value->getVec3 (), alpha), true
+	);
     }
     if (m_image == nullptr) {
 	const glm::vec3 letters = this->isOutlined () ? glm::vec3 (1.0f) : glm::vec3 (color);

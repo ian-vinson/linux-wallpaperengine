@@ -109,7 +109,8 @@ void accessor (
     JS_FreeAtom (ctx, atom);
 }
 
-JSValue bound_get_animation (JSContext* ctx, JSValueConst, int argc, JSValueConst* argv, int isMaterial, JSValueConst* bound) {
+JSValue
+bound_get_animation (JSContext* ctx, JSValueConst, int argc, JSValueConst* argv, int isMaterial, JSValueConst* bound) {
     return WallpaperEngine::Scripting::Adapters::find_timeline (
 	ctx, bound[BoundLayer], argc, argv,
 	{ .effect = JS_VALUE_GET_INT (bound[BoundEffect]),
@@ -132,9 +133,10 @@ JSValue effect_get_material (JSContext* ctx, JSValueConst, int argc, JSValueCons
 
     auto* object = ScriptableObjectAdapter::extract (bound[BoundLayer]);
     return JS_DupValue (
-	ctx, object->getScene ().getScriptEngine ().getPart (
-		 { .object = object, .effect = JS_VALUE_GET_INT (bound[BoundEffect]), .material = index }
-	     )
+	ctx,
+	object->getScene ().getScriptEngine ().getPart (
+	    { .object = object, .effect = JS_VALUE_GET_INT (bound[BoundEffect]), .material = index }
+	)
     );
 }
 
@@ -143,9 +145,8 @@ JSValue effect_get_material_count (JSContext* ctx, JSValueConst, int, JSValueCon
     return JS_NewUint32 (ctx, effect != nullptr ? static_cast<uint32_t> (effect->effect->passes.size ()) : 0);
 }
 
-JSValue effect_set_material_property (
-    JSContext* ctx, JSValueConst, int argc, JSValueConst* argv, int, JSValueConst* bound
-) {
+JSValue
+effect_set_material_property (JSContext* ctx, JSValueConst, int argc, JSValueConst* argv, int, JSValueConst* bound) {
     const auto* effect = boundEffect (bound);
     const char* name = argc > 1 ? JS_ToCString (ctx, argv[0]) : nullptr;
     JSValue result = JS_UNDEFINED;
@@ -161,12 +162,16 @@ JSValue effect_set_material_property (
 }
 }
 
-JSValue WallpaperEngine::Scripting::Adapters::layer_get_effect_count (JSContext* ctx, JSValueConst this_val, int, JSValueConst*) {
+JSValue WallpaperEngine::Scripting::Adapters::layer_get_effect_count (
+    JSContext* ctx, JSValueConst this_val, int, JSValueConst*
+) {
     const auto* effects = effectsOf (this_val);
     return JS_NewUint32 (ctx, effects != nullptr ? static_cast<uint32_t> (effects->size ()) : 0);
 }
 
-JSValue WallpaperEngine::Scripting::Adapters::layer_get_effect (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
+JSValue WallpaperEngine::Scripting::Adapters::layer_get_effect (
+    JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv
+) {
     const auto* effects = effectsOf (this_val);
     if (effects == nullptr || argc < 1) {
 	return JS_NULL;
@@ -218,9 +223,7 @@ JSValue WallpaperEngine::Scripting::Adapters::create_material (
     if (effect != nullptr && static_cast<size_t> (index) < effect->passOverrides.size ()) {
 	for (const auto& [name, setting] : effect->passOverrides[index]->constants) {
 	    const JSValue text = JS_NewString (ctx, name.c_str ());
-	    accessor (
-		ctx, material, name.c_str (), constant_get, constant_set, { bound[0], bound[1], bound[2], text }
-	    );
+	    accessor (ctx, material, name.c_str (), constant_get, constant_set, { bound[0], bound[1], bound[2], text });
 	    JS_FreeValue (ctx, text);
 	}
     }

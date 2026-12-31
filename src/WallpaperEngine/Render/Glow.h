@@ -10,7 +10,8 @@
 namespace WallpaperEngine::Render {
 class CFBO;
 
-/** Bright things shine on everything around them: the bloom of a scene, and another one for what is brighter than white */
+/** Bright things shine on everything around them: the bloom of a scene, and another one for what is brighter than white
+ */
 class Glow final {
 public:
     struct Settings {
@@ -41,7 +42,8 @@ public:
      */
     void draw (const Settings& settings, const CFBO& scene, const glm::ivec2& screen);
     /** Adds the bloom of other scenes, only these three settings count */
-    void drawPlain (float strength, float threshold, const glm::vec3& tint, const CFBO& scene, const glm::ivec2& screen);
+    void
+    drawPlain (float strength, float threshold, const glm::vec3& tint, const CFBO& scene, const glm::ivec2& screen);
 
 private:
     struct Level {

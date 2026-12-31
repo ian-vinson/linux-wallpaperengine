@@ -38,8 +38,12 @@ CWeb::CWeb (
     // Without this, CreateBrowserSync triggers GetViewRect and receives 16×17 — the wrong size.
     const int outputWidth = context.getOutput ().getFullWidth ();
     const int outputHeight = context.getOutput ().getFullHeight ();
-    if (outputWidth > 0) this->m_width = outputWidth;
-    if (outputHeight > 0) this->m_height = outputHeight;
+    if (outputWidth > 0) {
+	this->m_width = outputWidth;
+    }
+    if (outputHeight > 0) {
+	this->m_height = outputHeight;
+    }
 
     // setup framebuffers
     this->setupFramebuffers ();
@@ -57,8 +61,10 @@ CWeb::CWeb (
     // use the custom scheme for the wallpaper's files
     const std::string htmlURL = WPSchemeHandlerFactory::generateSchemeName (this->getWeb ().project.workshopId)
 	+ "://root/" + this->getWeb ().filename;
-    this->m_browser
-	= CefBrowserHost::CreateBrowserSync (window_info, this->m_client, htmlURL, browserSettings, nullptr, browserContext.storageFor (this->getWeb ().project));
+    this->m_browser = CefBrowserHost::CreateBrowserSync (
+	window_info, this->m_client, htmlURL, browserSettings, nullptr,
+	browserContext.storageFor (this->getWeb ().project)
+    );
 
     const auto media = [this] (const Media::MediaSource::MediaInfo&) { this->m_mediaChanged = true; };
     this->m_removeMediaListener = context.getMediaSource ().addMetadataListener (media);
@@ -116,8 +122,8 @@ void CWeb::send (const std::string& name, const nlohmann::json& argument) {
 
 /** What an option of type "directory" stands for: the files in it that the page can show */
 static nlohmann::json filesIn (const std::string& folder, const std::string& type) {
-    static const std::set<std::string> images = { ".jpg", ".jpeg", ".jfif", ".png", ".gif",
-						 ".bmp", ".webp", ".svg",  ".avif" };
+    static const std::set<std::string> images
+	= { ".jpg", ".jpeg", ".jfif", ".png", ".gif", ".bmp", ".webp", ".svg", ".avif" };
     static const std::set<std::string> videos = { ".webm", ".mp4", ".ogv", ".ogg", ".m4v" };
     constexpr std::size_t MAX_FILES = 5000;
     std::vector<std::string> files;
@@ -126,7 +132,8 @@ static nlohmann::json filesIn (const std::string& folder, const std::string& typ
     for (auto it = std::filesystem::recursive_directory_iterator (
 	     folder, std::filesystem::directory_options::skip_permission_denied, error
 	 );
-	 !error && it != std::filesystem::recursive_directory_iterator () && files.size () < MAX_FILES; it.increment (error)) {
+	 !error && it != std::filesystem::recursive_directory_iterator () && files.size () < MAX_FILES;
+	 it.increment (error)) {
 	std::string extension = it->path ().extension ().string ();
 	std::ranges::transform (extension, extension.begin (), [] (const unsigned char c) { return std::tolower (c); });
 
@@ -315,8 +322,7 @@ void CWeb::updateMouse (const glm::ivec4& viewport) {
     CefMouseEvent evt;
     // Set mouse current position. Maybe clamps are not needed
     // Convert from OpenGL coordinates (Y=0 at bottom) to CEF coordinates (Y=0 at top)
-    const glm::dvec2 screen
-	= { (position.x - viewport.x) / viewport.z, 1.0 - (position.y - viewport.y) / viewport.w };
+    const glm::dvec2 screen = { (position.x - viewport.x) / viewport.z, 1.0 - (position.y - viewport.y) / viewport.w };
     // the page may be moved, zoomed or flipped
     const auto page = this->getState ().toWallpaper (glm::clamp (screen, 0.0, 1.0));
 

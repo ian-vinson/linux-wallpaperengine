@@ -21,8 +21,8 @@ CWallpaper::CWallpaper (
     const float& offsetY, const float& contrast, const float& saturation, const glm::vec3& borderColour
 ) :
     ContextAware (context), FBOProvider (nullptr), m_wallpaperData (wallpaperData), m_audioContext (audioContext),
-    m_state (scalingMode, clampMode, offsetX, offsetY), m_ownScaling (scalingMode), m_contrast (contrast), m_saturation (saturation),
-    m_borderColour (borderColour) {
+    m_state (scalingMode, clampMode, offsetX, offsetY), m_ownScaling (scalingMode), m_contrast (contrast),
+    m_saturation (saturation), m_borderColour (borderColour) {
     // generate the VAO to stop opengl from complaining
     glGenVertexArrays (1, &this->m_vaoBuffer);
     glBindVertexArray (this->m_vaoBuffer);
@@ -235,7 +235,8 @@ void CWallpaper::updateUVs (const glm::ivec4& viewport, const bool vflip) {
 
 glm::ivec2 CWallpaper::getSizeOnScreen () const {
     const auto uvs = this->m_state.getTextureUVs ();
-    const glm::vec2 part = glm::abs (glm::vec2 (uvs.uend - uvs.ustart, uvs.vend - uvs.vstart)) * this->m_display.placement.zoom;
+    const glm::vec2 part
+	= glm::abs (glm::vec2 (uvs.uend - uvs.ustart, uvs.vend - uvs.vstart)) * this->m_display.placement.zoom;
     const glm::vec2 viewport (this->m_state.getViewportWidth (), this->m_state.getViewportHeight ());
 
     if (part.x <= 0.0f || part.y <= 0.0f || viewport.x < 1.0f || viewport.y < 1.0f) {

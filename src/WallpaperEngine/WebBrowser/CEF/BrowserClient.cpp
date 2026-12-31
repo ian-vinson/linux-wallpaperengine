@@ -21,7 +21,7 @@ CefRefPtr<CefLoadHandler> BrowserClient::GetLoadHandler () { return this; }
 
 void BrowserClient::OnLoadEnd (CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int httpStatusCode) {
     if (frame->IsMain ()) {
-        m_pageLoaded = true;
+	m_pageLoaded = true;
     }
 }
 
@@ -34,7 +34,8 @@ bool BrowserClient::OnBeforeBrowse (
     const std::string url = request->GetURL ();
 
     if (!frame->IsMain ()) {
-	// some wallpapers are nothing but a page of the internet inside of theirs. Clicks don't lead away in there either
+	// some wallpapers are nothing but a page of the internet inside of theirs. Clicks don't lead away in there
+	// either
 	return user_gesture || url.starts_with ("file:");
     }
     if (this->m_page.empty ()) {
@@ -73,15 +74,15 @@ std::optional<std::filesystem::path> BrowserClient::allowedFile (const std::stri
 
     std::error_code error;
     // links and ".." must not lead anywhere else
-    const auto file = std::filesystem::canonical (
-	WPSchemeHandler::decodePath (CefString (&parts.path).ToString ()), error
-    );
+    const auto file
+	= std::filesystem::canonical (WPSchemeHandler::decodePath (CefString (&parts.path).ToString ()), error);
     const std::lock_guard lock (this->m_allowedMutex);
 
-    const bool allowed = !error && std::ranges::any_of (this->m_allowed | std::views::values, [&file] (const auto& path) {
-	// the file itself, or one somewhere in the folder
-	return std::ranges::mismatch (path, file).in1 == path.end ();
-    });
+    const bool allowed
+	= !error && std::ranges::any_of (this->m_allowed | std::views::values, [&file] (const auto& path) {
+	      // the file itself, or one somewhere in the folder
+	      return std::ranges::mismatch (path, file).in1 == path.end ();
+	  });
 
     return allowed ? std::optional (file) : std::nullopt;
 }

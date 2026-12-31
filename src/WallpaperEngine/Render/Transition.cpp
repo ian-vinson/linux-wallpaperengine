@@ -20,84 +20,84 @@ namespace WallpaperEngine::Render {
 using Shaders::HlslStage;
 
 namespace {
-constexpr size_t EFFECT_BRICKS = 16;
-constexpr size_t EFFECT_GLASS = 23;
-constexpr std::chrono::milliseconds LONGEST { 10000 };
-constexpr size_t GLASS_PIECES = 90;
-constexpr float GLASS_THICKNESS = 0.02f;
-/** How far away the screen is, for things that turn in space. It's 2 high */
-constexpr float CAMERA_DISTANCE = 2.0f;
+    constexpr size_t EFFECT_BRICKS = 16;
+    constexpr size_t EFFECT_GLASS = 23;
+    constexpr std::chrono::milliseconds LONGEST { 10000 };
+    constexpr size_t GLASS_PIECES = 90;
+    constexpr float GLASS_THICKNESS = 0.02f;
+    /** How far away the screen is, for things that turn in space. It's 2 high */
+    constexpr float CAMERA_DISTANCE = 2.0f;
 
-GLuint makeTexture (const glm::ivec2& size, const GLint filter) {
-    GLuint texture = 0;
-    glGenTextures (1, &texture);
-    glBindTexture (GL_TEXTURE_2D, texture);
-    glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA8, size.x, size.y, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    return texture;
-}
+    GLuint makeTexture (const glm::ivec2& size, const GLint filter) {
+	GLuint texture = 0;
+	glGenTextures (1, &texture);
+	glBindTexture (GL_TEXTURE_2D, texture);
+	glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA8, size.x, size.y, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	return texture;
+    }
 
-GLuint makeFramebuffer (const GLuint texture) {
-    GLuint framebuffer = 0;
-    glGenFramebuffers (1, &framebuffer);
-    glBindFramebuffer (GL_FRAMEBUFFER, framebuffer);
-    glFramebufferTexture2D (GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
-    return framebuffer;
-}
+    GLuint makeFramebuffer (const GLuint texture) {
+	GLuint framebuffer = 0;
+	glGenFramebuffers (1, &framebuffer);
+	glBindFramebuffer (GL_FRAMEBUFFER, framebuffer);
+	glFramebufferTexture2D (GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+	return framebuffer;
+    }
 
-void attachShader (const GLuint program, const GLenum type, const std::string& source) {
-    const GLuint shader = glCreateShader (type);
-    const char* text = source.c_str ();
-    glShaderSource (shader, 1, &text, nullptr);
-    glCompileShader (shader);
+    void attachShader (const GLuint program, const GLenum type, const std::string& source) {
+	const GLuint shader = glCreateShader (type);
+	const char* text = source.c_str ();
+	glShaderSource (shader, 1, &text, nullptr);
+	glCompileShader (shader);
 
-    GLint compiled = GL_FALSE;
-    glGetShaderiv (shader, GL_COMPILE_STATUS, &compiled);
-    if (compiled == GL_FALSE) {
-	std::array<char, 1024> log {};
-	glGetShaderInfoLog (shader, log.size () - 1, nullptr, log.data ());
+	GLint compiled = GL_FALSE;
+	glGetShaderiv (shader, GL_COMPILE_STATUS, &compiled);
+	if (compiled == GL_FALSE) {
+	    std::array<char, 1024> log {};
+	    glGetShaderInfoLog (shader, log.size () - 1, nullptr, log.data ());
+	    glDeleteShader (shader);
+	    throw std::runtime_error (std::string ("Cannot compile the transition: ") + log.data ());
+	}
+
+	// it goes together with the program
+	glAttachShader (program, shader);
 	glDeleteShader (shader);
-	throw std::runtime_error (std::string ("Cannot compile the transition: ") + log.data ());
     }
 
-    // it goes together with the program
-    glAttachShader (program, shader);
-    glDeleteShader (shader);
-}
+    void linkProgram (const GLuint program) {
+	glLinkProgram (program);
 
-void linkProgram (const GLuint program) {
-    glLinkProgram (program);
-
-    GLint linked = GL_FALSE;
-    glGetProgramiv (program, GL_LINK_STATUS, &linked);
-    if (linked == GL_FALSE) {
-	std::array<char, 1024> log {};
-	glGetProgramInfoLog (program, log.size () - 1, nullptr, log.data ());
-	throw std::runtime_error (std::string ("Cannot link the transition: ") + log.data ());
-    }
-}
-
-/** The part of a convex shape that's on the side of the line the normal points away from */
-std::vector<glm::vec2> cut (const std::vector<glm::vec2>& shape, const glm::vec2& point, const glm::vec2& normal) {
-    std::vector<glm::vec2> result;
-    for (size_t i = 0; i < shape.size (); i++) {
-	const auto& a = shape[i];
-	const auto& b = shape[(i + 1) % shape.size ()];
-	const float distanceA = glm::dot (a - point, normal);
-	const float distanceB = glm::dot (b - point, normal);
-
-	if (distanceA <= 0.0f) {
-	    result.push_back (a);
-	}
-	if ((distanceA < 0.0f && distanceB > 0.0f) || (distanceA > 0.0f && distanceB < 0.0f)) {
-	    result.push_back (glm::mix (a, b, distanceA / (distanceA - distanceB)));
+	GLint linked = GL_FALSE;
+	glGetProgramiv (program, GL_LINK_STATUS, &linked);
+	if (linked == GL_FALSE) {
+	    std::array<char, 1024> log {};
+	    glGetProgramInfoLog (program, log.size () - 1, nullptr, log.data ());
+	    throw std::runtime_error (std::string ("Cannot link the transition: ") + log.data ());
 	}
     }
-    return result;
-}
+
+    /** The part of a convex shape that's on the side of the line the normal points away from */
+    std::vector<glm::vec2> cut (const std::vector<glm::vec2>& shape, const glm::vec2& point, const glm::vec2& normal) {
+	std::vector<glm::vec2> result;
+	for (size_t i = 0; i < shape.size (); i++) {
+	    const auto& a = shape[i];
+	    const auto& b = shape[(i + 1) % shape.size ()];
+	    const float distanceA = glm::dot (a - point, normal);
+	    const float distanceB = glm::dot (b - point, normal);
+
+	    if (distanceA <= 0.0f) {
+		result.push_back (a);
+	    }
+	    if ((distanceA < 0.0f && distanceB > 0.0f) || (distanceA > 0.0f && distanceB < 0.0f)) {
+		result.push_back (glm::mix (a, b, distanceA / (distanceA - distanceB)));
+	    }
+	}
+	return result;
+    }
 } // namespace
 
 std::optional<Transition::Settings> Transition::Settings::parse (const nlohmann::json& request) {
@@ -164,8 +164,7 @@ Transition::~Transition () { this->release (); }
 
 void Transition::release () {
     const std::array textures = { this->m_drawn, this->m_picture, this->m_pieces };
-    const std::array framebuffers
-	= { this->m_drawnFramebuffer, this->m_pictureFramebuffer, this->m_piecesFramebuffer };
+    const std::array framebuffers = { this->m_drawnFramebuffer, this->m_pictureFramebuffer, this->m_piecesFramebuffer };
 
     glDeleteTextures (textures.size (), textures.data ());
     glDeleteFramebuffers (framebuffers.size (), framebuffers.data ());
@@ -330,8 +329,7 @@ std::vector<Transition::Vertex> Transition::breakGlass (const uint32_t seed, con
 
     std::vector<Vertex> result;
     for (const auto& point : points) {
-	std::vector<glm::vec2> shape
-	    = { -stretch, { stretch.x, -stretch.y }, stretch, { -stretch.x, stretch.y } };
+	std::vector<glm::vec2> shape = { -stretch, { stretch.x, -stretch.y }, stretch, { -stretch.x, stretch.y } };
 	for (const auto& other : points) {
 	    if (other != point) {
 		shape = cut (shape, (point + other) * 0.5f, other - point);
@@ -396,7 +394,8 @@ void Transition::takePicture () {
 }
 
 bool Transition::isOver () const {
-    return this->m_start.has_value () && std::chrono::steady_clock::now () - *this->m_start >= this->m_settings.duration;
+    return this->m_start.has_value ()
+	&& std::chrono::steady_clock::now () - *this->m_start >= this->m_settings.duration;
 }
 
 void Transition::render (const GLuint framebuffer, const glm::ivec4& viewport) {

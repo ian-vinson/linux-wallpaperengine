@@ -43,11 +43,12 @@ nlohmann::json JsonPrinter::printWallpaper (const Wallpaper& wallpaper) {
 }
 
 nlohmann::json JsonPrinter::printObject (const Object& object) {
-    nlohmann::json result = { { "id", object.id },
-			      { "name", object.name },
-			      { "dependencies", object.dependencies },
-			      { "parent", object.parent.has_value () ? nlohmann::json (object.parent.value ())
-									: nlohmann::json (nullptr) } };
+    nlohmann::json result
+	= { { "id", object.id },
+	    { "name", object.name },
+	    { "dependencies", object.dependencies },
+	    { "parent",
+	      object.parent.has_value () ? nlohmann::json (object.parent.value ()) : nlohmann::json (nullptr) } };
 
     if (object.is<Image> ()) {
 	result["type"] = "image";
@@ -98,9 +99,9 @@ nlohmann::json JsonPrinter::printCameraObject (const CameraObject& camera) {
 }
 
 nlohmann::json JsonPrinter::printModel (const ModelStruct& model) {
-    nlohmann::json result = { { "filename", model.filename },      { "autosize", model.autosize },
-			      { "passthrough", model.passthrough }, { "fullscreen", model.fullscreen },
-			      { "nopadding", model.nopadding },     { "solidlayer", model.solidlayer } };
+    nlohmann::json result
+	= { { "filename", model.filename },     { "autosize", model.autosize },   { "passthrough", model.passthrough },
+	    { "fullscreen", model.fullscreen }, { "nopadding", model.nopadding }, { "solidlayer", model.solidlayer } };
 
     if (model.width.has_value ()) {
 	result["width"] = model.width.value ();
@@ -178,9 +179,12 @@ nlohmann::json JsonPrinter::printEffect (const Effect& effect) {
 	fbos.push_back (this->printFBO (*fbo));
     }
 
-    return { { "name", effect.name },   { "description", effect.description },
-	     { "group", effect.group }, { "preview", effect.preview },
-	     { "dependencies", effect.dependencies }, { "passes", passes },
+    return { { "name", effect.name },
+	     { "description", effect.description },
+	     { "group", effect.group },
+	     { "preview", effect.preview },
+	     { "dependencies", effect.dependencies },
+	     { "passes", passes },
 	     { "fbos", fbos } };
 }
 

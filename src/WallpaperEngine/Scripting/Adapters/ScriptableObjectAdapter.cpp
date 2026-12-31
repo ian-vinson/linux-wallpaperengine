@@ -6,11 +6,11 @@
 #include "WallpaperEngine/Data/Model/DynamicValue.h"
 #include "WallpaperEngine/Data/Model/Object.h"
 #include "WallpaperEngine/Render/Objects/CImage.h"
-#include "WallpaperEngine/Render/Objects/Skeleton.h"
 #include "WallpaperEngine/Render/Objects/CModel.h"
 #include "WallpaperEngine/Render/Objects/CParticle.h"
 #include "WallpaperEngine/Render/Objects/CSound.h"
 #include "WallpaperEngine/Render/Objects/CText.h"
+#include "WallpaperEngine/Render/Objects/Skeleton.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
 #include "WallpaperEngine/Scripting/ScriptEngine.h"
 #include "WallpaperEngine/Scripting/ScriptableObject.h"
@@ -41,12 +41,12 @@ constexpr int Placed = ImageLayer | TextLayer | ParticleLayer | ModelLayer | Oth
 constexpr int Any = Placed | SoundLayer;
 
 LayerKind kindOf (const ScriptableObject& object) {
-    return object.is<CImage> () ? ImageLayer
-	: object.is<CText> ()	? TextLayer
+    return object.is<CImage> ()   ? ImageLayer
+	: object.is<CText> ()     ? TextLayer
 	: object.is<CParticle> () ? ParticleLayer
-	: object.is<CSound> ()	? SoundLayer
-	: object.is<CModel> ()	? ModelLayer
-				: OtherLayer;
+	: object.is<CSound> ()    ? SoundLayer
+	: object.is<CModel> ()    ? ModelLayer
+				  : OtherLayer;
 }
 
 LayerContainer* containerOf (JSValueConst value) {
@@ -62,7 +62,8 @@ struct Property {
     int kinds;
 };
 
-// measured in the real program: anything else is undefined, and what a script writes there stays with the layer's object
+// measured in the real program: anything else is undefined, and what a script writes there stays with the layer's
+// object
 constexpr Property PROPERTIES[] = {
     { "name", Any },
     { "origin", Any },
@@ -176,7 +177,8 @@ std::string attachmentName (JSContext* ctx, const ScriptableObject& object, JSVa
 	int index = -1;
 	JS_ToInt32 (ctx, &index, value);
 	const auto* skeleton = object.getSkeleton ();
-	return skeleton != nullptr && index >= 0 && static_cast<size_t> (index) < skeleton->getModel ().attachments.size ()
+	return skeleton != nullptr && index >= 0
+		&& static_cast<size_t> (index) < skeleton->getModel ().attachments.size ()
 	    ? skeleton->getModel ().attachments[index].name
 	    : "";
     }
@@ -199,15 +201,15 @@ JSValue layer_set_parent (JSContext* ctx, JSValueConst self, int argc, JSValueCo
     const auto* parent = argc > 0 ? containerOf (self)->engine.getSceneObject ().findLayer (argv[0]) : nullptr;
     const bool named = argc > 1 && (JS_IsString (argv[1]) || JS_IsNumber (argv[1]));
     const std::string attachment = named && parent != nullptr ? attachmentName (ctx, *parent, argv[1]) : "";
-    const bool attached = parent != nullptr && named
-	&& (JS_IsNumber (argv[1]) || parent->attachmentMatrix (attachment).has_value ());
+    const bool attached
+	= parent != nullptr && named && (JS_IsNumber (argv[1]) || parent->attachmentMatrix (attachment).has_value ());
     const int last = argc > 2 || named ? 2 : 1;
     const bool stay = argc > last && JS_ToBool (ctx, argv[last]) > 0;
 
     try {
 	object->setParent (
 	    parent, attached ? attachment : "",
-	    !stay	 ? ScriptableObject::Move::KeepValues
+	    !stay          ? ScriptableObject::Move::KeepValues
 		: attached ? ScriptableObject::Move::ToParent
 			   : ScriptableObject::Move::KeepPlace
 	);
@@ -257,10 +259,11 @@ JSValue layer_get_bone (JSContext* ctx, JSValueConst self, int argc, JSValueCons
     if (found) {
 	const auto bones = skeleton->getBones ();
 	result = what == BoneTransform ? object->getTransformMatrix () * bones[index]
-	    : parent >= 0	       ? glm::inverse (bones[parent]) * bones[index]
+	    : parent >= 0              ? glm::inverse (bones[parent]) * bones[index]
 				       : bones[index];
     }
-    return what == LocalBoneOrigin ? adapters.vec3->instantiate (DynamicValue (glm::vec3 (result[3]))) : adapters.mat4->wrap (result);
+    return what == LocalBoneOrigin ? adapters.vec3->instantiate (DynamicValue (glm::vec3 (result[3])))
+				   : adapters.mat4->wrap (result);
 }
 
 enum AttachmentValue { AttachmentIndex, AttachmentMatrix, AttachmentOrigin, AttachmentAngles };
@@ -278,14 +281,16 @@ JSValue layer_get_attachment (JSContext* ctx, JSValueConst self, int argc, JSVal
 	int index = -1;
 	if (object->getSkeleton () != nullptr && argc > 0 && JS_IsString (argv[0])) {
 	    const auto& attachments = object->getSkeleton ()->getModel ().attachments;
-	    const auto match = std::ranges::find (attachments, name, &WallpaperEngine::Data::Parsers::PuppetAttachment::name);
+	    const auto match
+		= std::ranges::find (attachments, name, &WallpaperEngine::Data::Parsers::PuppetAttachment::name);
 	    index = match != attachments.end () ? static_cast<int> (match - attachments.begin ()) : -1;
 	}
 	return JS_NewInt32 (ctx, index);
     }
 
     // measured in the real program: it's the layer itself if there is no such point
-    const glm::mat4 result = object->getTransformMatrix () * object->attachmentMatrix (name).value_or (glm::mat4 (1.0f));
+    const glm::mat4 result
+	= object->getTransformMatrix () * object->attachmentMatrix (name).value_or (glm::mat4 (1.0f));
     const auto& adapters = containerOf (self)->engine.getAdapters ();
 
     if (what == AttachmentMatrix) {
@@ -518,7 +523,9 @@ JSValue ScriptableObjectAdapter::getPrototype (const ScriptableObject& object) {
     method (Any, "setParent", layer_set_parent, 1);
 
     const auto lookup = [&] (const char* name, JSCFunctionMagic* function, const int what) {
-	JS_SetPropertyStr (ctx, prototype, name, JS_NewCFunctionMagic (ctx, function, name, 1, JS_CFUNC_generic_magic, what));
+	JS_SetPropertyStr (
+	    ctx, prototype, name, JS_NewCFunctionMagic (ctx, function, name, 1, JS_CFUNC_generic_magic, what)
+	);
     };
     lookup ("getAttachmentIndex", layer_get_attachment, AttachmentIndex);
     lookup ("getAttachmentMatrix", layer_get_attachment, AttachmentMatrix);

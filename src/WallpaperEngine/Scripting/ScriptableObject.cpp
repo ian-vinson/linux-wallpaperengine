@@ -1,9 +1,9 @@
 #include "ScriptableObject.h"
 
 #include "ScriptEngine.h"
+#include "WallpaperEngine/Data/Utils/ScopeGuard.h"
 #include "WallpaperEngine/Render/Camera.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
-#include "WallpaperEngine/Data/Utils/ScopeGuard.h"
 
 #include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
@@ -81,7 +81,14 @@ glm::vec2 ScriptableObject::getAlignmentOffset () const {
 
     const auto has = [&value] (const char* side) { return value->getString ().find (side) != std::string::npos; };
     return *size / 2.0f
-	* glm::vec2 (has ("left") ? 1.0f : has ("right") ? -1.0f : 0.0f, has ("bottom") ? 1.0f : has ("top") ? -1.0f : 0.0f);
+	* glm::vec2 (
+	    has ("left")        ? 1.0f
+		: has ("right") ? -1.0f
+				: 0.0f,
+	    has ("bottom")    ? 1.0f
+		: has ("top") ? -1.0f
+			      : 0.0f
+	);
 }
 
 glm::mat4 ScriptableObject::getTransformMatrix () const {
@@ -116,7 +123,8 @@ void ScriptableObject::setParent (const ScriptableObject* parent, const std::str
     auto* scale = this->findProperty ("scale");
     auto* angles = this->findProperty ("angles");
     glm::vec3 turned = angles->getVec3 ();
-    const auto set = [] (DynamicValue* value, const glm::vec3& to) { value->update (to, DynamicValue::UpdateSource::Script); };
+    const auto set
+	= [] (DynamicValue* value, const glm::vec3& to) { value->update (to, DynamicValue::UpdateSource::Script); };
 
     // without a place of its own it is where the parent, or the point on it, is
     set (origin, glm::vec3 (0.0f));
@@ -133,11 +141,16 @@ void ScriptableObject::setParent (const ScriptableObject* parent, const std::str
     const float sin = std::sin (base.angle);
 
     turned.z = before.angle - base.angle;
-    set (origin,
-	 { divide (away.x * cos + away.y * sin, base.scale.x), divide (away.y * cos - away.x * sin, base.scale.y),
-	   divide (away.z, base.scale.z) });
-    set (scale,
-	 { divide (before.scale.x, base.scale.x), divide (before.scale.y, base.scale.y), divide (before.scale.z, base.scale.z) });
+    set (
+	origin,
+	{ divide (away.x * cos + away.y * sin, base.scale.x), divide (away.y * cos - away.x * sin, base.scale.y),
+	  divide (away.z, base.scale.z) }
+    );
+    set (
+	scale,
+	{ divide (before.scale.x, base.scale.x), divide (before.scale.y, base.scale.y),
+	  divide (before.scale.z, base.scale.z) }
+    );
     set (angles, turned);
 }
 
@@ -146,7 +159,8 @@ std::optional<glm::vec2> ScriptableObject::findLocalPosition (const glm::vec2& p
     const auto* solid = this->findProperty ("solid");
 
     // TODO: layers in 3D scenes, which need the direction from the camera
-    if (!size.has_value () || (solid != nullptr && !solid->getBool ()) || !this->getScene ().getCamera ().isOrthogonal ()) {
+    if (!size.has_value () || (solid != nullptr && !solid->getBool ())
+	|| !this->getScene ().getCamera ().isOrthogonal ()) {
 	return std::nullopt;
     }
 

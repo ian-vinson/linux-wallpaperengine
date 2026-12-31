@@ -20,7 +20,9 @@ public:
 
     void setModel (Data::Parsers::PuppetModel model);
     [[nodiscard]] const Data::Parsers::PuppetModel& getModel () const { return this->m_model; }
-    [[nodiscard]] const std::vector<Data::Model::ImageAnimationLayerUniquePtr>& getLayers () const { return this->m_layers; }
+    [[nodiscard]] const std::vector<Data::Model::ImageAnimationLayerUniquePtr>& getLayers () const {
+	return this->m_layers;
+    }
 
     /** @return nullptr if the model doesn't have it */
     [[nodiscard]] const Data::Parsers::PuppetAnimation* findAnimation (size_t layer) const;
@@ -37,7 +39,9 @@ public:
     /** Every visible layer, they all play at once */
     [[nodiscard]] std::vector<Data::Parsers::PuppetPlayback> getPlaying () const;
     /** Where the bones are now, seen from the middle of the object (y up) */
-    [[nodiscard]] std::vector<glm::mat4> getBones () const { return this->m_model.boneTransforms (this->getPlaying ()); }
+    [[nodiscard]] std::vector<glm::mat4> getBones () const {
+	return this->m_model.boneTransforms (this->getPlaying ());
+    }
     [[nodiscard]] std::optional<glm::mat4> getAttachment (const std::string& name) const;
 
 private:

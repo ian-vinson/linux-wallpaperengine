@@ -61,14 +61,18 @@ struct File {
     }
 
     /** The child bone turns by the given angle over the given number of frames */
-    File& animation (const uint32_t id, const std::string& mode, const float angle, const int frames, const glm::vec3& root = {}) {
+    File& animation (
+	const uint32_t id, const std::string& mode, const float angle, const int frames, const glm::vec3& root = {}
+    ) {
 	this->add (id).add<uint32_t> (0).text ("Animation").text (mode).add (10.0f);
 	this->add<uint32_t> (frames - 1).add<uint32_t> (0).add<uint32_t> (2);
 	for (int bone = 0; bone < 2; bone++) {
 	    this->add<uint32_t> (0).add<uint32_t> (frames * 36);
 	    for (int frame = 0; frame < frames; frame++) {
 		const float turn = angle * static_cast<float> (frame) / static_cast<float> (frames - 1);
-		this->add (bone == 0 ? root : glm::vec3 (10, 0, 0)).add (glm::vec3 (0, 0, bone * turn)).add (glm::vec3 (1.0f));
+		this->add (bone == 0 ? root : glm::vec3 (10, 0, 0))
+		    .add (glm::vec3 (0, 0, bone * turn))
+		    .add (glm::vec3 (1.0f));
 	    }
 	}
 	return *this;
@@ -211,8 +215,15 @@ TEST_CASE ("The events of puppet animations are read") {
     File file;
     file.text ("MDLV0023").add<uint32_t> (0x180000f).mesh (0x180000f).skeleton ("{\"ik\":1}");
     file.text ("MDLA0006").add<uint32_t> (0).add<uint32_t> (2).animation (7, "loop", 0.0f, 3).add (glm::vec4 (0.0f));
-    file.add<uint32_t> (2).add (0.2f).text ("{\"frame\":2,\"name\":\"end\"}").add (0.1f).text ("{\"frame\":1,\"name\":\"middle\"}");
-    file.animation (9, "mirror", 0.0f, 3).add (glm::vec4 (0.25f)).text ("MDLE0001").text ("{\"frame\":1,\"name\":\"other\"}");
+    file.add<uint32_t> (2)
+	.add (0.2f)
+	.text ("{\"frame\":2,\"name\":\"end\"}")
+	.add (0.1f)
+	.text ("{\"frame\":1,\"name\":\"middle\"}");
+    file.animation (9, "mirror", 0.0f, 3)
+	.add (glm::vec4 (0.25f))
+	.text ("MDLE0001")
+	.text ("{\"frame\":1,\"name\":\"other\"}");
     const auto model = PuppetModel::parse (file.data);
 
     REQUIRE (model.animations.size () == 2);

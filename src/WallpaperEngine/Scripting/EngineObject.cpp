@@ -200,18 +200,14 @@ JSValue engine_clear_timeout (JSContext* ctx, JSValueConst this_val, int argc, J
     return JS_UNDEFINED;
 }
 
-JSValue engine_is_screensaver (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
-    return JS_FALSE;
-}
+JSValue engine_is_screensaver (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) { return JS_FALSE; }
 
 JSValue engine_is_running_in_editor (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
     return JS_FALSE;
 }
 
 // lwe only ever runs as a wallpaper (no screensaver mode exists, per engine_is_screensaver above).
-JSValue engine_is_wallpaper (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
-    return JS_TRUE;
-}
+JSValue engine_is_wallpaper (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) { return JS_TRUE; }
 
 JSValue engine_is_portrait (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv, int magic) {
     const auto it = engineInstances.find (magic);
@@ -406,8 +402,10 @@ EngineObject::EngineObject (ScriptEngine& engine, Render::Wallpapers::CScene& sc
 	JS_NewCFunction (this->m_engine.getContext (), engine_set_value, "set", 1), JS_PROP_ENUMERABLE
     );
     for (const auto& [name, function, length] :
-	 { std::tuple<const char*, JSCFunction*, int> { "registerAsset", engine_register_asset, 2 }, { "isLandscape", engine_is_landscape, 0 },
-	   { "isDesktopDevice", engine_is_wallpaper, 0 }, { "isMobileDevice", engine_is_screensaver, 0 } }) {
+	 { std::tuple<const char*, JSCFunction*, int> { "registerAsset", engine_register_asset, 2 },
+	   { "isLandscape", engine_is_landscape, 0 },
+	   { "isDesktopDevice", engine_is_wallpaper, 0 },
+	   { "isMobileDevice", engine_is_screensaver, 0 } }) {
 	JS_DefinePropertyValueStr (
 	    this->m_engine.getContext (), this->m_instance, name,
 	    JS_NewCFunction (this->m_engine.getContext (), function, name, length), JS_PROP_ENUMERABLE
@@ -464,8 +462,7 @@ EngineObject::EngineObject (ScriptEngine& engine, Render::Wallpapers::CScene& sc
     );
     JS_DefinePropertyValueStr (
 	this->m_engine.getContext (), this->m_instance, "isScreensaver",
-	JS_NewCFunction (this->m_engine.getContext (), engine_is_screensaver, "isScreensaver", 0),
-	JS_PROP_ENUMERABLE
+	JS_NewCFunction (this->m_engine.getContext (), engine_is_screensaver, "isScreensaver", 0), JS_PROP_ENUMERABLE
     );
     JS_DefinePropertyValueStr (
 	this->m_engine.getContext (), this->m_instance, "isRunningInEditor",
@@ -474,8 +471,7 @@ EngineObject::EngineObject (ScriptEngine& engine, Render::Wallpapers::CScene& sc
     );
     JS_DefinePropertyValueStr (
 	this->m_engine.getContext (), this->m_instance, "isWallpaper",
-	JS_NewCFunction (this->m_engine.getContext (), engine_is_wallpaper, "isWallpaper", 0),
-	JS_PROP_ENUMERABLE
+	JS_NewCFunction (this->m_engine.getContext (), engine_is_wallpaper, "isWallpaper", 0), JS_PROP_ENUMERABLE
     );
     JS_DefinePropertyValueStr (
 	this->m_engine.getContext (), this->m_instance, "isPortrait",
@@ -526,7 +522,7 @@ uint32_t EngineObject::reserveNextTimeoutId (JSValue function, uint64_t duration
     // leaves this map holding a dangling reference that later use (JS_Call/JS_FreeValue in
     // tick()/clearTimeout/~EngineObject) touches as a use-after-free.
     this->m_timeouts[id] = Timeout { .callback = JS_DupValue (this->m_engine.getContext (), function),
-		    .script = this->m_engine.getRunningKey (),
+				     .script = this->m_engine.getRunningKey (),
 				     .duration = std::chrono::milliseconds (duration),
 				     .next = std::chrono::steady_clock::now () + std::chrono::milliseconds (duration) };
 
@@ -617,10 +613,10 @@ void EngineObject::tick () {
 
 	for (const auto& binding : this->m_audioBuffers) {
 	    const float* left = binding.resolution == 64 ? sound.left64.data ()
-		: binding.resolution == 32		 ? sound.left32.data ()
+		: binding.resolution == 32               ? sound.left32.data ()
 							 : sound.left16.data ();
 	    const float* right = binding.resolution == 64 ? sound.right64.data ()
-		: binding.resolution == 32		  ? sound.right32.data ()
+		: binding.resolution == 32                ? sound.right32.data ()
 							  : sound.right16.data ();
 
 	    for (uint32_t i = 0; i < binding.resolution; i++) {

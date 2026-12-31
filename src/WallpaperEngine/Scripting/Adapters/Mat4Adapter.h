@@ -25,7 +25,7 @@ namespace WallpaperEngine::Scripting::Adapters {
  * vs. prototype methods), which doesn't apply here.
  */
 class Mat4Adapter : public ObjectAdapter {
-  public:
+public:
     explicit Mat4Adapter (ScriptEngine& engine);
     ~Mat4Adapter () override;
 
@@ -37,7 +37,7 @@ class Mat4Adapter : public ObjectAdapter {
 
     void releaseBeforeRuntimeShutdown ();
 
-  private:
+private:
     JSValue m_prototype;
     std::string m_name;
     uint32_t m_instanceId;

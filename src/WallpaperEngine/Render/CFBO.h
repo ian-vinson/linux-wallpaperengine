@@ -12,7 +12,8 @@ class CFBO final : public TextureProvider {
 public:
     CFBO (
 	std::string name, const TextureFormat format, const uint32_t flags, const float scale, uint32_t realWidth,
-	uint32_t realHeight, uint32_t textureWidth, uint32_t textureHeight, const glm::vec4& clearColor = glm::vec4 (0.0f)
+	uint32_t realHeight, uint32_t textureWidth, uint32_t textureHeight,
+	const glm::vec4& clearColor = glm::vec4 (0.0f)
     );
     ~CFBO () override;
 
@@ -54,8 +55,8 @@ public:
     void swap (CFBO& other);
 
     /**
-     * Everything drawn until endSamples has smooth edges. Whoever asks for the texture or the depth before that gets what
-     * was drawn so far
+     * Everything drawn until endSamples has smooth edges. Whoever asks for the texture or the depth before that gets
+     * what was drawn so far
      *
      * @param samples How many points of every pixel are drawn, 1 changes nothing
      */
@@ -73,7 +74,8 @@ private:
     void resolve (GLbitfield what) const;
     void deleteSamples ();
 
-    /** What was drawn since the samples were brought into the textures: that takes time, so it's only done when needed */
+    /** What was drawn since the samples were brought into the textures: that takes time, so it's only done when needed
+     */
     mutable GLbitfield m_changed = 0;
 
     /** What is drawn into as long as there are samples: the framebuffer, its colors and its depth */

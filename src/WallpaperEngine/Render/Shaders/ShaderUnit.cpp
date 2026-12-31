@@ -154,11 +154,14 @@ void ShaderUnit::preprocessVariables () {
 	    if (const std::string settings = json (first + combo.size ()); !settings.empty ()) {
 		this->parseComboConfiguration (settings, 0);
 	    }
-	} else if (const size_t semicolon = line.find (';');
-		   line.compare (first, strlen ("uniform "), "uniform ") == 0 && semicolon != std::string::npos) {
+	} else if (
+	    const size_t semicolon = line.find (';');
+	    line.compare (first, strlen ("uniform "), "uniform ") == 0 && semicolon != std::string::npos
+	) {
 	    const size_t comment = line.find_first_not_of (" \t", semicolon + 1);
-	    const std::string settings
-		= comment != std::string::npos && line.compare (comment, 2, "//") == 0 ? json (comment + 2) : std::string ();
+	    const std::string settings = comment != std::string::npos && line.compare (comment, 2, "//") == 0
+		? json (comment + 2)
+		: std::string ();
 	    // uniforms with comments should never have a value assigned
 	    std::istringstream declaration (line.substr (first, semicolon - first));
 	    std::string word, type, name;
@@ -360,8 +363,8 @@ size_t ShaderUnit::findIncludeInsertionPoint () const {
     std::smatch match;
     size_t current = 0;
 
-    while (current < insertAt &&
-	   std::regex_search (
+    while (current < insertAt
+	   && std::regex_search (
 	       this->m_preprocessed.cbegin () + static_cast<std::ptrdiff_t> (current),
 	       this->m_preprocessed.cbegin () + static_cast<std::ptrdiff_t> (insertAt), match, ifdef
 	   )) {
@@ -446,8 +449,8 @@ std::string ShaderUnit::resolveRequireModule (const std::string& moduleName) con
 }
 
 std::string ShaderUnit::generateLightingV1 () const {
-    // The shader brings the formula for one light itself, with common_pbr_2.h. What it gets there for every kind of light
-    // was measured with a formula of our own in its place, see docs/origin. The data comes from Lights::add
+    // The shader brings the formula for one light itself, with common_pbr_2.h. What it gets there for every kind of
+    // light was measured with a formula of our own in its place, see docs/origin. The data comes from Lights::add
     const auto type = [] (const LightType type) { return std::to_string (static_cast<int> (type)) + ".0"; };
 
     return "// begin of generated module LightingV1\n"
@@ -583,15 +586,13 @@ std::string ShaderUnit::applyLinkedVaryingCompatibility (std::string source) con
 	// A "read context" occurrence is: \bname\b NOT followed by [.([=]
 	// (which would indicate a swizzle, index, call, or assignment LHS)
 	// and NOT immediately preceded by a GLSL type keyword (declaration).
-	static const auto isWordChar = [] (char c) {
-	    return std::isalnum (static_cast<unsigned char> (c)) || c == '_';
-	};
+	static const auto isWordChar
+	    = [] (char c) { return std::isalnum (static_cast<unsigned char> (c)) || c == '_'; };
 	static const auto isGlslType = [] (const std::string& w) {
 	    static const std::set<std::string> types = {
-		"vec2", "vec3", "vec4", "float", "int", "uint", "bool",
-		"mat2", "mat3", "mat4", "mat4x3", "mat3x3",
-		"sampler2D", "uvec4", "ivec2", "ivec3", "ivec4",
-		"varying", "uniform", "attribute", "in", "out",
+		"vec2",  "vec3",    "vec4",    "float",     "int",       "uint",  "bool",  "mat2",
+		"mat3",  "mat4",    "mat4x3",  "mat3x3",    "sampler2D", "uvec4", "ivec2", "ivec3",
+		"ivec4", "varying", "uniform", "attribute", "in",        "out",
 	    };
 	    return types.count (w) > 0;
 	};
@@ -601,15 +602,17 @@ std::string ShaderUnit::applyLinkedVaryingCompatibility (std::string source) con
 	    const size_t afterName = pos + name.size ();
 
 	    // Must be a word boundary on both sides
-	    if ((pos > 0 && isWordChar (source[pos - 1])) ||
-		(afterName < source.size () && isWordChar (source[afterName]))) {
+	    if ((pos > 0 && isWordChar (source[pos - 1]))
+		|| (afterName < source.size () && isWordChar (source[afterName]))) {
 		pos = afterName;
 		continue;
 	    }
 
 	    // Skip if followed by swizzle '.', index '[', call '(', or assignment '='
 	    size_t j = afterName;
-	    while (j < source.size () && source[j] == ' ') j++;
+	    while (j < source.size () && source[j] == ' ') {
+		j++;
+	    }
 	    const char nextChar = j < source.size () ? source[j] : '\0';
 	    if (nextChar == '.' || nextChar == '[' || nextChar == '(' || nextChar == '=') {
 		pos = afterName;
@@ -618,10 +621,14 @@ std::string ShaderUnit::applyLinkedVaryingCompatibility (std::string source) con
 
 	    // Skip if immediately preceded by a GLSL type keyword (it's a declaration)
 	    size_t k = pos;
-	    while (k > 0 && source[k - 1] == ' ') k--;
+	    while (k > 0 && source[k - 1] == ' ') {
+		k--;
+	    }
 	    if (k > 0 && isWordChar (source[k - 1])) {
 		size_t wordEnd = k;
-		while (k > 0 && isWordChar (source[k - 1])) k--;
+		while (k > 0 && isWordChar (source[k - 1])) {
+		    k--;
+		}
 		if (isGlslType (source.substr (k, wordEnd - k))) {
 		    pos = afterName;
 		    continue;
@@ -647,7 +654,9 @@ std::string ShaderUnit::applyLinkedVaryingCompatibility (std::string source) con
 	std::set<std::string> processed;
 	for (; it != end; ++it) {
 	    const std::string vname = (*it)[1].str ();
-	    if (!processed.insert (vname).second) continue;
+	    if (!processed.insert (vname).second) {
+		continue;
+	    }
 	    // Find lines of the form "vec2 var = ... vname ..." where vname has no swizzle.
 	    // Lazy [^\n]*? so we find the first unswizzled occurrence after the '='.
 	    const std::regex vec2Line ("(vec2\\s+\\w+\\s*=[^\\n]*?)\\b(" + vname + ")\\b(?![.\\[\\(])");
@@ -688,7 +697,7 @@ std::string ShaderUnit::applyFragmentTexCoordCompatibility (std::string source) 
 
 std::string ShaderUnit::applyFragmentWritableVaryings (std::string source) const {
     if (this->m_type != GLSLContext::UnitType_Fragment) {
-        return source;
+	return source;
     }
 
     // Only apply when the fragment shader actually WRITES to v_TexCoord
@@ -696,18 +705,18 @@ std::string ShaderUnit::applyFragmentWritableVaryings (std::string source) const
     // Shaders that only read v_TexCoord don't need the writable local alias.
     static const std::regex writePattern (R"(\bv_TexCoord(?:\.[xyzwrgba]+)?\s*=[^=])");
     if (!std::regex_search (source, writePattern)) {
-        return source;
+	return source;
     }
 
     // Build an uppercase combo map so we can evaluate #if/#ifdef/#ifndef guards the
     // same way the GLSL compiler does (combos are emitted as uppercase #defines).
     std::map<std::string, int> upperCombos;
     const auto insertUpper = [&] (const ComboMap& map) {
-        for (const auto& [k, v] : map) {
-            std::string up;
-            std::ranges::transform (k, std::back_inserter (up), ::toupper);
-            upperCombos.emplace (up, v);
-        }
+	for (const auto& [k, v] : map) {
+	    std::string up;
+	    std::ranges::transform (k, std::back_inserter (up), ::toupper);
+	    upperCombos.emplace (up, v);
+	}
     };
     insertUpper (this->m_combos);
     insertUpper (this->m_overrideCombos);
@@ -715,54 +724,54 @@ std::string ShaderUnit::applyFragmentWritableVaryings (std::string source) const
 
     // Walk the source line-by-line tracking #if/#else/#endif to find the
     // varying <type> v_TexCoord declaration in the ACTIVE combo branch.
-    static const std::regex ifRe     (R"(^\s*#if\s+(\w+))");
-    static const std::regex ifdefRe  (R"(^\s*#ifdef\s+(\w+))");
+    static const std::regex ifRe (R"(^\s*#if\s+(\w+))");
+    static const std::regex ifdefRe (R"(^\s*#ifdef\s+(\w+))");
     static const std::regex ifndefRe (R"(^\s*#ifndef\s+(\w+))");
-    static const std::regex elseRe   (R"(^\s*#else\b)");
-    static const std::regex endifRe  (R"(^\s*#endif\b)");
+    static const std::regex elseRe (R"(^\s*#else\b)");
+    static const std::regex endifRe (R"(^\s*#endif\b)");
     static const std::regex varyDecl (R"(\bvarying\s+(\S+)\s+v_TexCoord\s*;)");
 
-    std::vector<bool> activeStack = {true};
+    std::vector<bool> activeStack = { true };
     std::string foundType;
     size_t pos = 0;
 
     while (pos < source.size () && foundType.empty ()) {
-        const size_t lineEnd = source.find ('\n', pos);
-        const size_t end     = (lineEnd == std::string::npos) ? source.size () : lineEnd;
-        const std::string line = source.substr (pos, end - pos);
-        std::smatch m;
+	const size_t lineEnd = source.find ('\n', pos);
+	const size_t end = (lineEnd == std::string::npos) ? source.size () : lineEnd;
+	const std::string line = source.substr (pos, end - pos);
+	std::smatch m;
 
-        if (std::regex_search (line, m, ifRe)) {
-            std::string up;
-            std::ranges::transform (m[1].str (), std::back_inserter (up), ::toupper);
-            const int val = upperCombos.count (up) ? upperCombos.at (up) : 0;
-            activeStack.push_back (activeStack.back () && (val != 0));
-        } else if (std::regex_search (line, m, ifdefRe)) {
-            std::string up;
-            std::ranges::transform (m[1].str (), std::back_inserter (up), ::toupper);
-            activeStack.push_back (activeStack.back () && (upperCombos.count (up) > 0));
-        } else if (std::regex_search (line, m, ifndefRe)) {
-            std::string up;
-            std::ranges::transform (m[1].str (), std::back_inserter (up), ::toupper);
-            activeStack.push_back (activeStack.back () && (upperCombos.count (up) == 0));
-        } else if (std::regex_search (line, elseRe)) {
-            if (activeStack.size () >= 2) {
-                const bool parentActive = activeStack[activeStack.size () - 2];
-                activeStack.back () = parentActive && !activeStack.back ();
-            }
-        } else if (std::regex_search (line, endifRe)) {
-            if (activeStack.size () > 1) {
-                activeStack.pop_back ();
-            }
-        } else if (activeStack.back () && std::regex_search (line, m, varyDecl)) {
-            foundType = m[1].str ();
-        }
+	if (std::regex_search (line, m, ifRe)) {
+	    std::string up;
+	    std::ranges::transform (m[1].str (), std::back_inserter (up), ::toupper);
+	    const int val = upperCombos.count (up) ? upperCombos.at (up) : 0;
+	    activeStack.push_back (activeStack.back () && (val != 0));
+	} else if (std::regex_search (line, m, ifdefRe)) {
+	    std::string up;
+	    std::ranges::transform (m[1].str (), std::back_inserter (up), ::toupper);
+	    activeStack.push_back (activeStack.back () && (upperCombos.count (up) > 0));
+	} else if (std::regex_search (line, m, ifndefRe)) {
+	    std::string up;
+	    std::ranges::transform (m[1].str (), std::back_inserter (up), ::toupper);
+	    activeStack.push_back (activeStack.back () && (upperCombos.count (up) == 0));
+	} else if (std::regex_search (line, elseRe)) {
+	    if (activeStack.size () >= 2) {
+		const bool parentActive = activeStack[activeStack.size () - 2];
+		activeStack.back () = parentActive && !activeStack.back ();
+	    }
+	} else if (std::regex_search (line, endifRe)) {
+	    if (activeStack.size () > 1) {
+		activeStack.pop_back ();
+	    }
+	} else if (activeStack.back () && std::regex_search (line, m, varyDecl)) {
+	    foundType = m[1].str ();
+	}
 
-        pos = (lineEnd == std::string::npos) ? source.size () : lineEnd + 1;
+	pos = (lineEnd == std::string::npos) ? source.size () : lineEnd + 1;
     }
 
     if (foundType.empty ()) {
-        return source;
+	return source;
     }
 
     // Inject a local writable alias at the top of main().
@@ -770,11 +779,11 @@ std::string ShaderUnit::applyFragmentWritableVaryings (std::string source) const
     // before the local variable enters scope — the local copy is then freely writable.
     const size_t mainPos = source.find ("void main");
     if (mainPos == std::string::npos) {
-        return source;
+	return source;
     }
     const size_t bracePos = source.find ('{', mainPos);
     if (bracePos == std::string::npos) {
-        return source;
+	return source;
     }
 
     source.insert (bracePos + 1, "\n    " + foundType + " v_TexCoord = v_TexCoord;");
@@ -832,11 +841,17 @@ void ShaderUnit::parseTextureCombos (const JSON& data, const size_t index) {
     }
 
     std::string texture;
-    if (const auto it = this->m_overrideTextures.find (static_cast<int> (index)); it != this->m_overrideTextures.end ()) {
+    if (const auto it = this->m_overrideTextures.find (static_cast<int> (index));
+	it != this->m_overrideTextures.end ()) {
 	texture = it->second;
-    } else if (const auto used = this->m_passTextures.find (static_cast<int> (index)); used != this->m_passTextures.end ()) {
+    } else if (
+	const auto used = this->m_passTextures.find (static_cast<int> (index)); used != this->m_passTextures.end ()
+    ) {
 	texture = used->second;
-    } else if (const auto original = this->m_defaultTextures.find (static_cast<int> (index)); original != this->m_defaultTextures.end ()) {
+    } else if (
+	const auto original = this->m_defaultTextures.find (static_cast<int> (index));
+	original != this->m_defaultTextures.end ()
+    ) {
 	texture = original->second;
     }
 
@@ -846,10 +861,14 @@ void ShaderUnit::parseTextureCombos (const JSON& data, const size_t index) {
     }
 
     try {
-	const auto header = Data::Parsers::TextureParser::parseHeader (Data::Utils::BinaryReader (this->m_assetLocator.texture (texture)));
+	const auto header = Data::Parsers::TextureParser::parseHeader (
+	    Data::Utils::BinaryReader (this->m_assetLocator.texture (texture))
+	);
 
 	if (needsFormat) {
-	    this->m_discoveredCombos.emplace ("TEX" + std::to_string (index) + "FORMAT", static_cast<int> (header.format));
+	    this->m_discoveredCombos.emplace (
+		"TEX" + std::to_string (index) + "FORMAT", static_cast<int> (header.format)
+	    );
 	}
 	if (!hasComponents) {
 	    return;
@@ -1012,12 +1031,10 @@ std::string ShaderUnit::applyFloatTernaryCompatibility (std::string source) cons
     //   comma-sep:     , ident ?
     // and wrap it with bool() so GLSL accepts it.  bool(bool_val) is a no-op, so
     // wrapping an already-bool identifier is harmless.
-    static const std::regex floatTernaryRe (
-        R"(((?:=\s*|return\s+|,\s*|\(\s*))([A-Za-z_][A-Za-z0-9_]*)\s*\?)"
-    );
+    static const std::regex floatTernaryRe (R"(((?:=\s*|return\s+|,\s*|\(\s*))([A-Za-z_][A-Za-z0-9_]*)\s*\?)");
     const std::string patched = std::regex_replace (source, floatTernaryRe, "$1bool($2) ?");
     if (patched != source) {
-        sLog.out ("Applied float-ternary bool() cast in ", this->m_file);
+	sLog.out ("Applied float-ternary bool() cast in ", this->m_file);
     }
     return patched;
 }
@@ -1029,15 +1046,15 @@ std::string ShaderUnit::applyTextureResolutionSwizzleCompatibility (std::string 
     // truncation. Only fire when the other operand is unambiguously a vec2 constructor --
     // this must not touch legitimate whole-vec4 arithmetic (e.g. combining two resolutions).
     static const std::regex vec2ThenRes (
-        R"((CAST2\s*\([^()]*\)|vec2\s*\([^()]*\))(\s*[*/+-]\s*)(g_Texture\d+Resolution)\b(?!\.))"
+	R"((CAST2\s*\([^()]*\)|vec2\s*\([^()]*\))(\s*[*/+-]\s*)(g_Texture\d+Resolution)\b(?!\.))"
     );
     static const std::regex resThenVec2 (
-        R"((g_Texture\d+Resolution)\b(?!\.)(\s*[*/+-]\s*)(CAST2\s*\([^()]*\)|vec2\s*\([^()]*\)))"
+	R"((g_Texture\d+Resolution)\b(?!\.)(\s*[*/+-]\s*)(CAST2\s*\([^()]*\)|vec2\s*\([^()]*\)))"
     );
     std::string patched = std::regex_replace (source, vec2ThenRes, "$1$2$3.xy");
     patched = std::regex_replace (patched, resThenVec2, "$1.xy$2$3");
     if (patched != source) {
-        sLog.out ("Applied g_TextureResolution vec4/vec2 swizzle compatibility in ", this->m_file);
+	sLog.out ("Applied g_TextureResolution vec4/vec2 swizzle compatibility in ", this->m_file);
     }
     return patched;
 }
@@ -1125,12 +1142,11 @@ const std::string& ShaderUnit::compile () {
     this->m_final += this->defineCombos ();
 
     // this should be the rest of the shader
-    this->m_final
-	+= this->applyFragmentTexCoordCompatibility (
-	    this->applyFragmentWritableVaryings (
-		this->applyFloatTernaryCompatibility (
-		    this->applyTextureResolutionSwizzleCompatibility (
-			this->applyLinkedVaryingCompatibility (this->m_preprocessed)))));
+    this->m_final += this->applyFragmentTexCoordCompatibility (this->applyFragmentWritableVaryings (
+	this->applyFloatTernaryCompatibility (this->applyTextureResolutionSwizzleCompatibility (
+	    this->applyLinkedVaryingCompatibility (this->m_preprocessed)
+	))
+    ));
 
     // the pass itself handles shader compilation, the unit doesn't have enough information for this step
     return this->m_final;

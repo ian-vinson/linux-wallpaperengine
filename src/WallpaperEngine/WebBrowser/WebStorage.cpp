@@ -7,18 +7,18 @@
 
 namespace WallpaperEngine::WebBrowser::WebStorage {
 namespace {
-constexpr const char* PARTS[] = { "Local Storage", "IndexedDB" };
-constexpr std::uintmax_t MAX_SIZE = 256 * 1024 * 1024;
+    constexpr const char* PARTS[] = { "Local Storage", "IndexedDB" };
+    constexpr std::uintmax_t MAX_SIZE = 256 * 1024 * 1024;
 
-std::uintmax_t sizeOf (const std::filesystem::path& folder) {
-    std::uintmax_t size = 0;
+    std::uintmax_t sizeOf (const std::filesystem::path& folder) {
+	std::uintmax_t size = 0;
 
-    for (const auto& entry : std::filesystem::recursive_directory_iterator (folder)) {
-	size += entry.is_regular_file () ? entry.file_size () : 0;
+	for (const auto& entry : std::filesystem::recursive_directory_iterator (folder)) {
+	    size += entry.is_regular_file () ? entry.file_size () : 0;
+	}
+
+	return size;
     }
-
-    return size;
-}
 } // namespace
 
 std::filesystem::path folder (const std::string& id) {

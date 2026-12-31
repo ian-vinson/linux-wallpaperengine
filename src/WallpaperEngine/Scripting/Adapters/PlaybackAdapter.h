@@ -5,7 +5,8 @@
 #include "quickjs.h"
 
 namespace WallpaperEngine::Scripting::Adapters {
-/** getAnimation() of a layer, an effect or a material: a timeline by its name, or the one of the running script's value */
+/** getAnimation() of a layer, an effect or a material: a timeline by its name, or the one of the running script's value
+ */
 JSValue layer_get_animation (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv);
 JSValue find_timeline (
     JSContext* ctx, JSValueConst layer, int argc, JSValueConst* argv,

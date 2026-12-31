@@ -171,8 +171,7 @@ JSValue scene_enumerate_layers (JSContext* ctx, JSValueConst this_val, int argc,
 	    continue;
 	}
 
-	JSValue layer
-	    = container->getEngine ().getAdapters ().object->instantiate (*object->as<ScriptableObject> ());
+	JSValue layer = container->getEngine ().getAdapters ().object->instantiate (*object->as<ScriptableObject> ());
 
 	JS_SetPropertyUint32 (ctx, array, index++, layer);
     }
@@ -338,9 +337,8 @@ JSValue scene_get_animation (JSContext* ctx, JSValueConst this_val, int argc, JS
     }
 
     const JSValue layer = layer_or_null (*container, timeline->object);
-    const JSValue result = JS_IsNull (layer)
-	? JS_NULL
-	: WallpaperEngine::Scripting::Adapters::give_timeline (ctx, layer, *timeline);
+    const JSValue result
+	= JS_IsNull (layer) ? JS_NULL : WallpaperEngine::Scripting::Adapters::give_timeline (ctx, layer, *timeline);
     JS_FreeValue (ctx, layer);
     return result;
 }
@@ -389,13 +387,11 @@ SceneObject::SceneObject (ScriptEngine& engine, Render::Wallpapers::CScene& scen
     );
     JS_DefinePropertyValueStr (
 	this->m_engine.getContext (), this->m_instance, "enumerateLayers",
-	JS_NewCFunction (this->m_engine.getContext (), scene_enumerate_layers, "enumerateLayers", 0),
-	JS_PROP_ENUMERABLE
+	JS_NewCFunction (this->m_engine.getContext (), scene_enumerate_layers, "enumerateLayers", 0), JS_PROP_ENUMERABLE
     );
     JS_DefinePropertyValueStr (
 	this->m_engine.getContext (), this->m_instance, "getLayerCount",
-	JS_NewCFunction (this->m_engine.getContext (), scene_get_layer_count, "getLayerCount", 0),
-	JS_PROP_ENUMERABLE
+	JS_NewCFunction (this->m_engine.getContext (), scene_get_layer_count, "getLayerCount", 0), JS_PROP_ENUMERABLE
     );
     JS_DefinePropertyValueStr (
 	this->m_engine.getContext (), this->m_instance, "createLayer",

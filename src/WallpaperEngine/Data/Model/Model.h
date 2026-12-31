@@ -3,8 +3,8 @@
 #include <optional>
 #include <string>
 
-#include <glm/vec2.hpp>
 #include "Types.h"
+#include <glm/vec2.hpp>
 
 namespace WallpaperEngine::Data::Model {
 // TODO: FIND A BETTER NAMING SO THIS DOESN'T COLLIDE WITH THE NAMESPACE ITSELF

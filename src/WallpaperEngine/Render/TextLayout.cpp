@@ -67,7 +67,8 @@ std::u32string decode (const std::string& text) {
 
 std::u32string trimmed (const std::u32string& text) {
     const auto first = text.find_first_not_of (U' ');
-    return first == std::u32string::npos ? std::u32string () : text.substr (first, text.find_last_not_of (U' ') - first + 1);
+    return first == std::u32string::npos ? std::u32string ()
+					 : text.substr (first, text.find_last_not_of (U' ') - first + 1);
 }
 
 /** The file of the font that fits best. index is the one in the file */
@@ -129,7 +130,8 @@ template <typename Use> void drawOutlined (const FT_GlyphSlot slot, FT_Stroker s
 float coverage (const FT_BitmapGlyphRec& glyph, const glm::ivec2& start, const int x, const int y) {
     const int column = x - start.x - glyph.left;
     const int row = y - start.y + glyph.top;
-    if (column < 0 || row < 0 || column >= static_cast<int> (glyph.bitmap.width) || row >= static_cast<int> (glyph.bitmap.rows)) {
+    if (column < 0 || row < 0 || column >= static_cast<int> (glyph.bitmap.width)
+	|| row >= static_cast<int> (glyph.bitmap.rows)) {
 	return 0.0f;
     }
     return static_cast<float> (glyph.bitmap.buffer[row * glyph.bitmap.pitch + column]) / 255.0f;
@@ -387,8 +389,8 @@ TextPicture TextLayout::draw (const std::string& text, const TextStyle& style) {
 	constexpr int LongestCorner = 4;
 	picture.margin = static_cast<int> (std::ceil (style.outline * LongestCorner)) + 1;
 	FT_Stroker_Set (
-	    fonts.stroker, std::lround (style.outline * 64.0f), FT_STROKER_LINECAP_BUTT, FT_STROKER_LINEJOIN_MITER_FIXED,
-	    LongestCorner << 16
+	    fonts.stroker, std::lround (style.outline * 64.0f), FT_STROKER_LINECAP_BUTT,
+	    FT_STROKER_LINEJOIN_MITER_FIXED, LongestCorner << 16
 	);
     }
     const glm::ivec2 size (picture.width + picture.margin * 2, picture.height + picture.margin * 2);
@@ -424,8 +426,9 @@ TextPicture TextLayout::draw (const std::string& text, const TextStyle& style) {
 			    const float insideBefore = static_cast<float> (picture.letters[at]) / 255.0f;
 			    const float all = covered + before;
 			    if (all > 0.0f) {
-				picture.letters[at]
-				    = static_cast<uint8_t> (std::lround ((inside + before * insideBefore) / all * 255.0f));
+				picture.letters[at] = static_cast<uint8_t> (
+				    std::lround ((inside + before * insideBefore) / all * 255.0f)
+				);
 				picture.pixels[at] = static_cast<uint8_t> (std::lround (all * 255.0f));
 			    }
 			}

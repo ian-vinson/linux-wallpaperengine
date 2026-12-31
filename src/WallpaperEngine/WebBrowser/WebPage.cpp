@@ -4,10 +4,10 @@
 #include <array>
 #include <cctype>
 #include <cmath>
-#include <fstream>
-#include <iterator>
 #include <cstdio>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <ranges>
 #include <vector>
@@ -75,7 +75,8 @@ std::string encodePath (const std::string& path) {
     std::string result;
 
     for (const unsigned char c : path) {
-	if (std::isalnum (c) != 0 || std::string_view ("/-_.!~*'()").find (static_cast<char> (c)) != std::string_view::npos) {
+	if (std::isalnum (c) != 0
+	    || std::string_view ("/-_.!~*'()").find (static_cast<char> (c)) != std::string_view::npos) {
 	    result += static_cast<char> (c);
 	} else {
 	    result += { '%', digits[c >> 4], digits[c & 15] };
@@ -166,92 +167,96 @@ nlohmann::json mediaEvents (const MediaSource::MediaInfo& media, const std::opti
 }
 
 namespace {
-using Color = std::array<int, 3>;
+    using Color = std::array<int, 3>;
 
-std::string hex (const Color& color) {
-    char text[8];
-    std::snprintf (text, sizeof (text), "#%02X%02X%02X", color[0], color[1], color[2]);
-    return text;
-}
+    std::string hex (const Color& color) {
+	char text[8];
+	std::snprintf (text, sizeof (text), "#%02X%02X%02X", color[0], color[1], color[2]);
+	return text;
+    }
 
-int brightness (const Color& c) { return (c[0] * 299 + c[1] * 587 + c[2] * 114) / 1000; }
+    int brightness (const Color& c) { return (c[0] * 299 + c[1] * 587 + c[2] * 114) / 1000; }
 
-int difference (const Color& a, const Color& b) {
-    return std::abs (a[0] - b[0]) + std::abs (a[1] - b[1]) + std::abs (a[2] - b[2]);
-}
+    int difference (const Color& a, const Color& b) {
+	return std::abs (a[0] - b[0]) + std::abs (a[1] - b[1]) + std::abs (a[2] - b[2]);
+    }
 
-/** @return The three most common colors that aren't too similar. How Wallpaper Engine picks them isn't documented */
-std::array<Color, 3> commonColors (const unsigned char* pixels, const int count) {
-    std::map<int, std::pair<int, std::array<long, 3>>> groups;
+    /** @return The three most common colors that aren't too similar. How Wallpaper Engine picks them isn't documented
+     */
+    std::array<Color, 3> commonColors (const unsigned char* pixels, const int count) {
+	std::map<int, std::pair<int, std::array<long, 3>>> groups;
 
-    for (int i = 0; i < count; i++) {
-	const auto* p = pixels + i * 3;
-	auto& [size, sum] = groups[(p[0] >> 5) << 6 | (p[1] >> 5) << 3 | p[2] >> 5];
-	size++;
-	for (int c = 0; c < 3; c++) {
-	    sum[c] += p[c];
+	for (int i = 0; i < count; i++) {
+	    const auto* p = pixels + i * 3;
+	    auto& [size, sum] = groups[(p[0] >> 5) << 6 | (p[1] >> 5) << 3 | p[2] >> 5];
+	    size++;
+	    for (int c = 0; c < 3; c++) {
+		sum[c] += p[c];
+	    }
 	}
-    }
 
-    std::vector<std::pair<int, Color>> sorted;
-    for (const auto& [size, sum] : groups | std::views::values) {
-	const auto mean = [&] (const int c) { return static_cast<int> (sum[c] / size); };
-	sorted.emplace_back (size, Color { mean (0), mean (1), mean (2) });
-    }
-    std::ranges::sort (sorted, std::greater ());
-
-    std::vector<Color> chosen;
-    for (const auto& color : sorted | std::views::values) {
-	if (chosen.size () < 3
-	    && std::ranges::all_of (chosen, [&] (const auto& other) { return difference (color, other) >= 96; })) {
-	    chosen.push_back (color);
+	std::vector<std::pair<int, Color>> sorted;
+	for (const auto& [size, sum] : groups | std::views::values) {
+	    const auto mean = [&] (const int c) { return static_cast<int> (sum[c] / size); };
+	    sorted.emplace_back (size, Color { mean (0), mean (1), mean (2) });
 	}
-    }
-    while (chosen.size () < 3) {
-	chosen.push_back (chosen.empty () ? Color {} : chosen.back ());
-    }
+	std::ranges::sort (sorted, std::greater ());
 
-    return { chosen[0], chosen[1], chosen[2] };
-}
-
-std::string base64 (const std::vector<unsigned char>& data) {
-    constexpr auto letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::string result;
-
-    for (std::size_t i = 0; i < data.size (); i += 3) {
-	const unsigned bits = data[i] << 16 | (i + 1 < data.size () ? data[i + 1] << 8 : 0)
-	    | (i + 2 < data.size () ? data[i + 2] : 0);
-	result += letters[bits >> 18];
-	result += letters[bits >> 12 & 63];
-	result += i + 1 < data.size () ? letters[bits >> 6 & 63] : '=';
-	result += i + 2 < data.size () ? letters[bits & 63] : '=';
-    }
-
-    return result;
-}
-
-std::string decode (const std::string& url) {
-    std::string result;
-
-    for (std::size_t i = 0; i < url.size (); i++) {
-	if (url[i] == '%' && i + 2 < url.size () && std::isxdigit (static_cast<unsigned char> (url[i + 1])) != 0
-	    && std::isxdigit (static_cast<unsigned char> (url[i + 2])) != 0) {
-	    result += static_cast<char> (std::stoi (url.substr (i + 1, 2), nullptr, 16));
-	    i += 2;
-	} else {
-	    result += url[i];
+	std::vector<Color> chosen;
+	for (const auto& color : sorted | std::views::values) {
+	    if (chosen.size () < 3
+		&& std::ranges::all_of (chosen, [&] (const auto& other) { return difference (color, other) >= 96; })) {
+		chosen.push_back (color);
+	    }
 	}
+	while (chosen.size () < 3) {
+	    chosen.push_back (chosen.empty () ? Color {} : chosen.back ());
+	}
+
+	return { chosen[0], chosen[1], chosen[2] };
     }
 
-    return result;
-}
+    std::string base64 (const std::vector<unsigned char>& data) {
+	constexpr auto letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	std::string result;
+
+	for (std::size_t i = 0; i < data.size (); i += 3) {
+	    const unsigned bits = data[i] << 16 | (i + 1 < data.size () ? data[i + 1] << 8 : 0)
+		| (i + 2 < data.size () ? data[i + 2] : 0);
+	    result += letters[bits >> 18];
+	    result += letters[bits >> 12 & 63];
+	    result += i + 1 < data.size () ? letters[bits >> 6 & 63] : '=';
+	    result += i + 2 < data.size () ? letters[bits & 63] : '=';
+	}
+
+	return result;
+    }
+
+    std::string decode (const std::string& url) {
+	std::string result;
+
+	for (std::size_t i = 0; i < url.size (); i++) {
+	    if (url[i] == '%' && i + 2 < url.size () && std::isxdigit (static_cast<unsigned char> (url[i + 1])) != 0
+		&& std::isxdigit (static_cast<unsigned char> (url[i + 2])) != 0) {
+		result += static_cast<char> (std::stoi (url.substr (i + 1, 2), nullptr, 16));
+		i += 2;
+	    } else {
+		result += url[i];
+	    }
+	}
+
+	return result;
+    }
 } // namespace
 
 nlohmann::json thumbnailEvent (const std::optional<std::string>& url) {
     constexpr std::uintmax_t MAX_SIZE = 16 * 1024 * 1024;
-    nlohmann::json event = { { "thumbnail", "data:image/png;base64," }, { "primaryColor", "#000000" },
-			     { "secondaryColor", "#000000" },		{ "tertiaryColor", "#000000" },
-			     { "textColor", "#000000" },			{ "highContrastColor", "#000000" } };
+    nlohmann::json event = { { "thumbnail", "data:image/png;base64," },
+			     { "primaryColor", "#000000" },
+			     { "secondaryColor", "#000000" },
+			     { "tertiaryColor", "#000000" },
+			     { "textColor", "#000000" },
+			     { "highContrastColor", "#000000" } };
 
     if (!url.has_value () || url->empty ()) {
 	return event;
@@ -275,8 +280,7 @@ nlohmann::json thumbnailEvent (const std::optional<std::string>& url) {
     std::ifstream file (path, std::ios::binary);
     const std::vector<unsigned char> data (std::istreambuf_iterator<char> (file), {});
     int width = 0, height = 0, channels = 0;
-    auto* pixels
-	= stbi_load_from_memory (data.data (), static_cast<int> (data.size ()), &width, &height, &channels, 3);
+    auto* pixels = stbi_load_from_memory (data.data (), static_cast<int> (data.size ()), &width, &height, &channels, 3);
 
     if (pixels == nullptr) {
 	return event;

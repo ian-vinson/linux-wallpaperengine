@@ -6,15 +6,15 @@
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Render/Transition.h"
 
-#include <set>
-#include <regex>
-#include <array>
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iostream>
 #include <optional>
+#include <regex>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
@@ -521,7 +521,8 @@ void ApplicationContext::loadSettingsFromArgv () {
 	.append ();
     backgroundGroup.add_argument ("--screen-properties")
 	.help (
-	    "Properties for one background as JSON, for example {\"rain\": \"1\"}, on top of --set-property. Applies to "
+	    "Properties for one background as JSON, for example {\"rain\": \"1\"}, on top of --set-property. Applies "
+	    "to "
 	    "the same output as --scaling"
 	)
 	.action ([this, &lastScreen] (const std::string& value) -> void {
@@ -760,14 +761,15 @@ void ApplicationContext::loadSettingsFromArgv () {
 
     performanceGroup.add_argument ("--post-processing")
 	.help (
-	    "The glow around bright things in scenes: disabled, enabled (always the simple one) or ultra (HDR where the "
+	    "The glow around bright things in scenes: disabled, enabled (always the simple one) or ultra (HDR where "
+	    "the "
 	    "scene has it). Default: ultra"
 	)
 	.choices (POST_PROCESSING_CHOICES[0], POST_PROCESSING_CHOICES[1], POST_PROCESSING_CHOICES[2])
 	.action ([this] (const std::string& value) -> void {
 	    this->settings.render.quality.glow = value == POST_PROCESSING_CHOICES[0] ? GlowLevel::Off
-		: value == POST_PROCESSING_CHOICES[1]				    ? GlowLevel::Plain
-										    : GlowLevel::Bright;
+		: value == POST_PROCESSING_CHOICES[1]                                ? GlowLevel::Plain
+										     : GlowLevel::Bright;
 	});
 
     performanceGroup.add_argument ("--reflections")
@@ -871,8 +873,9 @@ void ApplicationContext::loadSettingsFromArgv () {
 	)
 	.choices ("text", "json")
 	.default_value ("text")
-	.action ([this] (const std::string& value) -> void { this->settings.general.introspectionJson = (value == "json"); }
-	);
+	.action ([this] (const std::string& value) -> void {
+	    this->settings.general.introspectionJson = (value == "json");
+	});
 
     configurationGroup.add_argument ("--set-property", "--property")
 	.help ("Overrides the default value of the given property")
@@ -990,8 +993,7 @@ void ApplicationContext::loadSettingsFromArgv () {
 	    std::exit (0);
 	}
 
-	if (this->settings.general.defaultBackground.empty ()
-	    && this->settings.general.pkgValidatePath.empty ()) {
+	if (this->settings.general.defaultBackground.empty () && this->settings.general.pkgValidatePath.empty ()) {
 	    throw std::runtime_error ("At least one background ID must be specified");
 	}
 

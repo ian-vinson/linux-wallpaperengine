@@ -178,7 +178,8 @@ std::string clearVaryings (std::string vertex) {
     }
 
     std::string values;
-    for (auto it = std::sregex_iterator (vertex.begin (), vertex.end (), varying); it != std::sregex_iterator (); ++it) {
+    for (auto it = std::sregex_iterator (vertex.begin (), vertex.end (), varying); it != std::sregex_iterator ();
+	 ++it) {
 	values += "    " + (*it)[2].str () + " = " + (*it)[1].str () + "(0);\n";
     }
     return vertex.insert (start + main.size (), values);
@@ -319,9 +320,7 @@ TBuiltInResource BuiltInResource = { .maxLights = 32,
 					 .generalConstantMatrixVectorIndexing = true,
 				     } };
 
-GLSLContext::GLSLContext () {
-    glslang::InitializeProcess ();
-}
+GLSLContext::GLSLContext () { glslang::InitializeProcess (); }
 
 GLSLContext& GLSLContext::get () {
     // never cleaned up: at the end of the program the memory pool of glslang can be gone before anything else that is
@@ -358,8 +357,7 @@ std::pair<std::string, std::string> GLSLContext::toGlsl (
     return result;
 }
 
-std::pair<std::string, std::string>
-GLSLContext::compileGlsl (const std::string& vertex, const std::string& fragment) {
+std::pair<std::string, std::string> GLSLContext::compileGlsl (const std::string& vertex, const std::string& fragment) {
     // the shaders must outlive the program that links them
     const auto vertexShader = parseStage (EShLangVertex, vertex, BuiltInResource);
     if (vertexShader == nullptr) {

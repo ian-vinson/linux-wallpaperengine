@@ -53,7 +53,8 @@ namespace Render {
 	 * @param settings Nothing for the new wallpaper to be there at once
 	 */
 	void startTransition (
-	    const std::string& display, const std::optional<Transition::Settings>& settings, const Assets::AssetLocator& assets
+	    const std::string& display, const std::optional<Transition::Settings>& settings,
+	    const Assets::AssetLocator& assets
 	);
 	void setPause (bool newState) const;
 	/** @see CWallpaper::setVolume */
@@ -62,20 +63,17 @@ namespace Render {
 	[[nodiscard]] const WallpaperApplication& getApp () const;
 	[[nodiscard]] const Drivers::VideoDriver& getDriver () const;
 	[[nodiscard]] const Drivers::Output::Output& getOutput () const;
-	[[nodiscard]] std::shared_ptr<const TextureProvider> resolveTexture (
-	    const std::string& name, const Assets::AssetLocator& assets
-	) const;
-	[[nodiscard]] std::shared_ptr<const TextureProvider> resolveUserTexture (
-	    const std::string& name, const Assets::AssetLocator& assets
-	) const;
+	[[nodiscard]] std::shared_ptr<const TextureProvider>
+	resolveTexture (const std::string& name, const Assets::AssetLocator& assets) const;
+	[[nodiscard]] std::shared_ptr<const TextureProvider>
+	resolveUserTexture (const std::string& name, const Assets::AssetLocator& assets) const;
 	/**
 	 * @param path A picture or video anywhere on the computer
 	 * @param assets The wallpaper that uses it
 	 * @throws std::runtime_error if it can't be read
 	 */
-	[[nodiscard]] std::shared_ptr<const TextureProvider> resolveFile (
-	    const std::filesystem::path& path, const Assets::AssetLocator& assets
-	) const;
+	[[nodiscard]] std::shared_ptr<const TextureProvider>
+	resolveFile (const std::filesystem::path& path, const Assets::AssetLocator& assets) const;
 	/**
 	 * Forgets the cached textures of every wallpaper that isn't in the list
 	 *
@@ -88,7 +86,10 @@ namespace Render {
 
     private:
 	/** Draws the wallpaper and what's left of the one before */
-	void draw (const Drivers::Output::OutputViewport& viewport, CWallpaper& wallpaper, GLuint framebuffer, const glm::ivec4& area);
+	void draw (
+	    const Drivers::Output::OutputViewport& viewport, CWallpaper& wallpaper, GLuint framebuffer,
+	    const glm::ivec4& area
+	);
 
 	/** Video driver in use */
 	Drivers::VideoDriver& m_driver;

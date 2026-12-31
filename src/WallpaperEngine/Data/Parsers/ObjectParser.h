@@ -26,8 +26,7 @@ private:
     static ParticleUniquePtr parseParticle (const JSON& it, const Project& project, ObjectData base, int depth = 0);
     static TextUniquePtr parseText (const JSON& it, const Project& project, ObjectData base, bool usedByOthers);
     /** What draws a text with effects, or one that others need the picture of */
-    static ImageUniquePtr
-    parseShape (const JSON& it, const Project& project, ObjectData base);
+    static ImageUniquePtr parseShape (const JSON& it, const Project& project, ObjectData base);
     static ImageUniquePtr
     parseTextImage (const JSON& it, const Project& project, const ObjectData& base, bool usedByOthers);
     static CameraObjectUniquePtr parseCamera (const JSON& it, const Project& project, ObjectData base);
@@ -36,7 +35,8 @@ private:
     // Returns nullptr (falls through to the existing typeless placeholder, unchanged) when the
     // referenced .mdl carries an "MDLS" skeleton section -- rigged/animated models are explicitly
     // out of scope. Also returns nullptr if the asset can't be read/parsed at all.
-    static Model3DUniquePtr parseModel3D (const JSON& it, const Project& project, ObjectData base, const std::string& modelPath);
+    static Model3DUniquePtr
+    parseModel3D (const JSON& it, const Project& project, ObjectData base, const std::string& modelPath);
     static std::vector<ImageEffectUniquePtr> parseEffects (const JSON& it, const Project& project);
     static ImageEffectUniquePtr parseEffect (const JSON& it, const Project& project);
     static std::vector<ImageEffectPassOverrideUniquePtr>

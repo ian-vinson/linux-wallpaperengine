@@ -14,7 +14,9 @@ using namespace WallpaperEngine::Data::Assets;
 
 TEST_CASE ("Texture flags of newer editors don't stop a texture from loading") {
     REQUIRE (TextureParser::parseTextureFlags (TextureFlags_ClampUVs) == TextureFlags_ClampUVs);
-    REQUIRE (TextureParser::parseTextureFlags (TextureFlags_ClampUVs | (1u << 20) | (1u << 23)) == TextureFlags_ClampUVs);
+    REQUIRE (
+	TextureParser::parseTextureFlags (TextureFlags_ClampUVs | (1u << 20) | (1u << 23)) == TextureFlags_ClampUVs
+    );
 }
 
 namespace {

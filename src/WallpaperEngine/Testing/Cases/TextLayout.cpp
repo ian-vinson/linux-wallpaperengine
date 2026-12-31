@@ -1,8 +1,8 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
-#include <algorithm>
-#include <cmath>
 #include <iterator>
 #include <optional>
 
@@ -17,7 +17,8 @@ std::optional<TextLayout> dejaVu () {
 	if (std::filesystem::exists (path)) {
 	    std::ifstream file (path, std::ios::binary);
 	    return std::optional<TextLayout> (
-		std::in_place, std::vector<uint8_t> (std::istreambuf_iterator<char> (file), std::istreambuf_iterator<char> ())
+		std::in_place,
+		std::vector<uint8_t> (std::istreambuf_iterator<char> (file), std::istreambuf_iterator<char> ())
 	    );
 	}
     }

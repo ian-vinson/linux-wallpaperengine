@@ -106,11 +106,16 @@ TEST_CASE ("Vectors are separated by spaces, commas or both") {
 TEST_CASE ("Texts that look like a vector can still be read as they were written") {
     using WallpaperEngine::Data::Parsers::DynamicValueParser;
 
-    const auto value = DynamicValueParser::parse (JSON ("0.5, 1, 1"), WallpaperEngine::Data::Model::Properties {}, false);
+    const auto value
+	= DynamicValueParser::parse (JSON ("0.5, 1, 1"), WallpaperEngine::Data::Model::Properties {}, false);
 
     CHECK (value->getVec3 () == glm::vec3 (0.5f, 1.0f, 1.0f));
     CHECK (value->getSourceText () == "0.5, 1, 1");
-    CHECK_FALSE (DynamicValueParser::parse (JSON (5), WallpaperEngine::Data::Model::Properties {}, false)->getSourceText ().has_value ());
+    CHECK_FALSE (
+	DynamicValueParser::parse (JSON (5), WallpaperEngine::Data::Model::Properties {}, false)
+	    ->getSourceText ()
+	    .has_value ()
+    );
 }
 
 namespace {
@@ -118,7 +123,9 @@ const WallpaperEngine::Data::Model::Properties& options () {
     static const auto result = [] {
 	WallpaperEngine::Data::Model::Properties properties;
 	const auto add = [&] (const std::string& name, const char* type, const JSON& value) {
-	    properties.emplace (name, PropertyParser::parse ({ { "type", type }, { "text", name }, { "value", value } }, name));
+	    properties.emplace (
+		name, PropertyParser::parse ({ { "type", type }, { "text", name }, { "value", value } }, name)
+	    );
 	};
 	add ("half", "slider", 0.5);
 	add ("minus", "slider", -0.22);
@@ -133,7 +140,9 @@ const WallpaperEngine::Data::Model::Properties& options () {
 
 auto setting (const JSON& user, const JSON& value, const bool anyType = false) {
     return std::move (
-	WallpaperEngine::Data::Parsers::UserSettingParser::parse ({ { "user", user }, { "value", value } }, options (), false, anyType)
+	WallpaperEngine::Data::Parsers::UserSettingParser::parse (
+	    { { "user", user }, { "value", value } }, options (), false, anyType
+	)
 	    ->value
     );
 }

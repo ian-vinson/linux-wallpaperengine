@@ -15,13 +15,13 @@
 #include "WallpaperEngine/Scripting/ScriptableObject.h"
 
 #include "WallpaperEngine/Render/Shaders/HlslTranslator.h"
-#include "WallpaperEngine/Render/Shadows.h"
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariable.h"
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariableFloat.h"
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariableInteger.h"
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariableVector2.h"
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariableVector3.h"
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariableVector4.h"
+#include "WallpaperEngine/Render/Shadows.h"
 
 #include "WallpaperEngine/Logging/Log.h"
 
@@ -56,8 +56,9 @@ CPass::CPass (
     std::optional<std::reference_wrapper<const TextureMap>> binds,
     std::optional<std::reference_wrapper<std::string>> target, const int effect, const int material
 ) :
-    Helpers::ContextAware (renderable), m_effect (effect), m_material (material), m_renderable (renderable), m_fboProvider (std::move (fboProvider)),
-    m_pass (pass), m_binds (binds.has_value () ? binds.value ().get () : DEFAULT_BINDS),
+    Helpers::ContextAware (renderable), m_effect (effect), m_material (material), m_renderable (renderable),
+    m_fboProvider (std::move (fboProvider)), m_pass (pass),
+    m_binds (binds.has_value () ? binds.value ().get () : DEFAULT_BINDS),
     m_override (override.has_value () ? override.value ().get () : DEFAULT_OVERRIDE), m_target (target),
     m_blendingmode (pass.blending), m_depthtest (pass.depthtest), m_depthwrite (pass.depthwrite), m_vao (GL_NONE) {
     this->setupShaders ();
@@ -203,7 +204,8 @@ void CPass::setupRenderFramebuffer () const {
 	case DepthwriteMode_Enabled:
 	    // measured: what can be seen through never hides anything, even if its material wants to
 	    glDepthMask (
-		this->getBlendingMode () == BlendingMode_Normal || this->getBlendingMode () == BlendingMode_AlphaToCoverage
+		this->getBlendingMode () == BlendingMode_Normal
+		|| this->getBlendingMode () == BlendingMode_AlphaToCoverage
 	    );
 	    break;
 
@@ -287,7 +289,8 @@ CPass::resolveTextureAnimationState (const std::shared_ptr<const TextureProvider
 	return state;
     }
 
-    double currentRenderTime = fmod (this->m_renderable.getAnimationElapsedTime (), this->m_renderable.getAnimationTime ());
+    double currentRenderTime
+	= fmod (this->m_renderable.getAnimationElapsedTime (), this->m_renderable.getAnimationTime ());
 
     for (const auto& frameCur : texture->getFrames ()) {
 	currentRenderTime -= frameCur->frametime;
@@ -463,11 +466,16 @@ void CPass::setupRenderableUniforms () const {
     }
 
     if (isWanted (this->g_ColorLocation, "g_Color")) {
-	glUniform3fv (this->g_ColorLocation, 1, glm::value_ptr (used ? layer.getColor () * brightness : glm::vec3 (1.0f)));
+	glUniform3fv (
+	    this->g_ColorLocation, 1, glm::value_ptr (used ? layer.getColor () * brightness : glm::vec3 (1.0f))
+	);
     }
 
     if (isWanted (this->g_Color4Location, "g_Color4")) {
-	glUniform4fv (this->g_Color4Location, 1, glm::value_ptr (used ? layer.getColor4 () * glm::vec4 (glm::vec3 (brightness), 1.0f) : glm::vec4 (1.0f)));
+	glUniform4fv (
+	    this->g_Color4Location, 1,
+	    glm::value_ptr (used ? layer.getColor4 () * glm::vec4 (glm::vec3 (brightness), 1.0f) : glm::vec4 (1.0f))
+	);
     }
 
     // measured: image layers don't hand these two on
@@ -768,7 +776,8 @@ void CPass::setupShaders () {
 
     // copy the combos from the pass
     this->m_combos.insert (this->m_pass.combos.begin (), this->m_pass.combos.end ());
-    // flat scenes are looked at straight from the front everywhere, lit layers would shine in the wrong places otherwise
+    // flat scenes are looked at straight from the front everywhere, lit layers would shine in the wrong places
+    // otherwise
     this->m_combos.emplace ("SCENE_ORTHO", this->m_renderable.getScene ().getCamera ().isOrthogonal () ? 1 : 0);
 
     // measured: only there if more than white is kept, what shaders make brighter depends on it
@@ -1096,7 +1105,9 @@ void CPass::setupUniforms () {
     this->addUniform (
 	"g_ShadowProjections", lights.shadowProjections.data (), static_cast<int> (lights.shadowProjections.size ())
     );
-    this->addUniform ("g_LightsPosition", lights.legacyPositions.data (), static_cast<int> (lights.legacyPositions.size ()));
+    this->addUniform (
+	"g_LightsPosition", lights.legacyPositions.data (), static_cast<int> (lights.legacyPositions.size ())
+    );
     this->addUniform (
 	"g_LightsColorPremultiplied", lights.legacyColors.data (), static_cast<int> (lights.legacyColors.size ())
     );
@@ -1215,8 +1226,7 @@ template <typename T> void CPass::addUniform (const std::string& name, UniformTy
 
     // uniform found, add it to the list
     this->m_referenceUniforms.insert_or_assign (
-	name,
-	std::make_unique<ReferenceUniformEntry> (id, name, type, reinterpret_cast<const void**> (value))
+	name, std::make_unique<ReferenceUniformEntry> (id, name, type, reinterpret_cast<const void**> (value))
     );
 }
 
@@ -1277,7 +1287,8 @@ void CPass::registerScriptedConstant (const std::string& name, DynamicValue& val
 	    value, object->getScriptLayer (), name, { .effect = this->m_effect, .material = this->m_material }
 	);
 	scene.getScriptEngine ().queueScript (
-	    name, value, { .object = &object->getScriptLayer (), .effect = this->m_effect, .material = this->m_material },
+	    name, value,
+	    { .object = &object->getScriptLayer (), .effect = this->m_effect, .material = this->m_material },
 	    Scripting::ValueKind::Any
 	);
     }

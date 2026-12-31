@@ -77,7 +77,8 @@ TEST_CASE ("Web pages get the picture and its colors", "[WebPage]") {
 
     // three pixels of dark blue, one of white
     const auto path = folder.path / "a b.ppm";
-    std::ofstream (path, std::ios::binary) << "P6 4 1 255\n" << std::string ("\0\0\x40\0\0\x40\0\0\x40\xff\xff\xff", 12);
+    std::ofstream (path, std::ios::binary) << "P6 4 1 255\n"
+					   << std::string ("\0\0\x40\0\0\x40\0\0\x40\xff\xff\xff", 12);
     const auto event = WebPage::thumbnailEvent ("file://" + (folder.path / "a%20b.ppm").string ());
 
     REQUIRE (event["primaryColor"] == "#000040");

@@ -1,6 +1,6 @@
 #include "WallpaperEngine/Render/Objects/CCamera.h"
-#include "WallpaperEngine/Render/Objects/CLight.h"
 #include "WallpaperEngine/Render/Objects/CImage.h"
+#include "WallpaperEngine/Render/Objects/CLight.h"
 #include "WallpaperEngine/Render/Objects/CModel.h"
 #include "WallpaperEngine/Render/Objects/CParticle.h"
 #include "WallpaperEngine/Render/Objects/CSound.h"
@@ -85,33 +85,33 @@ CScene::CScene (
 
     // TODO: CONVERSION
     if (scene->camera.projection.hasOrthogonal) {
-        this->m_camera->setOrthogonalProjection (width, height);
-        // Only fall back to "cover" scaling when the user didn't explicitly
-        // request a --scaling mode (i.e. it's still at the untouched CLI
-        // default). Some fallback is genuinely needed here -- DefaultUVs's
-        // own generic aspect-mismatch handling caused black screens/distortion
-        // for ortho scenes on non-native resolutions (commit 1a8b7a9, e.g.
-        // #3448290956, Subaru on 3440x1440) -- but forcing it unconditionally
-        // (the bug this replaces) silently overrode every explicit
-        // --scaling request for any orthogonal-projection scene.
-        if (this->getState ().getTextureUVsScaling () == WallpaperState::TextureUVsScaling::DefaultUVs) {
-            this->setScalingMode (WallpaperState::TextureUVsScaling::ZoomFillUVs);
-        }
+	this->m_camera->setOrthogonalProjection (width, height);
+	// Only fall back to "cover" scaling when the user didn't explicitly
+	// request a --scaling mode (i.e. it's still at the untouched CLI
+	// default). Some fallback is genuinely needed here -- DefaultUVs's
+	// own generic aspect-mismatch handling caused black screens/distortion
+	// for ortho scenes on non-native resolutions (commit 1a8b7a9, e.g.
+	// #3448290956, Subaru on 3440x1440) -- but forcing it unconditionally
+	// (the bug this replaces) silently overrode every explicit
+	// --scaling request for any orthogonal-projection scene.
+	if (this->getState ().getTextureUVsScaling () == WallpaperState::TextureUVsScaling::DefaultUVs) {
+	    this->setScalingMode (WallpaperState::TextureUVsScaling::ZoomFillUVs);
+	}
     } else {
-        // No orthogonalprojection block at all -- a genuinely 3D scene (Issue #55). Corpus-wide
-        // scan (440/440 scene wallpapers) found perspectiveOverrideFov is never the deciding
-        // signal in practice: every wallpaper that sets it also has orthogonalprojection present,
-        // so the branch this replaces (gating perspective on perspectiveOverrideFov > 0) was dead
-        // code -- real 3D scenes instead just use the scene's normal fov/nearz/farz fields, same
-        // as every other camera-driven computation in this codebase. Confirmed zero regression
-        // across the other 435 wallpapers (line-by-line pass/fail diff against baseline, not just
-        // aggregate counts).
-        const float screenW = this->getContext ().getOutput ().getFullWidth ();
-        const float screenH = this->getContext ().getOutput ().getFullHeight ();
-        const float fov = scene->camera.projection.fov->value->getFloat ();
-        const float nearz = scene->camera.projection.nearz->value->getFloat ();
-        const float farz = scene->camera.projection.farz->value->getFloat ();
-        this->m_camera->setPerspectiveProjection (screenW, screenH, fov, nearz, farz);
+	// No orthogonalprojection block at all -- a genuinely 3D scene (Issue #55). Corpus-wide
+	// scan (440/440 scene wallpapers) found perspectiveOverrideFov is never the deciding
+	// signal in practice: every wallpaper that sets it also has orthogonalprojection present,
+	// so the branch this replaces (gating perspective on perspectiveOverrideFov > 0) was dead
+	// code -- real 3D scenes instead just use the scene's normal fov/nearz/farz fields, same
+	// as every other camera-driven computation in this codebase. Confirmed zero regression
+	// across the other 435 wallpapers (line-by-line pass/fail diff against baseline, not just
+	// aggregate counts).
+	const float screenW = this->getContext ().getOutput ().getFullWidth ();
+	const float screenH = this->getContext ().getOutput ().getFullHeight ();
+	const float fov = scene->camera.projection.fov->value->getFloat ();
+	const float nearz = scene->camera.projection.nearz->value->getFloat ();
+	const float farz = scene->camera.projection.farz->value->getFloat ();
+	this->m_camera->setPerspectiveProjection (screenW, screenH, fov, nearz, farz);
     }
 
     // measured: only both together keep what is brighter than white
@@ -159,7 +159,8 @@ CScene::CScene (
     // map — so this has to wait for the render-order loop too, not just construction.
     // measured: what is there from the start doesn't know what scripts are going to change
     for (auto* object : this->m_objectsByRenderOrder) {
-	if (object->is<Objects::CParticle> () && object->as<Objects::CParticle> ()->getParticle ().visible->value->getBool ()) {
+	if (object->is<Objects::CParticle> ()
+	    && object->as<Objects::CParticle> ()->getParticle ().visible->value->getBool ()) {
 	    object->as<Objects::CParticle> ()->start ();
 	}
     }
@@ -179,7 +180,6 @@ CScene::CScene (
 	"_rt_Bloom", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0, { sceneWidth / 8, sceneHeight / 8 },
 	{ sceneWidth / 8, sceneHeight / 8 }
     );
-
 }
 
 CScene::~CScene () {
@@ -365,8 +365,8 @@ void CScene::addObjectToRenderOrder (const Object& object) {
 	auto depIt = std::ranges::find_if (this->getScene ().objects, [&dep] (const auto& o) { return o->id == dep; });
 
 	if (depIt != this->getScene ().objects.end ()) {
-	    // visible ones stay where they are, or they'd be hidden by layers that belong behind them. The one that uses
-	    // the picture has the one of the last frame then
+	    // visible ones stay where they are, or they'd be hidden by layers that belong behind them. The one that
+	    // uses the picture has the one of the last frame then
 	    const auto& dependency = **depIt;
 	    const bool isVisibleImage = dependency.is<Image> () && dependency.as<Image> ()->visible->value->getBool ();
 	    const bool isVisibleText = dependency.is<Text> () && dependency.as<Text> ()->visible->value->getBool ();
@@ -551,9 +551,7 @@ void CScene::processPendingDestructions () {
     }
 }
 
-void CScene::queueAnimation (
-    DynamicValue& value, CObject& object, const std::string& key, const TimelinePlace& place
-) {
+void CScene::queueAnimation (DynamicValue& value, CObject& object, const std::string& key, const TimelinePlace& place) {
     const auto& animation = value.getAnimation ();
 
     // the same constant can be used by more than one pass
@@ -561,12 +559,14 @@ void CScene::queueAnimation (
 	return;
     }
 
-    this->m_timelines.push_back ({ .id = ++this->m_lastTimeline,
-				   .value = &value,
-				   .object = &object,
-				   .key = key,
-				   .place = place,
-				   .position = { .playing = !animation->startPaused } });
+    this->m_timelines.push_back (
+	{ .id = ++this->m_lastTimeline,
+	  .value = &value,
+	  .object = &object,
+	  .key = key,
+	  .place = place,
+	  .position = { .playing = !animation->startPaused } }
+    );
 }
 
 CScene::Timeline* CScene::findTimeline (const int id) {
@@ -574,8 +574,7 @@ CScene::Timeline* CScene::findTimeline (const int id) {
     return it != this->m_timelines.end () ? &*it : nullptr;
 }
 
-CScene::Timeline*
-CScene::findTimeline (const CObject& object, const TimelinePlace& place, const std::string& name) {
+CScene::Timeline* CScene::findTimeline (const CObject& object, const TimelinePlace& place, const std::string& name) {
     const auto find = [&] (const auto& isMeant) {
 	const auto it = std::ranges::find_if (this->m_timelines, [&] (const Timeline& timeline) {
 	    return timeline.object == &object && timeline.place == place && isMeant (timeline);
@@ -643,9 +642,8 @@ void CScene::tickAnimations () {
 
 	// measured in the real program: the value is set again in every frame, even after the end. What a script wrote
 	// there only lasts for one frame
-	const glm::vec4 result = animation.evaluateFrame (
-	    leader.position.frame, leader.value->getAnimation ()->wrapAt ()
-	);
+	const glm::vec4 result
+	    = animation.evaluateFrame (leader.position.frame, leader.value->getAnimation ()->wrapAt ());
 
 	// only as many components as there are, anything else would change the type of the value
 	switch (animation.channels.size ()) {
@@ -660,7 +658,9 @@ void CScene::tickAnimations () {
 	    case 3:
 		// colors have an alpha that isn't animated
 		if (value.getType () == DynamicValue::Vec4) {
-		    value.update (glm::vec4 (glm::vec3 (result), value.getVec4 ().a), DynamicValue::UpdateSource::Animation);
+		    value.update (
+			glm::vec4 (glm::vec3 (result), value.getVec4 ().a), DynamicValue::UpdateSource::Animation
+		    );
 		} else {
 		    value.update (glm::vec3 (result), DynamicValue::UpdateSource::Animation);
 		}
@@ -707,14 +707,12 @@ glm::vec3 CScene::getCursorWorldPosition () const {
 
     // GL-centered (Y-up) -> WE-space (top-left origin, Y-down), same convention as
     // Camera::applyObjectCamera and CImage::updateScenePosition.
-    // measured: rounding keeps the real program from ever saying that the mouse is exactly in the middle. Scripts divide by
-    // how far away something is, and what they move would be gone
+    // measured: rounding keeps the real program from ever saying that the mouse is exactly in the middle. Scripts
+    // divide by how far away something is, and what they move would be gone
     return { world.x + width / 2.0f, std::nextafter (height / 2.0f - world.y, 0.0f), 0.0f };
 }
 
-glm::vec2 CScene::getCursorScreenPosition () const {
-    return this->m_mouseOnScreen * this->getScreenSize ();
-}
+glm::vec2 CScene::getCursorScreenPosition () const { return this->m_mouseOnScreen * this->getScreenSize (); }
 
 glm::vec2 CScene::getScreenSize () const {
     const auto& state = this->getState ();
@@ -991,7 +989,9 @@ void CScene::sortByDepth () {
 	this->m_objectsByDepth.push_back (object);
     }
     // the camera looks along the negative z axis
-    std::ranges::stable_sort (this->m_objectsByDepth, {}, [&depths] (const CObject* object) { return depths.at (object); });
+    std::ranges::stable_sort (this->m_objectsByDepth, {}, [&depths] (const CObject* object) {
+	return depths.at (object);
+    });
 }
 
 void CScene::updateCamera () {
@@ -1001,9 +1001,8 @@ void CScene::updateCamera () {
     const auto& shake = this->getScene ().camera.shake;
     if (shake.enabled->value->getBool ()) {
 	const bool flat = this->m_camera->isOrthogonal ();
-	const glm::vec3 direction = Maths::cameraShake (
-	    g_Time, shake.speed->value->getFloat (), shake.roughness->value->getFloat (), flat
-	);
+	const glm::vec3 direction
+	    = Maths::cameraShake (g_Time, shake.speed->value->getFloat (), shake.roughness->value->getFloat (), flat);
 	// a percent of the height of a flat scene, a tenth of a unit in a 3D one
 	this->m_camera->setShake (
 	    direction * shake.amplitude->value->getFloat () * (flat ? 0.01f * this->m_camera->getHeight () : 0.1f)
@@ -1039,7 +1038,9 @@ void CScene::updateFog () {
     const auto params = [] (const SceneData::Fog& fog) {
 	const float start = fog.start->value->getFloat ();
 	const float density = fog.startDensity->value->getFloat ();
-	return glm::vec4 (start, fog.end->value->getFloat () - start, density, fog.endDensity->value->getFloat () - density);
+	return glm::vec4 (
+	    start, fog.end->value->getFloat () - start, density, fog.endDensity->value->getFloat () - density
+	);
     };
     this->m_fog = { .distanceParams = params (this->getScene ().fogDistance),
 		    .heightParams = params (this->getScene ().fogHeight) };
@@ -1144,8 +1145,8 @@ void CScene::updateParallax () {
 	= delay <= 0.0f ? 1.0f : glm::clamp (10.0f * (1.0f - delay / 3.0f) * (g_Time - g_TimeLast), 0.0f, 1.0f);
 
     this->m_parallaxMouse = glm::mix (this->m_parallaxMouse, this->m_mouseFromMiddle, step);
-    this->m_parallaxPosition
-	= glm::vec2 (0.5f) + parallax.mouseInfluence->value->getFloat () * this->m_parallaxMouse * glm::vec2 (1.0f, -1.0f);
+    this->m_parallaxPosition = glm::vec2 (0.5f)
+	+ parallax.mouseInfluence->value->getFloat () * this->m_parallaxMouse * glm::vec2 (1.0f, -1.0f);
 }
 
 const std::vector<CObject*>& CScene::getObjectsByRenderOrder () const { return this->m_objectsByRenderOrder; }

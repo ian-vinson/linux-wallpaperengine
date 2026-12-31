@@ -122,7 +122,8 @@ struct ImageData {
     glm::vec2 size;
     /** The size was given as zero, which is not the same as not giving any */
     bool isEmpty = false;
-    /** Has no picture of its own, only what its effects draw. As wide and high as the scene is high, unless a size is given */
+    /** Has no picture of its own, only what its effects draw. As wide and high as the scene is high, unless a size is
+     * given */
     bool isShape = false;
     /** Only for composition layers: whether their picture starts with what's behind them, or empty */
     bool copyBackground = true;
@@ -438,8 +439,7 @@ public:
 	distanceInner (std::move (distanceInner)), distanceOuter (std::move (distanceOuter)),
 	speedInner (std::move (speedInner)), speedOuter (std::move (speedOuter)), centerForce (std::move (centerForce)),
 	ringRadius (std::move (ringRadius)), ringWidth (std::move (ringWidth)),
-	ringPullDistance (std::move (ringPullDistance)), ringPullForce (std::move (ringPullForce)),
-	sound (sound) { }
+	ringPullDistance (std::move (ringPullDistance)), ringPullForce (std::move (ringPullForce)), sound (sound) { }
     int controlPoint;
     int flags; // 1 = infinite axis, 2 = maintain distance to center, 4 = ring shape
     UserSettingUniquePtr axis;
@@ -458,11 +458,8 @@ public:
 
 class ControlPointAttractOperator : public ParticleOperatorBase {
 public:
-    ControlPointAttractOperator (
-	int controlPoint, UserSettingUniquePtr scale, UserSettingUniquePtr threshold
-    ) :
-	controlPoint (controlPoint), scale (std::move (scale)),
-	threshold (std::move (threshold)) { }
+    ControlPointAttractOperator (int controlPoint, UserSettingUniquePtr scale, UserSettingUniquePtr threshold) :
+	controlPoint (controlPoint), scale (std::move (scale)), threshold (std::move (threshold)) { }
     int controlPoint;
     UserSettingUniquePtr scale;
     UserSettingUniquePtr threshold;
@@ -666,7 +663,8 @@ struct TextData {
     UserSettingUniquePtr outline;
     UserSettingUniquePtr outlineColor;
     UserSettingUniquePtr outlineThickness;
-    /** What draws it if it has effects or a blend mode or others use its picture, nullptr otherwise. It has no texture and size of its own */
+    /** What draws it if it has effects or a blend mode or others use its picture, nullptr otherwise. It has no texture
+     * and size of its own */
     ImageUniquePtr image;
 };
 
@@ -752,8 +750,8 @@ public:
 };
 
 /**
- * A single mesh sub-block of a 3D model. A real .mdl file commonly contains several of these (one per material/texture used by
- * the model), each independently indexed.
+ * A single mesh sub-block of a 3D model. A real .mdl file commonly contains several of these (one per material/texture
+ * used by the model), each independently indexed.
  */
 struct Model3DSubMesh {
     std::vector<float> positions; // 3 floats per vertex, model-local space

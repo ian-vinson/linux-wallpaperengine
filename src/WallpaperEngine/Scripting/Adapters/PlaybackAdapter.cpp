@@ -90,9 +90,7 @@ public:
     void pause () override { m_skeleton.pause (m_index); }
     [[nodiscard]] bool isPlaying () const override { return m_skeleton.isPlaying (m_index); }
     [[nodiscard]] double getPosition () const override { return m_skeleton.getFrame (m_index); }
-    void setPosition (const double position) override {
-	m_skeleton.setFrame (m_index, static_cast<float> (position));
-    }
+    void setPosition (const double position) override { m_skeleton.setFrame (m_index, static_cast<float> (position)); }
     [[nodiscard]] double getRate () const override {
 	return m_skeleton.getLayers ()[m_index]->rate->value->getFloat ();
     }
@@ -153,22 +151,37 @@ std::unique_ptr<Playback> resolve (JSValueConst* bound) {
     }
 
     switch (JS_VALUE_GET_INT (bound[BoundSource])) {
-	case TimelineSource: {
-	    auto* timeline = object->getScene ().findTimeline (static_cast<int> (index));
-	    return timeline != nullptr ? std::make_unique<TimelinePlayback> (*timeline) : nullptr;
-	}
+	case TimelineSource:
+	    {
+		auto* timeline = object->getScene ().findTimeline (static_cast<int> (index));
+		return timeline != nullptr ? std::make_unique<TimelinePlayback> (*timeline) : nullptr;
+	    }
 	case TextureSource:
 	    return std::make_unique<TexturePlayback> (*object->as<CRenderable> ());
 	case PuppetSource:
 	    return std::make_unique<PuppetLayerPlayback> (*object->getSkeleton (), index);
-	default: {
-	    auto* player = videoOf (*object->as<CRenderable> ());
-	    return player != nullptr ? std::make_unique<VideoPlayback> (*player) : nullptr;
-	}
+	default:
+	    {
+		auto* player = videoOf (*object->as<CRenderable> ());
+		return player != nullptr ? std::make_unique<VideoPlayback> (*player) : nullptr;
+	    }
     }
 }
 
-enum Action { Play, Pause, Stop, IsPlaying, GetPosition, SetPosition, Ignore, GetRate, SetRate, Duration, FrameCount, Fps };
+enum Action {
+    Play,
+    Pause,
+    Stop,
+    IsPlaying,
+    GetPosition,
+    SetPosition,
+    Ignore,
+    GetRate,
+    SetRate,
+    Duration,
+    FrameCount,
+    Fps
+};
 
 JSValue control (JSContext* ctx, JSValueConst, int argc, JSValueConst* argv, int action, JSValueConst* bound) {
     const auto playback = resolve (bound);
@@ -238,8 +251,8 @@ JSValue video_set_loop (JSContext* ctx, JSValueConst, int, JSValueConst* argv, i
 }
 
 void accessor (
-    JSContext* ctx, JSValueConst object, const char* name, JSCFunctionData* get, JSCFunctionData* set, const int getMagic,
-    const int setMagic, JSValueConst* bound
+    JSContext* ctx, JSValueConst object, const char* name, JSCFunctionData* get, JSCFunctionData* set,
+    const int getMagic, const int setMagic, JSValueConst* bound
 ) {
     const JSAtom atom = JS_NewAtom (ctx, name);
     JS_DefinePropertyGetSet (
@@ -287,7 +300,8 @@ JSValue create (JSContext* ctx, JSValueConst layer, const Source source, const i
     return result;
 }
 
-JSValue animation_layer_value (JSContext* ctx, JSValueConst, int argc, JSValueConst* argv, int magic, JSValueConst* bound) {
+JSValue
+animation_layer_value (JSContext* ctx, JSValueConst, int argc, JSValueConst* argv, int magic, JSValueConst* bound) {
     const auto* object = ScriptableObjectAdapter::extract (bound[BoundLayer]);
 
     if (object == nullptr) {
@@ -298,7 +312,8 @@ JSValue animation_layer_value (JSContext* ctx, JSValueConst, int argc, JSValueCo
     const auto& engine = object->getScene ().getScriptEngine ();
     const bool blend = magic % 2 != 0;
     auto& value = *(blend ? layer.blend : layer.visible)->value;
-    const auto kind = blend ? WallpaperEngine::Scripting::ValueKind::Number : WallpaperEngine::Scripting::ValueKind::Boolean;
+    const auto kind
+	= blend ? WallpaperEngine::Scripting::ValueKind::Number : WallpaperEngine::Scripting::ValueKind::Boolean;
 
     if (magic < 2) {
 	return engine.dynamicToJs (value, kind);
@@ -312,12 +327,15 @@ JSValue animation_layer_value (JSContext* ctx, JSValueConst, int argc, JSValueCo
 JSValue animation_layer_ended (JSContext* ctx, JSValueConst, int argc, JSValueConst* argv, int, JSValueConst* bound) {
     if (const auto* object = ScriptableObjectAdapter::extract (bound[BoundLayer]);
 	object != nullptr && argc > 0 && JS_IsFunction (ctx, argv[0])) {
-	object->getScene ().getScriptEngine ().addEndedCallback (*object, JS_VALUE_GET_INT (bound[BoundIndex]), argv[0]);
+	object->getScene ().getScriptEngine ().addEndedCallback (
+	    *object, JS_VALUE_GET_INT (bound[BoundIndex]), argv[0]
+	);
     }
     return JS_UNDEFINED;
 }
 
-JSValue animation_layer_timeline (JSContext* ctx, JSValueConst, int argc, JSValueConst* argv, int, JSValueConst* bound) {
+JSValue
+animation_layer_timeline (JSContext* ctx, JSValueConst, int argc, JSValueConst* argv, int, JSValueConst* bound) {
     return find_timeline (
 	ctx, bound[BoundLayer], argc, argv, { .animationLayer = JS_VALUE_GET_INT (bound[BoundIndex]) }
     );
@@ -340,8 +358,10 @@ JSValue WallpaperEngine::Scripting::Adapters::find_timeline (
 	const char* name = JS_ToCString (ctx, argv[0]);
 	timeline = scene.findTimeline (*object, place, name != nullptr ? name : "");
 	JS_FreeCString (ctx, name);
-    } else if (const auto* module = scene.getScriptEngine ().getRunningModule ();
-	       module != nullptr && module->owner.object == object) {
+    } else if (
+	const auto* module = scene.getScriptEngine ().getRunningModule ();
+	module != nullptr && module->owner.object == object
+    ) {
 	timeline = scene.findTimeline (module->value);
     }
 
@@ -428,13 +448,15 @@ JSValue WallpaperEngine::Scripting::Adapters::layer_get_animation_layer (
     }
 
     return JS_DupValue (
-	ctx, object->getScene ().getScriptEngine ().getPart (
-		 { .object = const_cast<ScriptableObject*> (object), .animationLayer = index }
-	     )
+	ctx,
+	object->getScene ().getScriptEngine ().getPart (
+	    { .object = const_cast<ScriptableObject*> (object), .animationLayer = index }
+	)
     );
 }
 
-JSValue WallpaperEngine::Scripting::Adapters::create_animation_layer (JSContext* ctx, JSValueConst layer, const int index) {
+JSValue
+WallpaperEngine::Scripting::Adapters::create_animation_layer (JSContext* ctx, JSValueConst layer, const int index) {
     const auto& layers = ScriptableObjectAdapter::extract (layer)->getSkeleton ()->getLayers ();
     const JSValue result = create (ctx, layer, PuppetSource, index);
     JSValueConst bound[] = { layer, JS_NewInt32 (ctx, PuppetSource), JS_NewInt32 (ctx, index) };

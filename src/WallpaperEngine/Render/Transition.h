@@ -29,9 +29,20 @@ class Transition {
 public:
     /** In the order of the numbers the shader knows them by */
     static constexpr std::array NAMES = {
-	"fade", "mosaic", "diffuse", "horizontal-slide", "vertical-slide", "horizontal-fade", "vertical-fade", "clouds",
-	"burnt-paper", "circular", "zipper", "door", "lines", "zoom", "drip", "pixelate", "bricks", "paint",
-	"fade-to-black", "twister", "black-hole", "crt", "radial-wipe", "glass-shatter", "bullets", "ice", "boilover",
+	"fade",           "mosaic",
+	"diffuse",        "horizontal-slide",
+	"vertical-slide", "horizontal-fade",
+	"vertical-fade",  "clouds",
+	"burnt-paper",    "circular",
+	"zipper",         "door",
+	"lines",          "zoom",
+	"drip",           "pixelate",
+	"bricks",         "paint",
+	"fade-to-black",  "twister",
+	"black-hole",     "crt",
+	"radial-wipe",    "glass-shatter",
+	"bullets",        "ice",
+	"boilover",
     };
 
     struct Settings {

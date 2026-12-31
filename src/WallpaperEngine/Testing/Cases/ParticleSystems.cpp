@@ -148,9 +148,8 @@ TEST_CASE ("Sequences of particles start again or go back at the end, which belo
 }
 
 TEST_CASE ("Rings of particles start at the top and go around the axis", "[particles]") {
-    const auto at = [] (const glm::vec3& found, const glm::vec3& expected) {
-	return glm::distance (found, expected) < 0.01f;
-    };
+    const auto at
+	= [] (const glm::vec3& found, const glm::vec3& expected) { return glm::distance (found, expected) < 0.01f; };
     const glm::vec3 up (0.0f, 1.0f, 0.0f), depth (0.0f, 0.0f, 1.0f), speed (10.0f, 20.0f, 5.0f);
 
     RingPlace place = placeOnRing ({ 60.0f, 0.0f, 0.0f }, depth, 0.0f, speed);
@@ -173,9 +172,22 @@ TEST_CASE ("Rings of particles start at the top and go around the axis", "[parti
 
     // seen in the running program
     const glm::vec3 tilted (0.3f, 0.2f, 1.0f);
-    REQUIRE (glm::distance (glm::vec2 (placeOnRing ({ 48.0f, 36.0f, 0.0f }, tilted, 0.0f, speed).position), { 49.0f, 33.0f }) < 1.0f);
-    REQUIRE (glm::distance (glm::vec2 (placeOnRing ({ 48.0f, 36.0f, 0.0f }, tilted, 0.125f, speed).position), { 59.0f, -8.0f }) < 1.0f);
-    REQUIRE (glm::distance (glm::vec2 (placeOnRing ({ 48.0f, 36.0f, 0.0f }, tilted, 0.25f, speed).position), { 37.0f, -43.0f }) < 1.0f);
+    REQUIRE (
+	glm::distance (glm::vec2 (placeOnRing ({ 48.0f, 36.0f, 0.0f }, tilted, 0.0f, speed).position), { 49.0f, 33.0f })
+	< 1.0f
+    );
+    REQUIRE (
+	glm::distance (
+	    glm::vec2 (placeOnRing ({ 48.0f, 36.0f, 0.0f }, tilted, 0.125f, speed).position), { 59.0f, -8.0f }
+	)
+	< 1.0f
+    );
+    REQUIRE (
+	glm::distance (
+	    glm::vec2 (placeOnRing ({ 48.0f, 36.0f, 0.0f }, tilted, 0.25f, speed).position), { 37.0f, -43.0f }
+	)
+	< 1.0f
+    );
 }
 
 TEST_CASE ("Turbulence is as strong as in the running program, and almost the same for what's close", "[particles]") {

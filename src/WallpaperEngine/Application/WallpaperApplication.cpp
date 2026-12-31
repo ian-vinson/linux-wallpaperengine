@@ -93,7 +93,9 @@ namespace {
 /** @return The background's project.json, or one that fits if it's only a video, a picture or a page */
 JSON readProject (const std::filesystem::path& bg, const AssetLocator& container) {
     const auto simple = [&bg] (const std::string& type, const std::string& file) -> JSON {
-	return { { "title", bg.stem ().string () }, { "type", type }, { "file", file }, { "general", JSON::object () } };
+	return {
+	    { "title", bg.stem ().string () }, { "type", type }, { "file", file }, { "general", JSON::object () }
+	};
     };
 
     // pictures are shown by the video player
@@ -336,9 +338,9 @@ void WallpaperApplication::ensureAudioForProject (const Project& project) {
 	return;
     }
 
-    const bool hasSound = std::ranges::any_of (
-	project.wallpaper->as<Scene> ()->objects, [] (const auto& object) { return object->template is<Sound> (); }
-    );
+    const bool hasSound = std::ranges::any_of (project.wallpaper->as<Scene> ()->objects, [] (const auto& object) {
+	return object->template is<Sound> ();
+    });
 
     if (!hasSound) {
 	return;
@@ -520,7 +522,8 @@ void WallpaperApplication::announceShortcuts () {
 	    continue;
 	}
 
-	for (const auto& name : wallpaper->as<Render::Wallpapers::CScene> ()->getScriptEngine ().takeOpenedShortcuts ()) {
+	for (const auto& name :
+	     wallpaper->as<Render::Wallpapers::CScene> ()->getScriptEngine ().takeOpenedShortcuts ()) {
 	    this->m_controlSocket->broadcast ({ { "event", "shortcut" }, { "screen", screen }, { "name", name } });
 	}
     }
@@ -698,9 +701,8 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
     const auto previousDisplay = displays.contains (screen) ? displays[screen] : Render::DisplaySettings {};
     // a mistake in here is one in the request, not in the wallpaper
     const auto display = Render::DisplaySettings::parse (request.value ("display", nlohmann::json::object ()));
-    const auto transition = request.contains ("transition")
-	? Render::Transition::Settings::parse (request["transition"])
-	: std::nullopt;
+    const auto transition
+	= request.contains ("transition") ? Render::Transition::Settings::parse (request["transition"]) : std::nullopt;
 
     try {
 	const auto type = readProject (path, *this->setupAssetLocator (path.string ())).value ("type", std::string ());
@@ -990,7 +992,8 @@ void WallpaperApplication::setupBrowser () {
 
 bool WallpaperApplication::allWebWallpapersLoaded () const {
     for (const auto& wallpaper : this->m_renderContext->getWallpapers () | std::views::values) {
-	if (wallpaper->is<Render::Wallpapers::CWeb> () && !wallpaper->as<Render::Wallpapers::CWeb> ()->isPageLoaded ()) {
+	if (wallpaper->is<Render::Wallpapers::CWeb> ()
+	    && !wallpaper->as<Render::Wallpapers::CWeb> ()->isPageLoaded ()) {
 	    return false;
 	}
     }
@@ -1175,15 +1178,14 @@ void WallpaperApplication::setupAudio () {
     // client would show up for every session regardless of content (e.g. video-only wallpapers,
     // whose audio is handled entirely by mpv, or scenes with no sound object at all)
     const bool playbackRequired = this->m_context.settings.audio.enabled
-	&& std::ranges::any_of (
-	       this->m_backgrounds, [] (const std::pair<const std::string, ProjectUniquePtr>& pair) -> bool {
-		   return pair.second->wallpaper->is<Scene> ()
-		       && std::ranges::any_of (
-			      pair.second->wallpaper->as<Scene> ()->objects,
-			      [] (const auto& object) { return object->template is<Sound> (); }
-			  );
-	       }
-	   );
+	&& std::ranges::any_of (this->m_backgrounds,
+				[] (const std::pair<const std::string, ProjectUniquePtr>& pair) -> bool {
+				    return pair.second->wallpaper->is<Scene> ()
+					&& std::ranges::any_of (
+					       pair.second->wallpaper->as<Scene> ()->objects,
+					       [] (const auto& object) { return object->template is<Sound> (); }
+					);
+				});
 
     if (playbackRequired) {
 	m_audioDriver = std::make_unique<WallpaperEngine::Audio::Drivers::SDLAudioDriver> (

@@ -92,10 +92,12 @@ TEST_CASE ("Stages written in HLSL find each other in OpenGL", "[transition]") {
 }
 
 TEST_CASE ("Every last stage in HLSL can turn the picture around", "[transition]") {
-    const std::string geometry = "struct Between { float4 position : SV_POSITION; };\n"
-				 "[maxvertexcount(2)] void main (point Between IN[1], inout LineStream<Between> stream) { "
-				 "stream.Append (IN[0]); stream.Append (IN[0]); }";
-    const std::string vertex = "float4 main (float3 position : POSITION) : SV_POSITION { return float4 (position, 1.0); }";
+    const std::string geometry
+	= "struct Between { float4 position : SV_POSITION; };\n"
+	  "[maxvertexcount(2)] void main (point Between IN[1], inout LineStream<Between> stream) { "
+	  "stream.Append (IN[0]); stream.Append (IN[0]); }";
+    const std::string vertex
+	= "float4 main (float3 position : POSITION) : SV_POSITION { return float4 (position, 1.0); }";
     const auto count = [] (const std::string& source) {
 	size_t result = 0;
 	for (size_t at = source.find ("-gl_Position.y"); at != std::string::npos;

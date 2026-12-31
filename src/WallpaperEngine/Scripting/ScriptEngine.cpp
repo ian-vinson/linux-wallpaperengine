@@ -1,14 +1,14 @@
 #include "ScriptEngine.h"
 
 #include "Adapters/EffectAdapter.h"
-#include "Adapters/PlaybackAdapter.h"
 #include "Adapters/Mat3Adapter.h"
 #include "Adapters/Mat4Adapter.h"
+#include "Adapters/PlaybackAdapter.h"
 #include "Adapters/ScriptableObjectAdapter.h"
 #include "Modules/ColorModule.h"
 #include "Modules/MathModule.h"
-#include "Modules/VectorModule.h"
 #include "Modules/ScriptModule.h"
+#include "Modules/VectorModule.h"
 #include "ScriptPropertiesObject.h"
 #include "ScriptableObject.h"
 #include "WallpaperEngine/Audio/AudioContext.h"
@@ -18,8 +18,8 @@
 #include "WallpaperEngine/Data/Utils/ScopeGuard.h"
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Render/CObject.h"
-#include "WallpaperEngine/Render/Objects/CSound.h"
 #include "WallpaperEngine/Render/Objects/CImage.h"
+#include "WallpaperEngine/Render/Objects/CSound.h"
 #include "WallpaperEngine/Render/Objects/Skeleton.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
 #include "WallpaperEngine/Scripting/Builtins.generated.h"
@@ -101,7 +101,8 @@ JSValue ScriptEngine::dynamicToJs (const DynamicValue& value, const ValueKind ki
 	    return JS_NewFloat64 (this->m_context, value.getFloat ());
 	case ValueKind::Text:
 	    return JS_NewString (
-		this->m_context, (value.getType () == DynamicValue::String ? value.getString () : value.toString ()).c_str ()
+		this->m_context,
+		(value.getType () == DynamicValue::String ? value.getString () : value.toString ()).c_str ()
 	    );
 	case ValueKind::Vector2:
 	    return this->m_adapters.vec2->instantiate (value);
@@ -273,8 +274,7 @@ ScriptEngine::ScriptEngine (Wallpapers::CScene& scene, Media::MediaSource& media
 	.vec4 = std::unique_ptr<Adapters::VectorAdapter<4>> (new Adapters::VectorAdapter<4> (*this)),
 	.vec3 = std::unique_ptr<Adapters::VectorAdapter<3>> (new Adapters::VectorAdapter<3> (*this)),
 	.vec2 = std::unique_ptr<Adapters::VectorAdapter<2>> (new Adapters::VectorAdapter<2> (*this)),
-	.object
-	= std::unique_ptr<Adapters::ScriptableObjectAdapter> (new Adapters::ScriptableObjectAdapter (*this)),
+	.object = std::unique_ptr<Adapters::ScriptableObjectAdapter> (new Adapters::ScriptableObjectAdapter (*this)),
 	// Mat4 must exist before Mat3 — Mat3::fromMat4() reads back through m_adapters.mat4.
 	.mat4 = std::unique_ptr<Adapters::Mat4Adapter> (new Adapters::Mat4Adapter (*this)),
 	.mat3 = std::unique_ptr<Adapters::Mat3Adapter> (new Adapters::Mat3Adapter (*this)),
@@ -438,7 +438,8 @@ JSValue ScriptEngine::call (JSValue module, int argc, JSValue argv[], const char
 
 int ScriptEngine::getOrder (const ScriptableObject& object) {
     const auto& objects = this->m_scene.getScene ().objects;
-    const auto it = std::ranges::find_if (objects, [&object] (const auto& other) { return other->id == object.getId (); });
+    const auto it
+	= std::ranges::find_if (objects, [&object] (const auto& other) { return other->id == object.getId (); });
 
     if (it != objects.end ()) {
 	return static_cast<int> (it - objects.begin ());
@@ -459,10 +460,14 @@ void ScriptEngine::queueScript (
 	return;
     }
 
-    ScriptKey key { .order = this->getOrder (*owner.object), .effect = owner.effect, .material = owner.material, .name = name };
+    ScriptKey key {
+	.order = this->getOrder (*owner.object), .effect = owner.effect, .material = owner.material, .name = name
+    };
 
     if (!this->m_scriptModules.contains (key)) {
-	this->m_pendingScripts.try_emplace (std::move (key), PendingScript { .value = value, .owner = owner, .kind = kind });
+	this->m_pendingScripts.try_emplace (
+	    std::move (key), PendingScript { .value = value, .owner = owner, .kind = kind }
+	);
     }
 }
 
@@ -494,7 +499,8 @@ void ScriptEngine::enterModule (const ScriptKey& key, LoadedModule& module) {
     JS_SetPropertyStr (
 	this->m_context, this->m_globalThis, "thisObject",
 	module.owner.effect >= 0 || module.owner.animationLayer >= 0
-	    ? JS_DupValue (this->m_context, this->getPart (module.owner)) : layer ()
+	    ? JS_DupValue (this->m_context, this->getPart (module.owner))
+	    : layer ()
     );
 }
 
@@ -532,13 +538,15 @@ void ScriptEngine::runCallback (const std::optional<ScriptKey>& key, JSValueCons
 void ScriptEngine::addEndedCallback (
     const ScriptableObject& object, const size_t animationLayer, JSValueConst callback
 ) {
-    this->m_endedCallbacks.push_back ({
-	.layer = object.getId (),
-	.animationLayer = animationLayer,
-	.script = this->m_runningKey,
-	.callback = JS_DupValue (this->m_context, callback),
-	.ends = object.getSkeleton ()->getEnds (animationLayer),
-    });
+    this->m_endedCallbacks.push_back (
+	{
+	    .layer = object.getId (),
+	    .animationLayer = animationLayer,
+	    .script = this->m_runningKey,
+	    .callback = JS_DupValue (this->m_context, callback),
+	    .ends = object.getSkeleton ()->getEnds (animationLayer),
+	}
+    );
 }
 
 void ScriptEngine::runEndedCallbacks () {
@@ -559,9 +567,8 @@ void ScriptEngine::runEndedCallbacks () {
     }
 }
 
-JSValue ScriptEngine::getTimeline (
-    const ScriptableObject& object, const int id, const std::function<JSValue ()>& make
-) {
+JSValue
+ScriptEngine::getTimeline (const ScriptableObject& object, const int id, const std::function<JSValue ()>& make) {
     // no effect has the number -2
     const auto [it, added] = this->m_parts.try_emplace ({ object.getId (), -2, id, -1 }, JS_UNDEFINED);
 
@@ -572,17 +579,16 @@ JSValue ScriptEngine::getTimeline (
 }
 
 JSValue ScriptEngine::getPart (const Owner& owner) {
-    const auto [it, added]
-	= this->m_parts.try_emplace (
-	    { owner.object->getId (), owner.effect, owner.material, owner.animationLayer }, JS_UNDEFINED
-	);
+    const auto [it, added] = this->m_parts.try_emplace (
+	{ owner.object->getId (), owner.effect, owner.material, owner.animationLayer }, JS_UNDEFINED
+    );
 
     if (added) {
 	const JSValue layer = this->m_adapters.object->instantiate (*owner.object);
 	it->second = owner.animationLayer >= 0
 	    ? Adapters::create_animation_layer (this->m_context, layer, owner.animationLayer)
 	    : owner.material >= 0 ? Adapters::create_material (this->m_context, layer, owner.effect, owner.material)
-					 : Adapters::create_effect (this->m_context, layer, owner.effect);
+				  : Adapters::create_effect (this->m_context, layer, owner.effect);
 	JS_FreeValue (this->m_context, layer);
     }
 
@@ -607,8 +613,8 @@ void ScriptEngine::loadScript (const ScriptKey& key, const PendingScript& script
 
     auto* definition = static_cast<JSModuleDef*> (JS_VALUE_GET_PTR (function));
 
-    // scripts use thisLayer and createScriptProperties () while the module runs, but what it exports is only there after
-    // that. JS_EvalFunction frees the function
+    // scripts use thisLayer and createScriptProperties () while the module runs, but what it exports is only there
+    // after that. JS_EvalFunction frees the function
     LoadedModule module { .value = script.value, .module = JS_UNDEFINED, .owner = script.owner, .kind = script.kind };
     this->enterModule (key, module);
     const JSValue result = JS_EvalFunction (this->m_context, function);
@@ -666,9 +672,7 @@ void ScriptEngine::runForValue (const ScriptKey& key, LoadedModule& module, cons
     this->setValue (module, this->run (key, module, name, { this->dynamicToJs (module.value, module.kind) }));
 }
 
-void ScriptEngine::runForValue (
-    const ScriptKey& key, LoadedModule& module, const char* name, const JSValue event
-) {
+void ScriptEngine::runForValue (const ScriptKey& key, LoadedModule& module, const char* name, const JSValue event) {
     this->setValue (module, this->run (key, module, name, { event, this->dynamicToJs (module.value, module.kind) }));
 }
 
@@ -829,8 +833,9 @@ void ScriptEngine::dispatchCursorEvents () {
 	    continue;
 	}
 
-	const auto local = module.owner.object != nullptr ? module.owner.object->findLocalPosition (glm::vec2 (position))
-							  : std::nullopt;
+	const auto local = module.owner.object != nullptr
+	    ? module.owner.object->findLocalPosition (glm::vec2 (position))
+	    : std::nullopt;
 	const auto send = [&, this] (const char* name) {
 	    const JSValue event = JS_NewObject (this->m_context);
 	    JS_SetPropertyStr (

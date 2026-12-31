@@ -217,7 +217,8 @@ public:
 	    struct {
 		/** The window size used in explicit window */
 		glm::ivec4 geometry;
-		/** Gives that window a title bar with this name, and lets Escape close it. Without one it has no frame */
+		/** Gives that window a title bar with this name, and lets Escape close it. Without one it has no frame
+		 */
 		std::string title;
 		TextureFlags clamp;
 		WallpaperEngine::Render::WallpaperState::TextureUVsScaling scalingMode;

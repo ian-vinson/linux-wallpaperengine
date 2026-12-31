@@ -84,7 +84,12 @@ TEST_CASE ("A flipped wallpaper stays where it is", "[display]") {
     for (const bool vflip : { true, false }) {
 	// a quarter of the screen in its top left corner
 	const auto state = shown (
-	    { { "scaling", "stretch" }, { "zoom", 50 }, { "x", 0 }, { "y", 0 }, { "flip-x", true }, { "flip-y", true } },
+	    { { "scaling", "stretch" },
+	      { "zoom", 50 },
+	      { "x", 0 },
+	      { "y", 0 },
+	      { "flip-x", true },
+	      { "flip-y", true } },
 	    vflip
 	);
 

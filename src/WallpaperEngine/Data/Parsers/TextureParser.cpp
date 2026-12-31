@@ -17,7 +17,8 @@ TextureUniquePtr TextureParser::parse (const BinaryReader& file) {
     parseTextureHeader (*result, file);
     parseContainer (*result, file);
 
-    const bool isRawGL = result->containerVersion == ContainerVersion_TEXB0004 && result->freeImageFormat == FIF_UNKNOWN;
+    const bool isRawGL
+	= result->containerVersion == ContainerVersion_TEXB0004 && result->freeImageFormat == FIF_UNKNOWN;
 
     for (uint32_t image = 0; image < result->imageCount; image++) {
 	const uint32_t placeholderMipmapCount = file.nextUInt32 ();
@@ -40,9 +41,8 @@ TextureUniquePtr TextureParser::parse (const BinaryReader& file) {
     return result;
 }
 
-MipmapSharedPtr TextureParser::parseMipmap (
-    const BinaryReader& file, const Texture& header, uint32_t imageIndex, uint32_t mipIndex
-) {
+MipmapSharedPtr
+TextureParser::parseMipmap (const BinaryReader& file, const Texture& header, uint32_t imageIndex, uint32_t mipIndex) {
     auto result = std::make_shared<Mipmap> ();
 
     // TEXB0004 raw-GL variant (DXT5/BC7): no JSON, compression inferred from sizes.
@@ -95,9 +95,7 @@ MipmapSharedPtr TextureParser::parseMipmap (
 	    );
 
 	    if (bytes < 0) {
-		sLog.exception (
-		    "TEXV0005: LZ4 decompression failed (", mipWidth, "x", mipHeight, ")"
-		);
+		sLog.exception ("TEXV0005: LZ4 decompression failed (", mipWidth, "x", mipHeight, ")");
 	    }
 	} else {
 	    file.next (result->uncompressedData.get (), result->uncompressedSize);

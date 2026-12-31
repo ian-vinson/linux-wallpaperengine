@@ -50,7 +50,8 @@ public:
      * @param filename
      * @return
      */
-    std::shared_ptr<const TextureProvider> resolveUserTexture (const std::string& filename, const Assets::AssetLocator& assets);
+    std::shared_ptr<const TextureProvider>
+    resolveUserTexture (const std::string& filename, const Assets::AssetLocator& assets);
 
     /** @see RenderContext::resolveFile */
     std::shared_ptr<const TextureProvider>
@@ -87,7 +88,6 @@ private:
      * unconfigured user texture slots
      */
     std::shared_ptr<const TextureProvider> resolveTransparentPlaceholder ();
-
 
     /** The previous album thumbnail texture */
     std::shared_ptr<const AlbumTexture> m_previousThumbnail = nullptr;

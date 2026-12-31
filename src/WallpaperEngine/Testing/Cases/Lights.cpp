@@ -7,8 +7,8 @@
 #include "WallpaperEngine/Render/Shadows.h"
 
 using namespace WallpaperEngine::Render;
-using WallpaperEngine::Data::Model::LightType;
 using Catch::Approx;
+using WallpaperEngine::Data::Model::LightType;
 
 namespace {
 LightState light (const LightType type) {

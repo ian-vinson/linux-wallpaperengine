@@ -74,7 +74,8 @@ void CModel::updateModelMatrix () {
     this->m_modelMatrix = this->worldMatrix (this->getModel ());
     if (camera.isOrthogonal ()) {
 	const glm::vec2 shift = this->parallaxShift (this->getModel ());
-	this->m_modelMatrix = glm::translate (glm::mat4 (1.0f), glm::vec3 (shift.x, -shift.y, 0.0f)) * this->m_modelMatrix;
+	this->m_modelMatrix
+	    = glm::translate (glm::mat4 (1.0f), glm::vec3 (shift.x, -shift.y, 0.0f)) * this->m_modelMatrix;
     }
     this->m_normalModelMatrix = glm::inverseTranspose (glm::mat3 (this->m_modelMatrix));
     this->m_viewProjectionMatrix = this->getScene ().getViewProjection ();
@@ -96,7 +97,8 @@ void CModel::setup () {
 	SubMesh& sub = this->m_subMeshes[index];
 
 	sub.fboProvider = fboProvider;
-	sub.opaque = materialPass.blending == BlendingMode_Normal || materialPass.blending == BlendingMode_AlphaToCoverage;
+	sub.opaque
+	    = materialPass.blending == BlendingMode_Normal || materialPass.blending == BlendingMode_AlphaToCoverage;
 	sub.indexCount = static_cast<GLsizei> (subMeshData.indices.size ());
 
 	sub.pass = new CPass (*this, fboProvider, materialPass, std::nullopt, std::nullopt, std::nullopt);
@@ -174,8 +176,8 @@ void CModel::setup () {
 
 	glBindBuffer (GL_ARRAY_BUFFER, sub.vboUVs);
 	glBufferData (
-	    GL_ARRAY_BUFFER, static_cast<GLsizeiptr> (subMeshData.uvs.size () * sizeof (float)), subMeshData.uvs.data (),
-	    GL_STATIC_DRAW
+	    GL_ARRAY_BUFFER, static_cast<GLsizeiptr> (subMeshData.uvs.size () * sizeof (float)),
+	    subMeshData.uvs.data (), GL_STATIC_DRAW
 	);
 	const GLint texCoordLoc = glGetAttribLocation (program, "a_TexCoord");
 	if (texCoordLoc >= 0) {
@@ -244,9 +246,7 @@ void CModel::setup () {
 	);
     }
 
-    sLog.out (
-	"Loaded model '", this->m_model.modelPath, "': ", this->m_subMeshes.size (), " sub-mesh(es)"
-    );
+    sLog.out ("Loaded model '", this->m_model.modelPath, "': ", this->m_subMeshes.size (), " sub-mesh(es)");
 }
 
 void CModel::render () {
@@ -266,7 +266,9 @@ void CModel::prepare () {
     this->updateModelMatrix ();
     if (!this->m_bones.empty ()) {
 	// copied, the shader's uniform keeps the address
-	std::ranges::copy (this->m_skeleton.getModel ().skinMatrices (this->m_skeleton.getPlaying ()), this->m_bones.begin ());
+	std::ranges::copy (
+	    this->m_skeleton.getModel ().skinMatrices (this->m_skeleton.getPlaying ()), this->m_bones.begin ()
+	);
     }
 }
 
@@ -287,7 +289,8 @@ void CModel::renderShadow (Shadows& shadows) const {
     }
 
     for (const auto& sub : this->m_subMeshes) {
-	// measured: neither what can be seen through nor the lighting, culling or depth of the material matter otherwise
+	// measured: neither what can be seen through nor the lighting, culling or depth of the material matter
+	// otherwise
 	if (!sub.opaque) {
 	    continue;
 	}

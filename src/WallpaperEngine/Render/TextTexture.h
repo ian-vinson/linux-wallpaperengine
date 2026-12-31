@@ -13,8 +13,8 @@ public:
     ~TextTexture () override;
 
     /**
-     * @param padding Pixels around the text on the left and right, and on the top and bottom. An outline that doesn't fit in
-     * there is cut off
+     * @param padding Pixels around the text on the left and right, and on the top and bottom. An outline that doesn't
+     * fit in there is cut off
      * @param letters The color of the letters, only used if they have an outline
      */
     void upload (

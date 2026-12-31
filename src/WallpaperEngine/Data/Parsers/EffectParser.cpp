@@ -123,8 +123,9 @@ std::vector<FBOUniquePtr> EffectParser::parseFBOs (const JSON& it) {
 		    ? std::optional (glm::vec2 (width->template get<float> (), height->template get<float> ()))
 		    : std::nullopt,
 		.repeats = cur.optional<std::string> ("uvs", "") == "repeat",
-		.clear = clear.has_value () && clear->is_string () ? VectorBuilder::parse<glm::vec4> (clear->template get<std::string> ())
-								   : glm::vec4 (0.0f),
+		.clear = clear.has_value () && clear->is_string ()
+		    ? VectorBuilder::parse<glm::vec4> (clear->template get<std::string> ())
+		    : glm::vec4 (0.0f),
 	    })
 	);
     }

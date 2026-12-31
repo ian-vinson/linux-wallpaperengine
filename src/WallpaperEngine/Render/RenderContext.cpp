@@ -111,16 +111,16 @@ void RenderContext::render (Drivers::Output::OutputViewport* viewport) {
 	std::string mapped;
 
 	for (const auto& name : this->m_wallpapers | std::views::keys) {
-	    if (!mapped.empty ())
+	    if (!mapped.empty ()) {
 		mapped += ", ";
+	    }
 
 	    mapped += name;
 	}
 
 	sLog.error (
 	    "RenderContext::render: no wallpaper mapped for viewport \"", viewport->name,
-	    "\", rendering nothing this frame; currently mapped viewport(s): ",
-	    mapped.empty () ? "(none)" : mapped
+	    "\", rendering nothing this frame; currently mapped viewport(s): ", mapped.empty () ? "(none)" : mapped
 	);
     }
 
@@ -203,7 +203,8 @@ const Drivers::VideoDriver& RenderContext::getDriver () const { return this->m_d
 
 const Drivers::Output::Output& RenderContext::getOutput () const { return this->m_driver.getOutput (); }
 
-std::shared_ptr<const TextureProvider> RenderContext::resolveTexture (const std::string& name, const Assets::AssetLocator& assets) const {
+std::shared_ptr<const TextureProvider>
+RenderContext::resolveTexture (const std::string& name, const Assets::AssetLocator& assets) const {
     return this->m_textureCache->resolve (name, assets);
 }
 

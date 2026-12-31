@@ -213,8 +213,7 @@ void DBusMediaSource::parseMetadata (DBusMessageIter& variant) {
 		albumUpdate = true;
 	    }
 	} else if (keyStr == "xesam:albumArtist" || keyStr == "xesam:genre") {
-	    std::string& target
-		= keyStr == "xesam:genre" ? this->m_mediaInfo.genres : this->m_mediaInfo.albumArtist;
+	    std::string& target = keyStr == "xesam:genre" ? this->m_mediaInfo.genres : this->m_mediaInfo.albumArtist;
 	    std::string names;
 	    DBusMessageIter arr;
 

@@ -61,8 +61,8 @@ PropertySharedPtr PropertyParser::parse (const JSON& it, const std::string& name
     }
 
     if (type.has_value () && type != "group") {
-	std::cerr << "WARNING: Unknown property type '" << type.value ().get<std::string> ()
-		  << "' for property '" << name << "', skipping" << std::endl;
+	std::cerr << "WARNING: Unknown property type '" << type.value ().get<std::string> () << "' for property '"
+		  << name << "', skipping" << std::endl;
     }
 
     return nullptr;
@@ -94,8 +94,7 @@ PropertySharedPtr PropertyParser::parseCombo (const JSON& it, const std::string&
 	    .name = name,
 	    .text = it.optional<std::string> ("text", ""),
 	},
-	ComboData { .values = optionsMap, .numeric = value.is_number () },
-	comboValueToString (value, name)
+	ComboData { .values = optionsMap, .numeric = value.is_number () }, comboValueToString (value, name)
     );
 }
 

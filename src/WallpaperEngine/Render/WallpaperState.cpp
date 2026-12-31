@@ -9,8 +9,7 @@ using namespace WallpaperEngine::Render;
 
 WallpaperState::WallpaperState (
     const TextureUVsScaling& textureUVsMode, const uint32_t& clampMode, const float& offsetX, const float& offsetY
-) :
-    m_textureUVsMode (textureUVsMode), m_clampingMode (clampMode), m_offsetX (offsetX), m_offsetY (offsetY) { }
+) : m_textureUVsMode (textureUVsMode), m_clampingMode (clampMode), m_offsetX (offsetX), m_offsetY (offsetY) { }
 
 bool WallpaperState::hasChanged (
     const glm::ivec4& viewport, const bool& vflip, const int& projectionWidth, const int& projectionHeight

@@ -7,9 +7,9 @@
 
 #include "WallpaperEngine/Data/JSON.h"
 #include "WallpaperEngine/Render/Beams.h"
+#include "WallpaperEngine/Render/Camera.h"
 #include "WallpaperEngine/Render/Glow.h"
 #include "WallpaperEngine/Render/Shadows.h"
-#include "WallpaperEngine/Render/Camera.h"
 
 #include "WallpaperEngine/Render/CWallpaper.h"
 #include "WallpaperEngine/Render/Lights.h"
@@ -63,7 +63,8 @@ public:
     [[nodiscard]] bool isParallaxEnabled () const;
     /** Where the parallax thinks the mouse is: the middle of the screen is 0, 0 and the lower right corner 0.5, 0.5 */
     [[nodiscard]] const glm::vec2& getParallaxMouse () const;
-    /** The same for effects, with the influence of the mouse in it: from the lower left corner to the upper right one */
+    /** The same for effects, with the influence of the mouse in it: from the lower left corner to the upper right one
+     */
     [[nodiscard]] const glm::vec2* getParallaxPosition () const;
     /** What shines in this frame. Stays at the same address */
     [[nodiscard]] const Lights& getLights () const;

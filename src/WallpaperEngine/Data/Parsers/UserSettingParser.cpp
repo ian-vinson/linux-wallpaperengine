@@ -55,7 +55,8 @@ UserSettingParser::parse (const json& data, const Properties& properties, const 
 	}
     }
 
-    if (property != nullptr && !condition.has_value () && !anyType && !fits (data.require ("value", ""), *value, *property)) {
+    if (property != nullptr && !condition.has_value () && !anyType
+	&& !fits (data.require ("value", ""), *value, *property)) {
 	property = nullptr;
     }
 

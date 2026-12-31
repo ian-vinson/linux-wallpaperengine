@@ -217,8 +217,8 @@ private:
 };
 
 /**
- * Parses WE content JSON, tolerating trailing commas before a closing ']'/'}' and numbers that start with 0 -- nlohmann::json
- * has no built-in flag for this (only allow_exceptions/ignore_comments), and real-world bundled
+ * Parses WE content JSON, tolerating trailing commas before a closing ']'/'}' and numbers that start with 0 --
+ * nlohmann::json has no built-in flag for this (only allow_exceptions/ignore_comments), and real-world bundled
  * Wallpaper Engine content (including the engine's own stock effects, not just workshop content)
  * ships with them. Strict parsing is tried first; the lenient retry only kicks in on a parse
  * failure, and only actually returns successfully if one of these two was what's wrong --
