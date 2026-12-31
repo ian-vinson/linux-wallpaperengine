@@ -198,10 +198,6 @@ private:
      * The combos used by this unit that should be added
      */
     std::map<std::string, bool> m_usedCombos = {};
-    /**
-     * The constants defined for this unit
-     */
-    const ShaderConstantMap& m_constants;
     /** The textures that are already applied to this shader */
     const TextureMap& m_passTextures;
     /** The textures that are being overridden */

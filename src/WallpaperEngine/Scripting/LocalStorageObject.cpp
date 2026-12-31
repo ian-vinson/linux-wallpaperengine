@@ -167,7 +167,7 @@ JSValue ls_key (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* a
 }
 
 LocalStorageObject::LocalStorageObject (ScriptEngine& engine, Render::Wallpapers::CScene& scene) :
-    m_scene (scene), m_engine (engine), m_classId (0) {
+    m_engine (engine), m_classId (0) {
     // Storage path: ~/.local/share/lwe/storage/<workshopId>.json
     std::filesystem::path base;
     const char* home = std::getenv ("HOME");

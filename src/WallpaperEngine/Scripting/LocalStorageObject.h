@@ -30,7 +30,6 @@ private:
     void load ();
     void save () const;
 
-    Render::Wallpapers::CScene& m_scene;
     ScriptEngine& m_engine;
 
     std::map<std::string, std::string> m_data;

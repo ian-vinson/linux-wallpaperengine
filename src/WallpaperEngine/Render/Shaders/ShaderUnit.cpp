@@ -112,8 +112,8 @@ ShaderUnit::ShaderUnit (
     const ComboMap& combos, const ComboMap& overrideCombos
 ) :
     m_type (type), m_file (std::move (file)), m_content (std::move (content)), m_combos (combos),
-    m_overrideCombos (overrideCombos), m_constants (constants), m_passTextures (passTextures),
-    m_overrideTextures (overrideTextures), m_link (nullptr), m_assetLocator (assetLocator) {
+    m_overrideCombos (overrideCombos), m_passTextures (passTextures), m_overrideTextures (overrideTextures),
+    m_link (nullptr), m_assetLocator (assetLocator) {
     // pre-process the shader so the units are clear
     this->preprocess ();
 }
