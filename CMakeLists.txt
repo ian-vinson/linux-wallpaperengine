@@ -406,7 +406,9 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Render/Shaders/HlslStage.cpp
     src/WallpaperEngine/Render/Shaders/HlslStage.h
     src/WallpaperEngine/Render/Shaders/HlslTranslator.cpp
+    src/WallpaperEngine/Render/Shaders/PreparedShaders.cpp
     src/WallpaperEngine/Render/Shaders/HlslTranslator.h
+    src/WallpaperEngine/Render/Shaders/PreparedShaders.h
 
     src/WallpaperEngine/Render/Helpers/ContextAware.cpp
     src/WallpaperEngine/Render/Helpers/ContextAware.h
@@ -544,6 +546,7 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Data/Utils/BinaryReader.cpp
     src/WallpaperEngine/Data/Utils/BinaryReader.h
     src/WallpaperEngine/Data/Utils/MemoryStream.h
+    src/WallpaperEngine/Data/Utils/ReadAll.h
     src/WallpaperEngine/Data/Utils/SFINAE.h
     src/WallpaperEngine/Data/Parsers/DynamicValueParser.h
     src/WallpaperEngine/Data/Parsers/DynamicValueParser.cpp

@@ -11,6 +11,7 @@
 #include "WallpaperEngine/Data/Builders/ColorBuilder.h"
 #include "WallpaperEngine/Data/Model/Object.h"
 #include "WallpaperEngine/Data/Model/Project.h"
+#include "WallpaperEngine/Data/Utils/ReadAll.h"
 #include "WallpaperEngine/Logging/Log.h"
 
 #include <glm/gtc/constants.hpp>
@@ -1246,8 +1247,7 @@ Model3DUniquePtr
 ObjectParser::parseModel3D (const JSON& it, const Project& project, ObjectData base, const std::string& modelPath) {
     std::vector<char> data;
     try {
-	const auto stream = project.assetLocator->read (modelPath);
-	data.assign (std::istreambuf_iterator<char> (*stream), std::istreambuf_iterator<char> ());
+	data = WallpaperEngine::Data::Utils::readAll<char> (*project.assetLocator->read (modelPath));
     } catch (const std::exception& e) {
 	sLog.error ("Cannot read model '", modelPath, "': ", e.what (), ", skipping object");
 	return nullptr;

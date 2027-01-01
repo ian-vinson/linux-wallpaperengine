@@ -11,6 +11,7 @@
 #include "WallpaperEngine/Data/Model/DynamicValue.h"
 #include "WallpaperEngine/Data/Model/Object.h"
 #include "WallpaperEngine/Data/Model/UserSetting.h"
+#include "WallpaperEngine/Data/Utils/ReadAll.h"
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Render/Camera.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
@@ -139,9 +140,7 @@ void CText::loadFont (const std::string& font) {
     if (!font.empty () && !font.starts_with (SYSTEM_FONT)) {
 	try {
 	    const auto stream = getAssetLocator ().read (font);
-	    m_layout = std::make_unique<TextLayout> (
-		std::vector<uint8_t> (std::istreambuf_iterator<char> (*stream), std::istreambuf_iterator<char> ())
-	    );
+	    m_layout = std::make_unique<TextLayout> (WallpaperEngine::Data::Utils::readAll<uint8_t> (*stream));
 	    return;
 	} catch (const std::exception& e) {
 	    sLog.error ("Cannot use font '", font, "', taking one of the system: ", e.what ());

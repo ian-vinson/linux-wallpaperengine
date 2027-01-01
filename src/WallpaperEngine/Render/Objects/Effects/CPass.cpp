@@ -837,9 +837,19 @@ void CPass::setupShaders () {
 
     const std::string vertexSource = this->m_shader->getVertex ().getSource ();
     const std::string fragmentSource = this->m_shader->getFragment ().getSource ();
-    const auto [vertex, fragment] = Shaders::GLSLContext::get ().toGlsl (
-	this->m_shader->vertex (), this->m_shader->fragment (), vertexSource, fragmentSource
-    );
+    Shaders::PreparedShaders::Key key = {
+	.file = shaderName,
+	.vertex = vertexSource,
+	.fragment = fragmentSource,
+	.combos = this->m_combos,
+	.overrideCombos = this->m_override.combos,
+    };
+
+    this->m_prepared = Shaders::PreparedShaders::get ().find (key, [&] {
+	return Shaders::GLSLContext::get ().toGlsl (
+	    this->m_shader->vertex (), this->m_shader->fragment (), vertexSource, fragmentSource
+	);
+    });
 
     // compile the shaders
     const auto compile = [] (const std::string& vertexCode, const std::string& fragmentCode) {
@@ -854,14 +864,18 @@ void CPass::setupShaders () {
 
     std::pair<GLuint, GLuint> shaders;
     try {
-	shaders = compile (vertex, fragment);
+	shaders = compile (this->m_prepared->first, this->m_prepared->second);
     } catch (const std::exception&) {
 	// drivers don't accept everything glslang does, for example a number with decimals as an index
-	const auto [otherVertex, otherFragment] = Shaders::HlslTranslator::translate (vertexSource, fragmentSource);
-	if (otherVertex.empty () || otherFragment.empty () || otherFragment == fragment) {
+	key.alternative = true;
+	const auto other = Shaders::PreparedShaders::get ().find (key, [&] {
+	    return Shaders::HlslTranslator::translate (vertexSource, fragmentSource);
+	});
+	if (other->first.empty () || other->second.empty () || other->second == this->m_prepared->second) {
 	    throw;
 	}
-	shaders = compile (otherVertex, otherFragment);
+	shaders = compile (other->first, other->second);
+	this->m_prepared = other;
     }
     const auto [vertexShaderID, fragmentShaderID] = shaders;
     // create the final program

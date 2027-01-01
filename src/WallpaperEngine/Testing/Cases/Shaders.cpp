@@ -1,11 +1,15 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "WallpaperEngine/Data/Utils/ReadAll.h"
 #include "WallpaperEngine/FileSystem/Adapters/Virtual.h"
 #include "WallpaperEngine/Render/Shaders/GLSLContext.h"
 #include "WallpaperEngine/Render/Shaders/HlslTranslator.h"
+#include "WallpaperEngine/Render/Shaders/PreparedShaders.h"
 
 #include <iterator>
+#include <stdexcept>
 #include <string>
+#include <vector>
 
 using namespace WallpaperEngine;
 using namespace WallpaperEngine::Render::Shaders;
@@ -65,6 +69,15 @@ TEST_CASE ("Directives that don't belong together are repaired", "[shaders]") {
     CHECK (HlslTranslator::cleanDirectives ("#if A\n#else B\n#endif C\n") == "#if A\n#else\n#endif\n");
     CHECK (HlslTranslator::cleanDirectives ("a\n#endif\nb\n") == "a\n// #endif without #if\nb\n");
     CHECK (HlslTranslator::cleanDirectives ("#if A\nb\n") == "#if A\nb\n#endif\n");
+    // files from Windows, spaces, and names that only begin like one
+    CHECK (
+	HlslTranslator::cleanDirectives (" # if 1.5 > X\r\n#else Y\r\n #endif\r\n") == " # if 1 > X\n#else\n #endif\n"
+    );
+    CHECK (HlslTranslator::cleanDirectives ("#iff A\n#endif_ B\n") == "#iff A\n#endif_ B\n");
+    std::string kind;
+    CHECK (HlslTranslator::findConditional ("#define A\n#elif\n#ifx\n#ifdef B", 0, kind) == 21);
+    CHECK (kind == "ifdef");
+    CHECK (HlslTranslator::findConditional ("#define A", 0, kind) == std::string::npos);
     // a macro with parameters is known to the compiler
     const std::string macro = "#define M(x) x\n#if M(1)\n#endif\n";
     CHECK (HlslTranslator::cleanDirectives (macro) == macro);
@@ -145,11 +158,62 @@ TEST_CASE ("Both stages get one type for a uniform they share", "[shaders]") {
     CHECK (fragment.find ("uniform vec2 u_size;") != std::string::npos);
 }
 
+TEST_CASE ("Shaders are prepared once, as long as somebody uses them", "[shaders]") {
+    PreparedShaders known;
+    int prepared = 0;
+    const auto find = [&] (const PreparedShaders::Key& key) {
+	return known.find (key, [&] {
+	    prepared++;
+	    return PreparedShaders::Result { key.vertex + "!", key.fragment + "!" };
+	});
+    };
+    const PreparedShaders::Key key
+	= { .file = "a", .vertex = "v", .fragment = "f", .combos = { { "X", 1 } }, .overrideCombos = {} };
+
+    auto first = find (key);
+    auto second = find (key);
+    CHECK (first == second);
+    CHECK (prepared == 1);
+    CHECK (*first == PreparedShaders::Result { "v!", "f!" });
+
+    // everything counts
+    std::vector<PreparedShaders::Key> others (6, key);
+    others[0].file = "b";
+    others[1].vertex = "w";
+    others[2].fragment = "g";
+    others[3].combos["X"] = 2;
+    others[4].overrideCombos["X"] = 1;
+    others[5].alternative = true;
+
+    for (const auto& other : others) {
+	CHECK (find (other) != first);
+    }
+    CHECK (prepared == 7);
+
+    // nobody holds those
+    CHECK (known.size () == 1);
+    first.reset ();
+    CHECK (find (key) == second);
+    second.reset ();
+    CHECK (known.size () == 0);
+    second = find (key);
+    CHECK (prepared == 8);
+
+    // what couldn't be prepared is tried again
+    CHECK_THROWS (known.find (others[0], [] () -> PreparedShaders::Result { throw std::runtime_error ("broken"); }));
+    CHECK (*find (others[0]) == PreparedShaders::Result { "v!", "f!" });
+}
+
 TEST_CASE ("Files of the engine can be read more than once", "[filesystem]") {
     FileSystem::Adapters::VirtualAdapter adapter;
     adapter.add ("file", std::string ("content"));
     for (int i = 0; i < 2; i++) {
 	const auto stream = adapter.open ("file");
 	CHECK (std::string (std::istreambuf_iterator<char> (*stream), {}) == "content");
+	// again from the start, whatever was read before
+	stream->clear ();
+	CHECK (
+	    WallpaperEngine::Data::Utils::readAll<char> (*stream) == std::vector { 'c', 'o', 'n', 't', 'e', 'n', 't' }
+	);
     }
 }

@@ -359,26 +359,21 @@ size_t ShaderUnit::findIncludeInsertionPoint () const {
     // each needing common_particles.h's declarations), hoist to before the outermost such block
     // instead, so the include is visible to every branch rather than just the one it landed in.
     std::stack<size_t> ifdefStack;
-    const std::regex ifdef (R"(#(if|ifdef|ifndef|endif)\b)");
-    std::smatch match;
+    // only what is complete before that place counts
+    const std::string before = this->m_preprocessed.substr (0, insertAt);
+    std::string kind;
     size_t current = 0;
 
-    while (current < insertAt
-	   && std::regex_search (
-	       this->m_preprocessed.cbegin () + static_cast<std::ptrdiff_t> (current),
-	       this->m_preprocessed.cbegin () + static_cast<std::ptrdiff_t> (insertAt), match, ifdef
-	   )) {
-	const size_t matchPos = current + match.position (0);
-
-	if (match[0].str () == "#endif") {
+    while ((current = HlslTranslator::findConditional (before, current, kind)) != std::string::npos) {
+	if (kind == "endif") {
 	    if (!ifdefStack.empty ()) {
 		ifdefStack.pop ();
 	    }
 	} else {
-	    ifdefStack.push (matchPos);
+	    ifdefStack.push (current);
 	}
 
-	current = matchPos + match.length (0);
+	current++;
     }
 
     if (!ifdefStack.empty ()) {

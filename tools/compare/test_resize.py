@@ -17,6 +17,8 @@ from test_transitions import Control
 
 SIZE, SMALL = (1280, 720), (800, 600)
 MATERIALS = 150
+# a reload finds most of it ready, so what happens meanwhile needs more
+MANY_MATERIALS = 700
 # name: what happens and for how long, and how often a scene may be loaded again completely
 CASES = {
     "short": (["small", 0.25, "large", 3], 0),
@@ -33,13 +35,13 @@ CASES = {
 LONGEST_UNCOVERED = 0.25
 
 
-def slow(folder):
+def slow(folder, materials):
     """More materials behind the wall, all of them with a shader of their own"""
     from test_scenes import model
 
     shader = {part: (capture.ASSETS / f"shaders/generic4.{part}").read_bytes() for part in ("vert", "frag")}
     settings = json.loads((folder / "scene.json").read_text())
-    for number in range(MATERIALS):
+    for number in range(materials):
         name = f"slow{number}"
         settings["objects"].append({"id": 10 + number, "name": name, "model": f"models/{name}.mdl", "origin": "0 0 -1"})
         files = {f"shaders/{name}.{part}": text + f"\n// {number}\n".encode() for part, text in shader.items()}
@@ -80,7 +82,7 @@ def inside(job):
         change(SIZE)
         time.sleep(0.5)
         control, log = Path(job["run"]) / f"{number}.sock", out / f"{number}.log"
-        command = [*job["cmd"], "--control-socket", str(control), "--screen-root", ONE, "--bg", str(out / "blue"),
+        command = [*job["cmd"], "--control-socket", str(control), "--screen-root", ONE, "--bg", str(out / ("many" if "while loading" in name else "blue")),
                    "--screen-root", TWO, "--bg", str(out / "green")]
         with open(log, "wb") as file:
             engine = subprocess.Popen(command, stdout=file, stderr=file, start_new_session=True,
@@ -198,7 +200,9 @@ def main():
         root.mkdir(parents=True)
         for name, color in WALLS.items():
             scene(root / name, color)
-        slow(root / "blue")
+        scene(root / "many", WALLS["blue"])
+        slow(root / "blue", MATERIALS)
+        slow(root / "many", MANY_MATERIALS)
         outside(args.engine.resolve(), root, cases)
         for number, name in enumerate(cases):
             if not (root / f"{number}.json").exists():

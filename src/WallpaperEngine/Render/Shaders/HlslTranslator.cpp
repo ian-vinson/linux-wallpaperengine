@@ -7,7 +7,10 @@
 #include <map>
 #include <optional>
 #include <regex>
+#include <set>
 #include <sstream>
+#include <string>
+#include <tuple>
 #include <vector>
 
 #include "SPIRV/GlslangToSpv.h"
@@ -536,6 +539,45 @@ namespace {
     };
 } // namespace
 
+static std::string readWord (const std::string& text, const size_t start) {
+    size_t end = start;
+    while (end < text.size () && (std::isalnum (static_cast<unsigned char> (text[end])) || text[end] == '_')) {
+	end++;
+    }
+    return text.substr (start, end - start);
+}
+
+/** A directive about conditions: everything before its name, the name, and what comes after it. Without patterns, as
+ *  this is done for every line of every shader */
+static std::optional<std::tuple<std::string, std::string, std::string>> readDirective (const std::string& line) {
+    static const std::set<std::string> KINDS = { "if", "elif", "else", "endif", "ifdef", "ifndef" };
+    const auto skipSpaces = [&line] (size_t position) {
+	while (position < line.size () && std::isspace (static_cast<unsigned char> (line[position]))) {
+	    position++;
+	}
+	return position;
+    };
+    const size_t hash = skipSpaces (0);
+    if (hash == line.size () || line[hash] != '#') {
+	return std::nullopt;
+    }
+
+    const size_t start = skipSpaces (hash + 1);
+    const std::string kind = readWord (line, start);
+    if (!KINDS.contains (kind)) {
+	return std::nullopt;
+    }
+
+    std::string rest = line.substr (start + kind.size ());
+    if (rest.ends_with ('\r')) {
+	rest.pop_back ();
+    }
+    if (rest.find ('\r') != std::string::npos) {
+	return std::nullopt;
+    }
+    return std::tuple { line.substr (0, start), kind, std::move (rest) };
+}
+
 static bool usesMacro (const std::string& condition, const std::string& source) {
     static const std::regex call (R"(\b(\w+)\s*\()");
     for (auto it = std::sregex_iterator (condition.begin (), condition.end (), call); it != std::sregex_iterator ();
@@ -547,18 +589,25 @@ static bool usesMacro (const std::string& condition, const std::string& source) 
     return false;
 }
 
+size_t findConditional (const std::string& source, size_t start, std::string& kind) {
+    while ((start = source.find ('#', start)) != std::string::npos) {
+	kind = readWord (source, start + 1);
+	if (kind == "if" || kind == "ifdef" || kind == "ifndef" || kind == "endif") {
+	    return start;
+	}
+	start++;
+    }
+    return start;
+}
+
 std::string cleanDirectives (const std::string& source) {
-    static const std::regex directive (R"(^(\s*#\s*)(if|elif|else|endif|ifdef|ifndef)\b(.*?)(\r?)$)");
     std::istringstream lines (source);
     std::string result;
     int depth = 0;
 
     for (std::string line; std::getline (lines, line);) {
-	std::smatch match;
-	if (line.find ('#') != std::string::npos && std::regex_match (line, match, directive)) {
-	    const std::string start = match[1];
-	    const std::string kind = match[2];
-	    const std::string rest = match[3];
+	if (const auto directive = readDirective (line); directive.has_value ()) {
+	    const auto& [start, kind, rest] = *directive;
 
 	    if (kind == "if" || kind == "elif") {
 		// lines that go on and macros with parameters are fine or stay broken

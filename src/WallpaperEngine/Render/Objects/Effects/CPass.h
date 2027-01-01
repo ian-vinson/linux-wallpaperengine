@@ -11,6 +11,7 @@
 #include "WallpaperEngine/Render/CFBO.h"
 #include "WallpaperEngine/Render/FBOProvider.h"
 #include "WallpaperEngine/Render/Helpers/ContextAware.h"
+#include "WallpaperEngine/Render/Shaders/PreparedShaders.h"
 #include "WallpaperEngine/Render/Shaders/Shader.h"
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariable.h"
 
@@ -261,6 +262,8 @@ private:
     std::set<int> m_unreadTextures = {};
 
     std::unique_ptr<Render::Shaders::Shader> m_shader = nullptr;
+    /** What OpenGL got, held for other passes with the same shader */
+    std::shared_ptr<const Render::Shaders::PreparedShaders::Result> m_prepared = nullptr;
 
     std::shared_ptr<const CFBO> m_drawTo = nullptr;
     /** The same, except for what's meant for the scene but belongs to a composition layer */

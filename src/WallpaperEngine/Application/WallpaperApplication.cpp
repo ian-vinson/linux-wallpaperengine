@@ -34,6 +34,9 @@
 #include <csignal>
 #include <cstdio>
 #include <fstream>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #include <numeric>
 #include <unistd.h>
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -478,6 +481,10 @@ void WallpaperApplication::releaseOldTextures () {
     }
 
     this->m_renderContext->releaseTexturesExcept (scopes);
+#ifdef __GLIBC__
+    // models and fonts can have hundreds of MB, and the C library keeps most of it for later
+    malloc_trim (0);
+#endif
 }
 
 void WallpaperApplication::setupControlSocket () {

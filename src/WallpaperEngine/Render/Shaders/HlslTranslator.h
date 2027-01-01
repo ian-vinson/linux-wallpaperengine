@@ -29,4 +29,13 @@ namespace WallpaperEngine::Render::Shaders::HlslTranslator {
  * part of a condition that makes sense counts, without decimals, and whatever comes after it is ignored.
  */
 [[nodiscard]] std::string cleanDirectives (const std::string& source);
+
+/**
+ * Finds the next #if, #ifdef, #ifndef or #endif without a space after the #
+ *
+ * @param kind Which one it is, without the #
+ *
+ * @return Where the # is, std::string::npos if there are no more
+ */
+[[nodiscard]] size_t findConditional (const std::string& source, size_t start, std::string& kind);
 } // namespace WallpaperEngine::Render::Shaders::HlslTranslator
