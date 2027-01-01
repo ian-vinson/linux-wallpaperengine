@@ -185,6 +185,7 @@ private:
     Render::CObject* createObject (const Object& object);
     Render::CObject* dispatchObjectType (const Object& object);
     void addObjectToRenderOrder (const Object& object);
+    void deleteObjects ();
 
     /** Drains m_pendingDestruction, actually tearing down each marked object. Called once per
      * frame from renderFrame(), immediately after tick() returns. */

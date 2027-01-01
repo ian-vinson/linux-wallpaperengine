@@ -23,6 +23,10 @@ constexpr auto CONTROL_COMMANDS
     = std::to_array<const char*> ({ "status", "set-wallpaper", "set-properties", "set-display", "set-playback",
 				    "pointer", "subscribe" });
 
+/** What doesn't have to wait until a wallpaper is loaded */
+constexpr auto CONTROL_COMMANDS_WHILE_LOADING
+    = std::to_array<const char*> ({ "status", "set-playback", "pointer", "subscribe" });
+
 /** Everything a client can be told about */
 constexpr auto CONTROL_EVENTS = std::to_array<const char*> ({ "connected", "shortcut" });
 
@@ -46,8 +50,11 @@ public:
 
     /**
      * Handles everything that's pending
+     *
+     * @param loading Only what is possible while a wallpaper is loaded. For each client the rest waits for the next
+     * time
      */
-    void poll ();
+    void poll (bool loading = false);
 
     /**
      * Sends an event to every client that asked for them with a "subscribe" request
@@ -64,11 +71,14 @@ private:
 	std::string input;
 	std::string output;
 	bool subscribed = false;
+	/** Whether input has a request that had to wait */
+	bool waiting = false;
     };
 
     void accept ();
     /** @return false once the client is gone */
-    bool read (int client, Client& data);
+    bool read (int client, Client& data, bool loading);
+    void handleInput (Client& data, bool loading) const;
     bool write (int client, Client& data) const;
     void handleLine (const std::string& line, Client& data) const;
     void watch (int descriptor, uint32_t events, bool add) const;

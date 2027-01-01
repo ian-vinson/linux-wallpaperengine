@@ -143,6 +143,8 @@ bool RenderContext::isWaitingForPictures () const {
     });
 }
 
+void RenderContext::whileLoading () const { this->m_app.whileLoading (); }
+
 void RenderContext::draw (
     const Drivers::Output::OutputViewport& viewport, CWallpaper& wallpaper, const GLuint framebuffer,
     const glm::ivec4& area

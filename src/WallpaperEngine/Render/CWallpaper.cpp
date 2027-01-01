@@ -402,7 +402,11 @@ void CWallpaper::setMasterVolume (const double volume) {
 
 void CWallpaper::setDisplay (const DisplaySettings& display) {
     this->m_display = display;
-    this->m_state.setTextureUVsStrategy (display.scaling.value_or (this->m_ownScaling));
+    // its picture always fits, until the screen has another size. Then it's shown a little longer, without bars
+    this->m_state.setTextureUVsStrategy (
+	this->isMadeForScreen () ? WallpaperState::TextureUVsScaling::ZoomFillUVs
+				 : display.scaling.value_or (this->m_ownScaling)
+    );
     this->m_state.setPlacement (display.placement);
     this->setVolume (this->m_masterVolume * display.volume);
     this->displayChanged ();

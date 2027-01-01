@@ -383,6 +383,7 @@ void WaylandOutputViewport::swapOutput () {
     }
 
     this->shown = true;
+    this->drawnSize = this->size * this->scale;
     this->makeCurrent ();
     frameCallback = wl_surface_frame (surface);
     wl_callback_add_listener (frameCallback, &frameListener, this);

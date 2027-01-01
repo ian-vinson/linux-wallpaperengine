@@ -527,7 +527,8 @@ void WaylandOpenGLDriver::dispatchEventQueue () {
     // get the start time of the frame
     startTime = this->getRenderTime ();
 
-    bool handledEvents = this->waitForEvents ();
+    const bool waiting = std::ranges::any_of (this->m_screens, [] (const auto* screen) { return screen->waiting; });
+    bool handledEvents = this->waitForEvents (waiting ? WAITING_DISPATCH_TIMEOUT_MS : IDLE_DISPATCH_TIMEOUT_MS);
 
     // the display is unusable after an error, so don't set up outputs on it
     if (m_requestedExit) {
@@ -586,14 +587,44 @@ void WaylandOpenGLDriver::setPaused (const bool paused) {
 }
 
 void WaylandOpenGLDriver::dispatchWhilePaused () {
-    this->waitForEvents ();
+    this->waitForEvents (IDLE_DISPATCH_TIMEOUT_MS);
 
     if (!m_requestedExit) {
 	this->setupPendingOutputs ();
     }
 }
 
-bool WaylandOpenGLDriver::waitForEvents () {
+void WaylandOpenGLDriver::showNewSizes () {
+    // screens that are ready for the next frame don't get one
+    const bool wasPaused = std::exchange (this->m_paused, true);
+    this->waitForEvents (0);
+    this->m_paused = wasPaused;
+
+    if (m_requestedExit) {
+	return;
+    }
+
+    for (const auto viewport : this->m_screens) {
+	if (!viewport->eglSurface || viewport->removed || !viewport->shown
+	    || viewport->drawnSize == viewport->size * viewport->scale) {
+	    continue;
+	}
+
+	// drawing asks for the next one
+	if (viewport->frameCallback) {
+	    wl_callback_destroy (viewport->frameCallback);
+	    viewport->frameCallback = nullptr;
+	}
+
+	viewport->rendering = true;
+	this->getApp ().update (viewport);
+	viewport->rendering = false;
+    }
+
+    wl_display_flush (this->m_waylandContext.display);
+}
+
+bool WaylandOpenGLDriver::waitForEvents (const int timeout) {
     wl_display* display = this->m_waylandContext.display;
 
     // same as wl_display_dispatch, but waiting for the wake descriptor too, and not forever. No frames are requested
@@ -619,10 +650,7 @@ bool WaylandOpenGLDriver::waitForEvents () {
 	{ .fd = this->m_wakeDescriptor, .events = POLLIN, .revents = 0 },
     };
 
-    const bool waiting = std::ranges::any_of (this->m_screens, [] (const auto* screen) { return screen->waiting; });
-
-    if (::poll (descriptors, 2, waiting ? WAITING_DISPATCH_TIMEOUT_MS : IDLE_DISPATCH_TIMEOUT_MS) == -1
-	|| descriptors[0].revents == 0) {
+    if (::poll (descriptors, 2, timeout) == -1 || descriptors[0].revents == 0) {
 	wl_display_cancel_read (display);
 	return false;
     }

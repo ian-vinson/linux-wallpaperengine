@@ -1378,11 +1378,9 @@ WallpaperApplication::spanSize (const ApplicationContext::SpanGroup& spanGroup, 
     return glm::round (glm::vec2 (bounds.z, bounds.w) * scale);
 }
 
-void WallpaperApplication::followScreenSizes () {
-    const auto now = std::chrono::steady_clock::now ();
+void WallpaperApplication::followSpanBounds () {
     const auto& viewports = this->m_renderContext->getOutput ().getViewports ();
     const auto& wallpapers = this->m_renderContext->getWallpapers ();
-    std::vector<std::string> changed;
 
     for (const auto& spanGroup : this->m_context.settings.general.spanGroups) {
 	// the others keep their part while one is away
@@ -1400,42 +1398,66 @@ void WallpaperApplication::followScreenSizes () {
 	    wallpaper->second->setSpanInfo ({ .totalBounds = *bounds });
 	}
     }
+}
+
+std::optional<glm::ivec2> WallpaperApplication::wantedSize (const std::string& background) const {
+    const auto screen = this->resolveWallpaperLookupKey (background);
+    const auto& wallpapers = this->m_renderContext->getWallpapers ();
+    const auto wallpaper = wallpapers.find (screen);
+
+    if (wallpaper == wallpapers.end ()) {
+	return std::nullopt;
+    }
+
+    const auto* span = wallpaper->second->getSpanInfo ();
+
+    if (span == nullptr && !this->m_renderContext->getOutput ().getViewports ().contains (screen)) {
+	return std::nullopt;
+    }
+
+    const auto size
+	= span != nullptr ? glm::ivec2 (span->totalBounds.z, span->totalBounds.w) : this->screenSize (screen);
+
+    return size.x > 0 && size.y > 0 ? std::optional (size) : std::nullopt;
+}
+
+bool WallpaperApplication::isCovered () const {
+    // Plasma doesn't tell the engine about windows, but Mural pauses it
+    return this->m_pauseRequested || this->m_fullScreenDetector->anythingFullscreen ();
+}
+
+void WallpaperApplication::followScreenSizes () {
+    const auto now = std::chrono::steady_clock::now ();
+    const auto& wallpapers = this->m_renderContext->getWallpapers ();
+    std::vector<std::string> changed;
+
+    this->followSpanBounds ();
 
     for (const auto& background : this->m_backgrounds | std::views::keys) {
-	const auto screen = this->resolveWallpaperLookupKey (background);
-	const auto wallpaper = wallpapers.find (screen);
+	const auto wallpaper = wallpapers.find (this->resolveWallpaperLookupKey (background));
 
 	if (wallpaper == wallpapers.end () || !wallpaper->second->isMadeForScreen ()) {
 	    continue;
 	}
 
-	const auto* span = wallpaper->second->getSpanInfo ();
+	const auto size = this->wantedSize (background);
 
-	// a screen that's off has no size
-	if (span == nullptr && !viewports.contains (screen)) {
+	if (!size.has_value () || *size == this->m_madeFor[background]) {
 	    this->m_resized.erase (background);
 	    continue;
 	}
 
-	const auto size
-	    = span != nullptr ? glm::ivec2 (span->totalBounds.z, span->totalBounds.w) : this->screenSize (screen);
+	const auto [resized, isNew] = this->m_resized.try_emplace (background, *size, now);
 
-	if (size == this->m_madeFor[background] || size.x <= 0 || size.y <= 0) {
-	    this->m_resized.erase (background);
-	    continue;
-	}
-
-	const auto [resized, isNew] = this->m_resized.try_emplace (background, size, now);
-
-	if (!isNew && resized->second.first != size) {
-	    resized->second = { size, now };
+	// games change the size as well, and it's back when they end. That can take a moment, so the time starts again
+	if (isNew || resized->second.first != *size || this->isCovered ()) {
+	    resized->second = { *size, now };
 	} else if (now - resized->second.second >= RESIZE_SETTLE_TIME) {
 	    changed.push_back (background);
 	}
     }
 
-    // games change the size as well, and it's back when they end
-    if (changed.empty () || this->m_fullScreenDetector->anythingFullscreen ()) {
+    if (changed.empty ()) {
 	return;
     }
 
@@ -1443,10 +1465,14 @@ void WallpaperApplication::followScreenSizes () {
 	const auto size = this->m_resized[background].first;
 
 	this->m_resized.erase (background);
+	this->m_loadingAgain = { background, size };
 
 	try {
 	    this->loadAgain (background);
 	    sLog.out ("Loaded ", background, " again for ", size.x, "x", size.y);
+	} catch (const LoadingStopped&) {
+	    sLog.out ("Stopped loading ", background, " for ", size.x, "x", size.y);
+	    break;
 	} catch (const std::exception& e) {
 	    // what is there still works, and trying all the time doesn't help
 	    this->m_madeFor[background] = size;
@@ -1454,9 +1480,33 @@ void WallpaperApplication::followScreenSizes () {
 	}
     }
 
+    this->m_loadingAgain.reset ();
     this->applyAudio ();
     this->m_renderContext->setPause (this->m_isPaused);
-    this->m_drawUntil = now + DRAW_WHILE_PAUSED_TIME;
+    // the screens were told to wait meanwhile
+    this->m_videoDriver->setPaused (this->m_isPaused);
+    this->m_drawUntil = std::chrono::steady_clock::now () + DRAW_WHILE_PAUSED_TIME;
+}
+
+void WallpaperApplication::whileLoading () {
+    // everything else that loads has nothing to wait for
+    if (!this->m_loadingAgain.has_value ()) {
+	return;
+    }
+
+    this->m_videoDriver->showNewSizes ();
+    this->followSpanBounds ();
+
+    if (this->m_controlSocket) {
+	this->m_controlSocket->poll (true);
+    }
+
+    const auto& [background, size] = *this->m_loadingAgain;
+
+    if (!this->m_context.state.general.keepRunning || this->m_videoDriver->closeRequested () || this->isCovered ()
+	|| this->wantedSize (background) != size) {
+	throw LoadingStopped {};
+    }
 }
 
 void WallpaperApplication::loadAgain (const std::string& background) {

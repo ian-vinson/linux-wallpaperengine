@@ -107,6 +107,11 @@ public:
      */
     virtual void dispatchWhilePaused ();
     /**
+     * For the moments in which nothing else is drawn for long: handles events without waiting, and only draws on
+     * screens that have another size now
+     */
+    virtual void showNewSizes () { }
+    /**
      * @return Position and size of every connected screen by name, whether it shows a wallpaper or not. Empty if the
      * driver doesn't know
      */

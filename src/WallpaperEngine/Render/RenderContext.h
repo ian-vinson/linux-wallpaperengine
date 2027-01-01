@@ -57,6 +57,8 @@ namespace Render {
 	    const Assets::AssetLocator& assets
 	);
 	void setPause (bool newState) const;
+	/** @see WallpaperApplication::whileLoading */
+	void whileLoading () const;
 	/** @return Whether a wallpaper hasn't drawn its first picture yet, see CWallpaper::isWaitingForPicture */
 	[[nodiscard]] bool isWaitingForPictures () const;
 	/** @see CWallpaper::setVolume */

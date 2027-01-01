@@ -76,6 +76,7 @@ public:
     [[nodiscard]] std::map<std::string, glm::ivec4> getConnectedScreens () override;
     void setPaused (bool paused) override;
     void dispatchWhilePaused () override;
+    void showNewSizes () override;
     [[nodiscard]] bool isPaused () const { return this->m_paused; }
     [[nodiscard]] void* getProcAddress (const char* name) const override;
 
@@ -118,7 +119,7 @@ private:
     void initGLEW ();
     void finishEGL () const;
     /** Waits for the compositor, @return false if something else has to be handled first */
-    bool waitForEvents ();
+    bool waitForEvents (int timeout);
     /** Draws the outputs that aren't shown yet. @return Whether there are any */
     bool drawWaitingOutputs ();
 

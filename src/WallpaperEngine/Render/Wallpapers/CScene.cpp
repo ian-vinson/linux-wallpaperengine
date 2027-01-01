@@ -114,6 +114,11 @@ CScene::CScene (
 	this->m_isMadeForScreen = true;
     }
 
+    // it always fits, until the screen has another size. Then it covers that until it's loaded again
+    if (this->m_isMadeForScreen) {
+	this->setScalingMode (WallpaperState::TextureUVsScaling::ZoomFillUVs);
+    }
+
     // measured: only both together keep what is brighter than white
     if (this->hasBrightGlow () && scene->camera.bloom.enabled->value->getBool ()) {
 	this->setScreenFormat (TextureFormat_RGBA16161616f);
@@ -142,8 +147,15 @@ CScene::CScene (
     this->m_scriptEngine->queueSceneScripts ();
 
     // create all objects based off their dependencies
-    for (const auto& object : scene->objects) {
-	this->createObject (*object);
+    try {
+	for (const auto& object : scene->objects) {
+	    context.whileLoading ();
+	    this->createObject (*object);
+	}
+    } catch (...) {
+	// there's no destructor for what was never finished
+	this->deleteObjects ();
+	throw;
     }
 
     // copy over objects by render order
@@ -182,7 +194,9 @@ CScene::CScene (
     );
 }
 
-CScene::~CScene () {
+CScene::~CScene () { this->deleteObjects (); }
+
+void CScene::deleteObjects () {
     for (const auto& val : this->m_objects | std::views::values) {
 	delete val;
     }

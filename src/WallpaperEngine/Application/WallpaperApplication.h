@@ -34,6 +34,9 @@ namespace WallpaperEngine::Application {
 
 using namespace WallpaperEngine::Assets;
 using namespace WallpaperEngine::Data::Model;
+/** Ends loading a wallpaper that isn't needed any more. Not an error, so nothing that handles those stops it */
+struct LoadingStopped { };
+
 /**
  * Small wrapper class over the actual wallpaper's main application skeleton
  */
@@ -57,6 +60,13 @@ public:
      * Shows the application until it's closed
      */
     void show ();
+    /**
+     * For wallpapers to call from time to time while they load. When one is loaded again for another size, this keeps
+     * the old picture on the whole screen
+     *
+     * @throws LoadingStopped if the size changed once more, or something covers the wallpapers now
+     */
+    void whileLoading ();
     /**
      * Handles a OS signal sent to this PID
      *
@@ -156,6 +166,12 @@ private:
     [[nodiscard]] glm::ivec2 spanSize (const ApplicationContext::SpanGroup& spanGroup, const glm::ivec4& bounds) const;
     /** Updates what span groups cover, and loads what was made for the size of its screen again once that changes */
     void followScreenSizes ();
+    /** Updates what span groups cover */
+    void followSpanBounds ();
+    /** @return The size a wallpaper should be made for, by its key in m_backgrounds. Nothing if its screen is off */
+    [[nodiscard]] std::optional<glm::ivec2> wantedSize (const std::string& background) const;
+    /** @return Whether a game or something else covers the wallpapers, so nobody sees them */
+    [[nodiscard]] bool isCovered () const;
     /** Loads the wallpaper of a screen or span group again, by its key in m_backgrounds */
     void loadAgain (const std::string& background);
     /** Lets go of the textures no wallpaper uses any more */
@@ -332,6 +348,8 @@ private:
     /** Screens that have another size now, and since when. It can change several times in a row */
     std::map<std::string, std::pair<glm::ivec2, std::chrono::steady_clock::time_point>> m_resized = {};
     static constexpr std::chrono::milliseconds RESIZE_SETTLE_TIME { 500 };
+    /** The wallpaper that's loaded again right now, and the size it's made for */
+    std::optional<std::pair<std::string, glm::ivec2>> m_loadingAgain = std::nullopt;
     GLuint m_destinationFramebuffer = 0;
 };
 } // namespace WallpaperEngine::Application

@@ -41,6 +41,8 @@ namespace Output {
 	int scale = 1;
 	bool initialized = false;
 	bool rendering = false;
+	/** How many pixels the last picture had */
+	glm::ivec2 drawnSize = {};
 
 	wl_egl_window* eglWindow = nullptr;
 	EGLSurface eglSurface = nullptr;

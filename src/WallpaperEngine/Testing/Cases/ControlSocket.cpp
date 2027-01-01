@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
+#include <vector>
 
 #include "WallpaperEngine/Application/ControlSocket.h"
 
@@ -147,6 +148,36 @@ TEST_CASE ("Control socket wakes a poll only when there is something to do") {
     CHECK (poll (&descriptor, 1, 100) == 1);
     control.poll ();
     CHECK (poll (&descriptor, 1, 0) == 0);
+}
+
+TEST_CASE ("Control socket keeps what has to wait while a wallpaper is loaded") {
+    std::vector<std::string> handled;
+    ControlSocket control (testPath (), [&handled] (const json& request) {
+	handled.push_back (request["cmd"]);
+	return echo (request);
+    });
+    const int client = connectTo (testPath ());
+    const int other = connectTo (testPath ());
+
+    sendTo (client, "{\"cmd\":\"status\"}\n{\"cmd\":\"set-wallpaper\"}\n{\"cmd\":\"status\"}\n");
+    control.poll (true); // the connections
+    control.poll (true);
+    CHECK (handled == std::vector<std::string> { "status" });
+    CHECK (json::parse (receive (client))["got"] == "status");
+
+    // other clients don't wait for that one
+    sendTo (other, "{\"cmd\":\"set-playback\"}\n");
+    control.poll (true);
+    CHECK (handled == std::vector<std::string> { "status", "set-playback" });
+
+    // nothing new arrives, but there's still something to do
+    control.poll ();
+    CHECK (handled == std::vector<std::string> { "status", "set-playback", "set-wallpaper", "status" });
+    const auto answer = receive (client);
+    CHECK (json::parse (answer.substr (0, answer.find ('\n')))["got"] == "set-wallpaper");
+
+    close (client);
+    close (other);
 }
 
 TEST_CASE ("Control socket is private, replaces a leftover and cleans up") {

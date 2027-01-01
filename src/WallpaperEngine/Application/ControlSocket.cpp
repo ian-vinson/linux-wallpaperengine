@@ -2,6 +2,7 @@
 
 #include "WallpaperEngine/Logging/Log.h"
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstring>
@@ -18,6 +19,14 @@ using namespace WallpaperEngine::Application;
 namespace {
 nlohmann::json failure (const std::string& code, const std::string& message) {
     return { { "ok", false }, { "code", code }, { "error", message } };
+}
+
+bool isPossibleWhileLoading (const std::string& line) {
+    const auto request = nlohmann::json::parse (line, nullptr, false);
+
+    // a mistake can be answered at any time
+    return !request.is_object () || !request.contains ("cmd")
+	|| std::ranges::find (CONTROL_COMMANDS_WHILE_LOADING, request["cmd"]) != CONTROL_COMMANDS_WHILE_LOADING.end ();
 }
 }
 
@@ -77,7 +86,25 @@ void ControlSocket::watch (const int descriptor, const uint32_t events, const bo
     epoll_ctl (this->m_epoll, add ? EPOLL_CTL_ADD : EPOLL_CTL_MOD, descriptor, &event);
 }
 
-void ControlSocket::poll () {
+void ControlSocket::poll (const bool loading) {
+    for (auto it = this->m_clients.begin (); !loading && it != this->m_clients.end ();) {
+	auto& [client, data] = *it;
+
+	if (data.waiting) {
+	    this->handleInput (data, false);
+
+	    if (!this->write (client, data)) {
+		close (client);
+		it = this->m_clients.erase (it);
+		continue;
+	    }
+
+	    this->watch (client, data.output.empty () ? EPOLLIN : EPOLLIN | EPOLLOUT, false);
+	}
+
+	++it;
+    }
+
     std::array<epoll_event, MAX_CLIENTS + 1> events {};
     const int count = epoll_wait (this->m_epoll, events.data (), static_cast<int> (events.size ()), 0);
 
@@ -98,7 +125,7 @@ void ControlSocket::poll () {
 	bool alive = true;
 
 	if (events[i].events & (EPOLLIN | EPOLLHUP | EPOLLERR)) {
-	    alive = this->read (descriptor, it->second);
+	    alive = this->read (descriptor, it->second, loading);
 	}
 
 	// answer whatever was asked, even if the client already stopped sending
@@ -157,7 +184,7 @@ void ControlSocket::accept () {
     }
 }
 
-bool ControlSocket::read (const int client, Client& data) {
+bool ControlSocket::read (const int client, Client& data, const bool loading) {
     std::array<char, 4096> buffer {};
     bool alive = true;
 
@@ -183,17 +210,32 @@ bool ControlSocket::read (const int client, Client& data) {
 	break;
     }
 
+    this->handleInput (data, loading);
+
+    // whatever has to wait is still answered later
+    return alive || data.waiting;
+}
+
+void ControlSocket::handleInput (Client& data, const bool loading) const {
     std::size_t start = 0;
 
+    data.waiting = false;
+
     for (std::size_t end; (end = data.input.find ('\n', start)) != std::string::npos; start = end + 1) {
-	if (end > start) {
-	    this->handleLine (data.input.substr (start, end - start), data);
+	const auto line = data.input.substr (start, end - start);
+
+	// the answers have to stay in order, so everything after it waits as well
+	if (loading && !isPossibleWhileLoading (line)) {
+	    data.waiting = true;
+	    break;
+	}
+
+	if (!line.empty ()) {
+	    this->handleLine (line, data);
 	}
     }
 
     data.input.erase (0, start);
-
-    return alive;
 }
 
 bool ControlSocket::write (const int client, Client& data) const {
