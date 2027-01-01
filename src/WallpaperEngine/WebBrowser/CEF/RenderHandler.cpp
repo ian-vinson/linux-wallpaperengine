@@ -4,8 +4,15 @@ using namespace WallpaperEngine::WebBrowser::CEF;
 
 RenderHandler::RenderHandler (WallpaperEngine::Render::Wallpapers::CWeb* webdata) : m_webdata (webdata) { }
 
+void RenderHandler::forget () { this->m_webdata = nullptr; }
+
 // Required by CEF
 void RenderHandler::GetViewRect (CefRefPtr<CefBrowser> browser, CefRect& rect) {
+    if (!this->m_webdata) {
+	rect = CefRect (0, 0, 1, 1); // it must not be empty
+	return;
+    }
+
     rect = CefRect (0, 0, this->m_webdata->getWidth (), this->m_webdata->getHeight ());
 }
 
@@ -14,6 +21,10 @@ void RenderHandler::OnPaint (
     CefRefPtr<CefBrowser> browser, PaintElementType type, const RectList& dirtyRects, const void* buffer,
     const int width, const int height
 ) {
+    if (!this->m_webdata) {
+	return;
+    }
+
     glActiveTexture (GL_TEXTURE0);
     glBindTexture (GL_TEXTURE_2D, this->texture ());
     glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_BGRA_EXT, GL_UNSIGNED_BYTE, buffer);

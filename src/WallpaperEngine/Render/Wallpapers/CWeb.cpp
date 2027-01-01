@@ -384,6 +384,7 @@ CWeb::~CWeb () {
     this->m_removeMediaListener ();
     this->m_removeAlbumArtListener ();
     CefDoMessageLoopWork ();
+    this->m_renderHandler->forget ();
     this->m_browser->GetHost ()->CloseBrowser (true);
 
     // m_renderHandler is owned by BrowserClient's CefRefPtr<CefRenderHandler> (established via

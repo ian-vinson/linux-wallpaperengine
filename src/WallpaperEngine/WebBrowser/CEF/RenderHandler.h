@@ -18,6 +18,9 @@ public:
     //! \brief
     ~RenderHandler () override = default;
 
+    //! \brief The wallpaper is gone, but the browser closes later and may still have a picture for it
+    void forget ();
+
     //! \brief CefRenderHandler interface
     void GetViewRect (CefRefPtr<CefBrowser> browser, CefRect& rect) override;
 
