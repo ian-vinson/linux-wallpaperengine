@@ -150,6 +150,12 @@ public:
     [[nodiscard]] virtual int getHeight () const = 0;
 
     /**
+     * @return Whether it has no size of its own, and was made for the size of its screen. It has to be made again when
+     *         that changes
+     */
+    [[nodiscard]] virtual bool isMadeForScreen () const { return false; }
+
+    /**
      * @return Whether it's still worth waiting for its first picture. Until then the screen better keeps what it shows.
      *         Never for long: some wallpapers really are empty
      */
@@ -162,14 +168,15 @@ public:
      * @param context
      * @param audioContext
      * @param scalingMode
+     * @param screenSize What it has to fill, in pixels: its monitor, or everything it goes across
      *
      * @return
      */
     static std::unique_ptr<CWallpaper> fromWallpaper (
 	const Wallpaper& wallpaper, RenderContext& context, AudioContext& audioContext,
-	WebBrowser::WebBrowserContext* browserContext, const WallpaperState::TextureUVsScaling& scalingMode,
-	const uint32_t& clampMode, const float& offsetX = 0.0f, const float& offsetY = 0.0f,
-	const float& contrast = 1.0f, const float& saturation = 1.0f,
+	WebBrowser::WebBrowserContext* browserContext, const glm::ivec2& screenSize,
+	const WallpaperState::TextureUVsScaling& scalingMode, const uint32_t& clampMode, const float& offsetX = 0.0f,
+	const float& offsetY = 0.0f, const float& contrast = 1.0f, const float& saturation = 1.0f,
 	const glm::vec3& borderColour = { 0.0f, 0.0f, 0.0f }
     );
 

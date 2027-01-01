@@ -145,6 +145,21 @@ private:
      * Creates the renderer for a project with the display settings of the given screen
      */
     std::unique_ptr<Render::CWallpaper> createWallpaper (const std::string& screen, const Project& project);
+    /** Shows the loaded wallpaper of a span group on all of its screens */
+    void showSpan (const ApplicationContext::SpanGroup& spanGroup, const Project& project, const glm::ivec4& bounds);
+    /** @return How many pixels a screen has. If it's off, all the others together */
+    [[nodiscard]] glm::ivec2 screenSize (const std::string& screen) const;
+    /**
+     * @return How many pixels a span group has. Its bounds don't count them if the desktop is scaled, so its sharpest
+     *         screen decides
+     */
+    [[nodiscard]] glm::ivec2 spanSize (const ApplicationContext::SpanGroup& spanGroup, const glm::ivec4& bounds) const;
+    /** Updates what span groups cover, and loads what was made for the size of its screen again once that changes */
+    void followScreenSizes ();
+    /** Loads the wallpaper of a screen or span group again, by its key in m_backgrounds */
+    void loadAgain (const std::string& background);
+    /** Lets go of the textures no wallpaper uses any more */
+    void releaseOldTextures ();
     /**
      * Replaces the wallpaper of a screen. Throws and keeps the current one if the new one can't be loaded
      *
@@ -208,7 +223,7 @@ private:
      */
     void prepareOutputs ();
     /**
-     * @param logMissing Whether to log the group's screens that have no output
+     * @param logMissing Whether to log what is found, and the group's screens that have no output
      * @return The bounding box (x, y, width, height) of the span group's outputs that are present, if any
      */
     [[nodiscard]] std::optional<glm::ivec4>
@@ -312,6 +327,11 @@ private:
     std::optional<float> m_timeStarted = std::nullopt;
     /** What was asked for on each screen, to load a wallpaper again with it */
     std::map<std::string, std::map<std::string, std::string>> m_chosenProperties = {};
+    /** What each wallpaper was made for: the size of its screen, or of the bounds of its span group */
+    std::map<std::string, glm::ivec2> m_madeFor = {};
+    /** Screens that have another size now, and since when. It can change several times in a row */
+    std::map<std::string, std::pair<glm::ivec2, std::chrono::steady_clock::time_point>> m_resized = {};
+    static constexpr std::chrono::milliseconds RESIZE_SETTLE_TIME { 500 };
     GLuint m_destinationFramebuffer = 0;
 };
 } // namespace WallpaperEngine::Application

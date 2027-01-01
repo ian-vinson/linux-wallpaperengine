@@ -36,7 +36,7 @@ using namespace WallpaperEngine::Data::Parsers;
 using namespace WallpaperEngine::Render::Wallpapers;
 
 CScene::CScene (
-    const Wallpaper& wallpaper, RenderContext& context, AudioContext& audioContext,
+    const Wallpaper& wallpaper, RenderContext& context, AudioContext& audioContext, const glm::ivec2& screenSize,
     const WallpaperState::TextureUVsScaling& scalingMode, const uint32_t& clampMode, const float& offsetX,
     const float& offsetY, const float& contrast, const float& saturation, const glm::vec3& borderColour
 ) :
@@ -77,8 +77,9 @@ CScene::CScene (
 	    width = maxExtent.x;
 	    height = maxExtent.y;
 	} else {
-	    width = this->getContext ().getOutput ().getFullWidth ();
-	    height = this->getContext ().getOutput ().getFullHeight ();
+	    width = screenSize.x;
+	    height = screenSize.y;
+	    this->m_isMadeForScreen = true;
 	    sLog.debug ("Auto projection: falling back to screen resolution ", width, "x", height);
 	}
     }
@@ -106,12 +107,11 @@ CScene::CScene (
 	// as every other camera-driven computation in this codebase. Confirmed zero regression
 	// across the other 435 wallpapers (line-by-line pass/fail diff against baseline, not just
 	// aggregate counts).
-	const float screenW = this->getContext ().getOutput ().getFullWidth ();
-	const float screenH = this->getContext ().getOutput ().getFullHeight ();
 	const float fov = scene->camera.projection.fov->value->getFloat ();
 	const float nearz = scene->camera.projection.nearz->value->getFloat ();
 	const float farz = scene->camera.projection.farz->value->getFloat ();
-	this->m_camera->setPerspectiveProjection (screenW, screenH, fov, nearz, farz);
+	this->m_camera->setPerspectiveProjection (screenSize.x, screenSize.y, fov, nearz, farz);
+	this->m_isMadeForScreen = true;
     }
 
     // measured: only both together keep what is brighter than white
@@ -1087,6 +1087,8 @@ const Scene& CScene::getScene () const { return *this->getWallpaperData ().as<Sc
 int CScene::getWidth () const { return this->m_camera->getWidth (); }
 
 int CScene::getHeight () const { return this->m_camera->getHeight (); }
+
+bool CScene::isMadeForScreen () const { return this->m_isMadeForScreen; }
 
 void CScene::setVolume (const double volume) {
     // how loud it is gets decided while mixing

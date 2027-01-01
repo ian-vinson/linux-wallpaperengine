@@ -420,8 +420,10 @@ WallpaperApplication::createWallpaper (const std::string& screen, const Project&
 	return it != values.end () ? it->second : fallback;
     };
 
+    const auto size = this->screenSize (screen);
+
     auto wallpaper = WallpaperEngine::Render::CWallpaper::fromWallpaper (
-	*project.wallpaper, *this->m_renderContext, *this->m_audioContext, this->m_browserContext.get (),
+	*project.wallpaper, *this->m_renderContext, *this->m_audioContext, this->m_browserContext.get (), size,
 	forScreen (general.screenScalings, window.scalingMode), forScreen (general.screenClamps, window.clamp),
 	forScreen (general.screenOffsetsX, window.offsetX), forScreen (general.screenOffsetsY, window.offsetY),
 	forScreen (general.screenContrasts, window.contrast), forScreen (general.screenSaturations, window.saturation),
@@ -435,6 +437,8 @@ WallpaperApplication::createWallpaper (const std::string& screen, const Project&
     if (display != general.screenDisplays.end ()) {
 	wallpaper->setDisplay (display->second);
     }
+
+    this->m_madeFor[screen] = size;
 
     return wallpaper;
 }
@@ -463,7 +467,10 @@ void WallpaperApplication::showWallpaper (
     this->m_backgrounds[screen] = std::move (project);
     this->m_context.settings.general.screenBackgrounds[screen] = path;
     this->m_chosenProperties[screen] = properties;
+    this->releaseOldTextures ();
+}
 
+void WallpaperApplication::releaseOldTextures () {
     std::set<std::string> scopes;
 
     for (const auto& background : this->m_backgrounds | std::views::values) {
@@ -867,6 +874,11 @@ void WallpaperApplication::checkPropertyReload () {
 	}
 
 	this->applyProperties (screen, *project, overrides[screen]);
+
+	// whatever loads it again needs them, too
+	for (const auto& [key, value] : overrides[screen].items ()) {
+	    this->m_chosenProperties[screen][key] = value.is_string () ? value.get<std::string> () : value.dump ();
+	}
     }
 }
 
@@ -1231,9 +1243,12 @@ WallpaperApplication::spanBounds (const ApplicationContext::SpanGroup& spanGroup
 	const int y = vp->globalPosition.y;
 	const int w = vp->logicalSize.x;
 	const int h = vp->logicalSize.y;
-	sLog.debug (
-	    "SPAN DEBUG spanBounds: screen '", screenName, "' globalPos=(", x, ",", y, ") logicalSize=", w, "x", h
-	);
+	// not for every frame
+	if (logMissing) {
+	    sLog.debug (
+		"SPAN DEBUG spanBounds: screen '", screenName, "' globalPos=(", x, ",", y, ") logicalSize=", w, "x", h
+	    );
+	}
 	minX = std::min (minX, x);
 	minY = std::min (minY, y);
 	maxX = std::max (maxX, x + w);
@@ -1244,7 +1259,9 @@ WallpaperApplication::spanBounds (const ApplicationContext::SpanGroup& spanGroup
 	return std::nullopt;
     }
 
-    sLog.debug ("SPAN DEBUG spanBounds: bounding box=(", minX, ",", minY, ",", maxX - minX, ",", maxY - minY, ")");
+    if (logMissing) {
+	sLog.debug ("SPAN DEBUG spanBounds: bounding box=(", minX, ",", minY, ",", maxX - minX, ",", maxY - minY, ")");
+    }
 
     return glm::ivec4 { minX, minY, maxX - minX, maxY - minY };
 }
@@ -1309,26 +1326,173 @@ void WallpaperApplication::prepareOutputs () {
 	    continue;
 	}
 
-	WallpaperEngine::Render::CWallpaper::SpanInfo spanInfo;
-	spanInfo.totalBounds = *bounds;
+	this->showSpan (spanGroup, *bgIt->second, *bounds);
+    }
+}
 
-	// Create one shared wallpaper with the span group's scaling mode
-	auto sharedWallpaper = WallpaperEngine::Render::CWallpaper::fromWallpaper (
-	    *bgIt->second->wallpaper, *m_renderContext, *m_audioContext, m_browserContext.get (), spanGroup.scaling,
-	    spanGroup.clamp, spanGroup.offsetX, spanGroup.offsetY, spanGroup.contrast, spanGroup.saturation,
-	    spanGroup.borderColour
-	);
+void WallpaperApplication::showSpan (
+    const ApplicationContext::SpanGroup& spanGroup, const Project& project, const glm::ivec4& bounds
+) {
+    // Create one shared wallpaper with the span group's scaling mode, so it can be registered for multiple viewports
+    const std::shared_ptr<Render::CWallpaper> shared = Render::CWallpaper::fromWallpaper (
+	*project.wallpaper, *m_renderContext, *m_audioContext, m_browserContext.get (),
+	this->spanSize (spanGroup, bounds), spanGroup.scaling, spanGroup.clamp, spanGroup.offsetX, spanGroup.offsetY,
+	spanGroup.contrast, spanGroup.saturation, spanGroup.borderColour
+    );
 
-	// Convert to shared_ptr so it can be registered for multiple viewports
-	std::shared_ptr<WallpaperEngine::Render::CWallpaper> shared (std::move (sharedWallpaper));
-	shared->setSpanInfo (spanInfo);
-	shared->setDisplay (spanGroup.display);
+    shared->setSpanInfo ({ .totalBounds = bounds });
+    shared->setDisplay (spanGroup.display);
+    this->m_madeFor["span:" + spanGroup.screens.front ()] = { bounds.z, bounds.w };
 
-	// Register the same wallpaper for each screen in the span group
-	for (const auto& screenName : spanGroup.screens) {
-	    m_renderContext->setWallpaper (screenName, shared);
+    // Register the same wallpaper for each screen in the span group
+    for (const auto& screenName : spanGroup.screens) {
+	m_renderContext->setWallpaper (screenName, shared);
+    }
+}
+
+glm::ivec2 WallpaperApplication::screenSize (const std::string& screen) const {
+    const auto& output = this->m_renderContext->getOutput ();
+    const auto viewport = output.getViewports ().find (screen);
+
+    if (viewport != output.getViewports ().end () && viewport->second->viewport.z > 0
+	&& viewport->second->viewport.w > 0) {
+	return { viewport->second->viewport.z, viewport->second->viewport.w };
+    }
+
+    return { output.getFullWidth (), output.getFullHeight () };
+}
+
+glm::ivec2
+WallpaperApplication::spanSize (const ApplicationContext::SpanGroup& spanGroup, const glm::ivec4& bounds) const {
+    const auto& viewports = this->m_renderContext->getOutput ().getViewports ();
+    float scale = 1.0f;
+
+    for (const auto& screen : spanGroup.screens) {
+	if (const auto it = viewports.find (screen); it != viewports.end () && it->second->logicalSize.x > 0) {
+	    scale = std::max (
+		scale, static_cast<float> (it->second->viewport.z) / static_cast<float> (it->second->logicalSize.x)
+	    );
 	}
     }
+
+    return glm::round (glm::vec2 (bounds.z, bounds.w) * scale);
+}
+
+void WallpaperApplication::followScreenSizes () {
+    const auto now = std::chrono::steady_clock::now ();
+    const auto& viewports = this->m_renderContext->getOutput ().getViewports ();
+    const auto& wallpapers = this->m_renderContext->getWallpapers ();
+    std::vector<std::string> changed;
+
+    for (const auto& spanGroup : this->m_context.settings.general.spanGroups) {
+	// the others keep their part while one is away
+	if (spanGroup.screens.empty () || !std::ranges::all_of (spanGroup.screens, [&viewports] (const auto& screen) {
+		return viewports.contains (screen);
+	    })) {
+	    continue;
+	}
+
+	const auto wallpaper = wallpapers.find (spanGroup.screens.front ());
+	const auto bounds = this->spanBounds (spanGroup, false);
+
+	if (wallpaper != wallpapers.end () && wallpaper->second->getSpanInfo () != nullptr && bounds.has_value ()
+	    && wallpaper->second->getSpanInfo ()->totalBounds != *bounds) {
+	    wallpaper->second->setSpanInfo ({ .totalBounds = *bounds });
+	}
+    }
+
+    for (const auto& background : this->m_backgrounds | std::views::keys) {
+	const auto screen = this->resolveWallpaperLookupKey (background);
+	const auto wallpaper = wallpapers.find (screen);
+
+	if (wallpaper == wallpapers.end () || !wallpaper->second->isMadeForScreen ()) {
+	    continue;
+	}
+
+	const auto* span = wallpaper->second->getSpanInfo ();
+
+	// a screen that's off has no size
+	if (span == nullptr && !viewports.contains (screen)) {
+	    this->m_resized.erase (background);
+	    continue;
+	}
+
+	const auto size
+	    = span != nullptr ? glm::ivec2 (span->totalBounds.z, span->totalBounds.w) : this->screenSize (screen);
+
+	if (size == this->m_madeFor[background] || size.x <= 0 || size.y <= 0) {
+	    this->m_resized.erase (background);
+	    continue;
+	}
+
+	const auto [resized, isNew] = this->m_resized.try_emplace (background, size, now);
+
+	if (!isNew && resized->second.first != size) {
+	    resized->second = { size, now };
+	} else if (now - resized->second.second >= RESIZE_SETTLE_TIME) {
+	    changed.push_back (background);
+	}
+    }
+
+    // games change the size as well, and it's back when they end
+    if (changed.empty () || this->m_fullScreenDetector->anythingFullscreen ()) {
+	return;
+    }
+
+    for (const auto& background : changed) {
+	const auto size = this->m_resized[background].first;
+
+	this->m_resized.erase (background);
+
+	try {
+	    this->loadAgain (background);
+	    sLog.out ("Loaded ", background, " again for ", size.x, "x", size.y);
+	} catch (const std::exception& e) {
+	    // what is there still works, and trying all the time doesn't help
+	    this->m_madeFor[background] = size;
+	    sLog.error ("Cannot load ", background, " again for its new size: ", e.what ());
+	}
+    }
+
+    this->applyAudio ();
+    this->m_renderContext->setPause (this->m_isPaused);
+    this->m_drawUntil = now + DRAW_WHILE_PAUSED_TIME;
+}
+
+void WallpaperApplication::loadAgain (const std::string& background) {
+    const auto& general = this->m_context.settings.general;
+    const auto properties = this->m_chosenProperties[background];
+    const auto span = std::ranges::find_if (general.spanGroups, [&background] (const auto& group) {
+	return !group.screens.empty () && "span:" + group.screens.front () == background;
+    });
+
+    if (!this->makeAnyViewportCurrent ()) {
+	throw std::runtime_error ("No viewport available");
+    }
+
+    const auto chosen = general.screenBackgrounds.find (background);
+    std::filesystem::path path = span != general.spanGroups.end () ? span->background
+	: chosen != general.screenBackgrounds.end ()               ? chosen->second
+								   : std::filesystem::path ();
+
+    if (path.empty ()) {
+	path = general.defaultBackground;
+    }
+
+    auto project = this->loadBackground (path.string ());
+
+    this->setupPropertiesForProject (*project, properties);
+
+    if (span != general.spanGroups.end ()) {
+	const auto* current = this->m_renderContext->getWallpapers ().at (span->screens.front ())->getSpanInfo ();
+	this->showSpan (*span, *project, glm::ivec4 (current->totalBounds));
+    } else {
+	this->m_renderContext->setWallpaper (background, this->createWallpaper (background, *project));
+    }
+
+    // the old wallpaper uses the old project, which means the project has to go last
+    this->m_backgrounds[background] = std::move (project);
+    this->releaseOldTextures ();
 }
 
 void WallpaperApplication::setupOpenGLDebugging () {
@@ -1445,6 +1609,8 @@ void WallpaperApplication::render () {
 	this->announceScreens ();
 	this->announceShortcuts ();
     }
+
+    this->followScreenSizes ();
 
     static time_t seconds;
     static struct tm* timeinfo;

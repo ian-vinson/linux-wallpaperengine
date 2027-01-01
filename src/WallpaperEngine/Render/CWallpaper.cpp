@@ -486,14 +486,14 @@ std::shared_ptr<const CFBO> CWallpaper::getFBO () const { return this->m_sceneFB
 
 std::unique_ptr<CWallpaper> CWallpaper::fromWallpaper (
     const Wallpaper& wallpaper, RenderContext& context, AudioContext& audioContext,
-    WebBrowser::WebBrowserContext* browserContext, const WallpaperState::TextureUVsScaling& scalingMode,
-    const uint32_t& clampMode, const float& offsetX, const float& offsetY, const float& contrast,
-    const float& saturation, const glm::vec3& borderColour
+    WebBrowser::WebBrowserContext* browserContext, const glm::ivec2& screenSize,
+    const WallpaperState::TextureUVsScaling& scalingMode, const uint32_t& clampMode, const float& offsetX,
+    const float& offsetY, const float& contrast, const float& saturation, const glm::vec3& borderColour
 ) {
     if (wallpaper.is<Scene> ()) {
 	return std::make_unique<WallpaperEngine::Render::Wallpapers::CScene> (
-	    wallpaper, context, audioContext, scalingMode, clampMode, offsetX, offsetY, contrast, saturation,
-	    borderColour
+	    wallpaper, context, audioContext, screenSize, scalingMode, clampMode, offsetX, offsetY, contrast,
+	    saturation, borderColour
 	);
     }
 

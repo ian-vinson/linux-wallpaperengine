@@ -34,7 +34,7 @@ struct TimelinePlace {
 class CScene final : public CWallpaper {
 public:
     CScene (
-	const Wallpaper& wallpaper, RenderContext& context, AudioContext& audioContext,
+	const Wallpaper& wallpaper, RenderContext& context, AudioContext& audioContext, const glm::ivec2& screenSize,
 	const WallpaperState::TextureUVsScaling& scalingMode, const uint32_t& clampMode, const float& offsetX = 0.0f,
 	const float& offsetY = 0.0f, const float& contrast = 1.0f, const float& saturation = 1.0f,
 	const glm::vec3& borderColour = { 0.0f, 0.0f, 0.0f }
@@ -49,6 +49,7 @@ public:
 
     [[nodiscard]] int getWidth () const override;
     [[nodiscard]] int getHeight () const override;
+    [[nodiscard]] bool isMadeForScreen () const override;
 
     // Time accessors used by dynamic text layers (CText + ScriptEngine).
     // Read from the application-wide g_Time/g_TimeLast globals that other
@@ -202,6 +203,7 @@ private:
 
     std::unique_ptr<Scripting::ScriptEngine> m_scriptEngine;
     std::unique_ptr<Camera> m_camera;
+    bool m_isMadeForScreen = false;
     std::vector<ObjectUniquePtr> m_dynamicObjectsData = {};
     int m_nextDynamicObjectId = -1000000;
     std::map<int, CObject*> m_objects = {};
