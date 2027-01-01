@@ -76,8 +76,19 @@ void CWeb::setPause (const bool newState) {
 	this->send ("setPaused", newState);
     }
     this->m_paused = newState;
-    // a hidden page doesn't draw, and its timers slow down
-    this->m_browser->GetHost ()->WasHidden (newState);
+
+    // a hidden page doesn't draw, but its timers, workers, videos and sounds go on. Only a hidden page can be frozen
+    if (newState) {
+	this->m_browser->GetHost ()->WasHidden (true);
+    }
+
+    const auto parameters = CefDictionaryValue::Create ();
+    parameters->SetString ("state", newState ? "frozen" : "active");
+    this->m_browser->GetHost ()->ExecuteDevToolsMethod (0, "Page.setWebLifecycleState", parameters);
+
+    if (!newState) {
+	this->m_browser->GetHost ()->WasHidden (false);
+    }
 }
 
 void CWeb::setVolume (const double volume) {
