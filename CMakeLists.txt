@@ -524,6 +524,8 @@ set(COMMON_SOURCES
     src/WallpaperEngine/WebBrowser/WebPage.cpp
     src/WallpaperEngine/WebBrowser/WebPage.h
     src/WallpaperEngine/WebBrowser/WebStorage.cpp
+    src/WallpaperEngine/WebBrowser/BrowserFolder.cpp
+    src/WallpaperEngine/WebBrowser/BrowserFolder.h
     src/WallpaperEngine/WebBrowser/WebStorage.h
 
     src/WallpaperEngine/Data/Assets/Types.h
@@ -675,7 +677,8 @@ if(BUILD_TESTING)
         src/WallpaperEngine/Testing/Cases/Timelines.cpp
         src/WallpaperEngine/Testing/Cases/WaylandOutputSelection.cpp
         src/WallpaperEngine/Testing/Cases/WebPage.cpp
-        src/WallpaperEngine/Testing/Cases/WebStorage.cpp)
+        src/WallpaperEngine/Testing/Cases/WebStorage.cpp
+        src/WallpaperEngine/Testing/Cases/BrowserFolder.cpp)
 endif()
 
 add_library(

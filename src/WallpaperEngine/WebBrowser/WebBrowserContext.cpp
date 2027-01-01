@@ -6,49 +6,16 @@
 #include "WallpaperEngine/WebBrowser/WebStorage.h"
 #include "include/cef_app.h"
 #include "include/cef_render_handler.h"
+#include <array>
 #include <chrono>
+#include <csignal>
+#include <cstdlib>
 #include <filesystem>
-#include <random>
 #include <thread>
 #include <unistd.h>
 #include <vector>
 
 using namespace WallpaperEngine::WebBrowser;
-
-// TODO: THIS IS USED TO GENERATE A RANDOM FOLDER FOR THE CHROME PROFILE, MAYBE A DIFFERENT APPROACH WOULD BE BETTER?
-namespace uuid {
-static std::random_device rd;
-static std::mt19937 gen (rd ());
-static std::uniform_int_distribution<> dis (0, 15);
-static std::uniform_int_distribution<> dis2 (8, 11);
-
-std::string generate_uuid_v4 () {
-    std::stringstream ss;
-    int i;
-    ss << std::hex;
-    for (i = 0; i < 8; i++) {
-	ss << dis (gen);
-    }
-    ss << "-";
-    for (i = 0; i < 4; i++) {
-	ss << dis (gen);
-    }
-    ss << "-4";
-    for (i = 0; i < 3; i++) {
-	ss << dis (gen);
-    }
-    ss << "-";
-    ss << dis2 (gen);
-    for (i = 0; i < 3; i++) {
-	ss << dis (gen);
-    }
-    ss << "-";
-    for (i = 0; i < 12; i++) {
-	ss << dis (gen);
-    };
-    return ss.str ();
-}
-}
 
 WebBrowserContext::WebBrowserContext (WallpaperEngine::Application::WallpaperApplication& wallpaperApplication) :
     m_browserApplication (nullptr), m_wallpaperApplication (wallpaperApplication) {
@@ -84,7 +51,15 @@ WebBrowserContext::WebBrowserContext (WallpaperEngine::Application::WallpaperApp
 
     // Configurate Chromium
     CefSettings settings;
-    this->m_cachePath = std::filesystem::temp_directory_path () / uuid::generate_uuid_v4 ();
+    this->m_folder = std::make_unique<BrowserFolder> ();
+    this->m_cachePath = this->m_folder->path () / "profile";
+    std::filesystem::create_directory (this->m_cachePath);
+
+    // the browser also puts some small files there, among them a socket, whose path can only have 107 characters
+    if (constexpr std::size_t LONGEST_NAME = 50; this->m_folder->path ().string ().size () + LONGEST_NAME <= 107) {
+	setenv ("TMPDIR", this->m_folder->path ().c_str (), 1);
+    }
+
     std::string cache_path = this->m_cachePath.string ();
 
     // resources_dir_path/locales_dir_path both require an ABSOLUTE path when set (relative paths
@@ -114,7 +89,20 @@ WebBrowserContext::WebBrowserContext (WallpaperEngine::Application::WallpaperApp
 
     // spawns two new processess
 
-    if (!CefInitialize (main_args, settings, this->m_browserApplication, nullptr)) {
+    // the browser handles these itself from here on, and would end the engine without saving or removing anything
+    constexpr std::array STOPPING = { SIGINT, SIGTERM };
+    std::array<struct sigaction, STOPPING.size ()> handlers {};
+    for (std::size_t i = 0; i < STOPPING.size (); i++) {
+	sigaction (STOPPING[i], nullptr, &handlers[i]);
+    }
+
+    const bool started = CefInitialize (main_args, settings, this->m_browserApplication, nullptr);
+
+    for (std::size_t i = 0; i < STOPPING.size (); i++) {
+	sigaction (STOPPING[i], &handlers[i], nullptr);
+    }
+
+    if (!started) {
 	sLog.exception ("CefInitialize: failed");
     }
 }
@@ -181,25 +169,6 @@ WebBrowserContext::~WebBrowserContext () {
 	WebStorage::copy (this->m_cachePath / id, WebStorage::folder (id));
     }
 
-    // CefShutdown() blocks until CEF has released everything under root_cache_path (cookies,
-    // local storage, disk cache, etc.), so it's only safe to remove the directory after this
-    // point. A leftover directory is a minor annoyance, not worth crashing over, so failures
-    // here are logged and swallowed rather than propagated.
-    if (!this->m_cachePath.empty ()) {
-	std::error_code ec;
-
-	// processes that are still ending can write their last file in the meantime
-	for (int i = 0; i < 10; i++) {
-	    std::filesystem::remove_all (this->m_cachePath, ec);
-	    std::this_thread::sleep_for (std::chrono::milliseconds (i * 5));
-
-	    if (!ec && !std::filesystem::exists (this->m_cachePath)) {
-		break;
-	    }
-	}
-
-	if (ec) {
-	    sLog.error ("Failed to remove CEF cache directory ", this->m_cachePath.string (), ": ", ec.message ());
-	}
-    }
+    // nothing uses the files any more
+    this->m_folder.reset ();
 }

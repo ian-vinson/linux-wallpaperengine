@@ -2,10 +2,12 @@
 
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <string>
 
 #include "WallpaperEngine/Application/ApplicationContext.h"
 #include "WallpaperEngine/Application/WallpaperApplication.h"
+#include "WallpaperEngine/WebBrowser/BrowserFolder.h"
 #include "include/cef_app.h"
 #include "include/cef_browser_process_handler.h"
 #include "include/cef_request_context.h"
@@ -34,7 +36,9 @@ private:
     CefRefPtr<CefApp> m_browserApplication = nullptr;
     CefRefPtr<CefCommandLine> m_commandLine = nullptr;
     WallpaperEngine::Application::WallpaperApplication& m_wallpaperApplication;
-    // Per-run CEF profile/cache directory (root_cache_path), removed once CEF has fully shut down.
+    // removed once the browser has fully shut down
+    std::unique_ptr<BrowserFolder> m_folder;
+    // the profile of the browser, in there
     std::filesystem::path m_cachePath;
     std::map<std::string, CefRefPtr<CefRequestContext>> m_storages;
 };

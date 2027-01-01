@@ -1,15 +1,22 @@
+#include <algorithm>
 #include <csignal>
+#include <cstring>
 #include <iostream>
 
 #include "WallpaperEngine/Application/ApplicationContext.h"
 #include "WallpaperEngine/Application/WallpaperApplication.h"
 #include "WallpaperEngine/Data/Parsers/PackageParser.h"
 #include "WallpaperEngine/Logging/Log.h"
+#include "WallpaperEngine/WebBrowser/BrowserFolder.h"
 
 WallpaperEngine::Application::WallpaperApplication* app;
 
+volatile std::sig_atomic_t stopRequested = 0;
+
 void signalhandler (const int sig) {
     if (app == nullptr) {
+	// still starting, it ends once everything can be cleaned up
+	stopRequested = stopRequested || sig != SIGUSR1;
 	return;
     }
 
@@ -53,6 +60,20 @@ int main (int argc, char* argv[]) {
 	    return 0;
 	}
 
+	// helpers of the browser end like other programs
+	const bool isHelper = std::any_of (argv + 1, argv + argc, [] (const char* value) {
+	    return strncmp (value, "--type=", 7) == 0;
+	});
+
+	if (!isHelper && !appContext.settings.general.onlyListProperties) {
+	    // stop gracefully. The browser starts with the application and leaves files if it's just ended
+	    std::signal (SIGINT, signalhandler);
+	    std::signal (SIGTERM, signalhandler);
+	    std::signal (SIGUSR1, signalhandler);
+
+	    WallpaperEngine::WebBrowser::BrowserFolder::removeAbandoned ();
+	}
+
 	app = new WallpaperEngine::Application::WallpaperApplication (appContext);
 
 	// halt if the list-properties option was specified
@@ -61,19 +82,14 @@ int main (int argc, char* argv[]) {
 	    return 0;
 	}
 
-	// attach signals to gracefully stop
-	std::signal (SIGINT, signalhandler);
-	std::signal (SIGTERM, signalhandler);
-	std::signal (SIGKILL, signalhandler);
-	std::signal (SIGUSR1, signalhandler);
-
 	// show the wallpaper application
-	app->show ();
+	if (!stopRequested) {
+	    app->show ();
+	}
 
 	// remove signal handlers before destroying app
 	std::signal (SIGINT, SIG_DFL);
 	std::signal (SIGTERM, SIG_DFL);
-	std::signal (SIGKILL, SIG_DFL);
 	std::signal (SIGUSR1, SIG_DFL);
 
 	delete app;

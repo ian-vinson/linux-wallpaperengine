@@ -100,7 +100,9 @@ def ending(job, ears, number, before):
         time.sleep(0.05)
     if left := processes(mark):
         problems.append(f"{len(left)} processes stay")
-    if left := [entry.name for entry in folder.iterdir()]:
+    # the folder that has them all may stay
+    if left := [entry.name for entry in folder.glob("*") if not entry.name.startswith("linux-wallpaperengine-")] + [
+            str(entry.relative_to(folder)) for entry in folder.glob("linux-wallpaperengine-*/*")]:
         problems.append(f"{len(left)} folders stay")
         for name in left:
             shutil.rmtree(folder / name, ignore_errors=True)
