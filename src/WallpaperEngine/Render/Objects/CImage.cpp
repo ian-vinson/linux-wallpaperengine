@@ -1195,7 +1195,7 @@ void CImage::render () {
 	// audio-bar objects that this pass DOES hit the hazard whenever it ends up being the
 	// object's only/final pass (e.g. all its effects invisible or absent) -- NOT, it turned
 	// out, the cause of TechnoBeat's default-config black rectangle, which traced elsewhere
-	// (see KNOWN_ISSUES_v4.txt NEW-38's composelayer note); this remains correct, reachable
+	// (its gradient colours were misread, see ColorBuilder); this remains correct, reachable
 	// defensive coverage for any composelayer-style object that does end up final-passing.
 	for (const auto& shadow : this->m_fullFrameBufferShadows) {
 	    if (shadow.pass != *cur) {

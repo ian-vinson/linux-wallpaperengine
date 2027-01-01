@@ -40,6 +40,13 @@ Compared with Wallpaper Engine and left out because no wallpaper visibly improve
 [757](https://github.com/Almamu/linux-wallpaperengine/pull/757) (`engine.userProperties`). On hold:
 [762](https://github.com/Almamu/linux-wallpaperengine/pull/762) (lighting).
 
+## Ported from another fork
+
+| Commit | What | Source |
+|---|---|---|
+| `538f146` | Position of the wallpaper (`--offset-x`, `--offset-y`) | [NeXx42's fork](https://github.com/NeXx42/linux-wallpaperengine-fork) of the original project, as the commit says |
+| `78086a1` | Contrast, saturation and border colour | The same |
+
 ## Written for this fork
 
 | What | Source |

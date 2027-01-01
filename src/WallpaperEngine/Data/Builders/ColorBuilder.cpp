@@ -71,7 +71,7 @@ WallpaperEngine::Data::Builders::ColorBuilder::parse (const std::string& value, 
     // any whole-number float color (any component that's exactly 0 or 1, e.g. "1 1 1" white, "1 0 0"
     // red, "0 0 1" blue) and silently misparsed them as near-black (1/255 approx 0.004). No caller in
     // this codebase ever supplies genuine 0-255 integer color strings; removed rather than guessed at
-    // a better heuristic. See NEW-39 in KNOWN_ISSUES_v4.txt for the real-world symptom this caused
+    // a better heuristic. Seen in a real wallpaper
     // (TechnoBeat's gradient_color effect rendering solid black instead of its configured gradient).
     return Model::Color (
 	vectorSize == 3 ? glm::vec4 (VectorBuilder::parse<glm::vec3> (copy), alpha)
