@@ -17,6 +17,8 @@ SIZE, SESSIONS = (640, 360), 4
 CORNERS = {(0.1, 0.1): (255, 0, 0), (0.9, 0.1): (0, 255, 0), (0.1, 0.9): (255, 255, 255), (0.9, 0.9): (255, 255, 0)}
 # parts of the duration
 MOMENTS = (0.02, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9)
+# what the engine says if it fades or shows nothing instead. Our own folder can have "transition" in its name, too
+PROBLEMS = ("Fading instead of the transition", "Cannot show a transition")
 
 
 def scene(folder, colors):
@@ -186,7 +188,7 @@ def main():
         for name, found in problems.items():
             print(f"{name}: {', '.join(found) or 'ok'}")
         logs = "".join(file.read_text(errors="replace") for file in root.glob("engine-*.log"))
-        fallbacks = [line for line in logs.splitlines() if "ransition" in line]
+        fallbacks = [line for line in logs.splitlines() if any(problem in line for problem in PROBLEMS)]
         print("\n".join(fallbacks))
         sheet(root, names)
     sys.exit(1 if any(problems.values()) or fallbacks else 0)
