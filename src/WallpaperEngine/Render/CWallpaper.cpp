@@ -412,6 +412,10 @@ void CWallpaper::setDisplay (const DisplaySettings& display) {
     this->displayChanged ();
 }
 
+bool CWallpaper::reactsToMouse () const {
+    return this->getDisplay ().mouse && this->getContext ().getApp ().getContext ().settings.mouse.enabled;
+}
+
 const DisplaySettings& CWallpaper::getDisplay () const { return this->m_display; }
 
 void CWallpaper::displayChanged () { }

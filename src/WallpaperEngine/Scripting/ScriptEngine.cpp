@@ -833,7 +833,8 @@ void ScriptEngine::dispatchCursorEvents () {
 	    continue;
 	}
 
-	const auto local = module.owner.object != nullptr
+	// without a mouse there's nothing over any layer, and those it was over are told that it left
+	const auto local = module.owner.object != nullptr && this->m_scene.reactsToMouse ()
 	    ? module.owner.object->findLocalPosition (glm::vec2 (position))
 	    : std::nullopt;
 	const auto send = [&, this] (const char* name) {

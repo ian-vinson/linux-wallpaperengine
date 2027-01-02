@@ -233,6 +233,8 @@ private:
     glm::vec2 m_mousePositionNormalized = {};
     glm::vec2 m_mouseFromMiddle = {};
     glm::vec2 m_mouseOnScreen = {};
+    /** Whether the last picture was allowed to know where the mouse is */
+    bool m_knewMouse = true;
     glm::vec2 m_parallaxMouse = {};
     glm::vec2 m_parallaxPosition = glm::vec2 (0.5f);
     Lights m_lights;

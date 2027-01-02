@@ -60,6 +60,8 @@ protected:
     void renderFrame (const glm::ivec4& viewport) override;
     [[nodiscard]] bool hasPicture () const override;
     void updateMouse (const glm::ivec4& viewport);
+    /** The mouse is switched off, which a page takes for a mouse that left */
+    void forgetMouse ();
     void injectProperties ();
     /** @param all Whether these are all options, and not only changed ones */
     void sendProperties (const std::map<std::string, PropertySharedPtr>& properties, bool all = false);

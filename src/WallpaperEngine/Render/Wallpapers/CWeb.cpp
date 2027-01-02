@@ -338,6 +338,11 @@ bool CWeb::hasPicture () const {
 }
 
 void CWeb::updateMouse (const glm::ivec4& viewport) {
+    if (!this->reactsToMouse ()) {
+	this->forgetMouse ();
+	return;
+    }
+
     // update virtual mouse position first
     auto& input = this->getContext ().getInputContext ().getMouseInput ();
 
@@ -378,6 +383,32 @@ void CWeb::updateMouse (const glm::ivec4& viewport) {
 
     this->m_leftClick = leftClick;
     this->m_rightClick = rightClick;
+}
+
+void CWeb::forgetMouse () {
+    // never told, or already told that it's gone
+    if (!this->m_mousePosition.has_value ()) {
+	return;
+    }
+
+    CefMouseEvent evt;
+    evt.x = this->m_mousePosition->x;
+    evt.y = this->m_mousePosition->y;
+
+    // what's held has to be let go, but not where it would be a click
+    for (const auto& [pressed, button] :
+	 { std::pair (&this->m_leftClick, CefBrowserHost::MouseButtonType::MBT_LEFT),
+	   std::pair (&this->m_rightClick, CefBrowserHost::MouseButtonType::MBT_RIGHT) }) {
+	if (*pressed == Input::MouseClickStatus::Clicked) {
+	    CefMouseEvent outside = evt;
+	    outside.x = outside.y = -1;
+	    this->m_browser->GetHost ()->SendMouseClickEvent (outside, button, true, 1);
+	    *pressed = Input::MouseClickStatus::Released;
+	}
+    }
+
+    this->m_browser->GetHost ()->SendMouseMoveEvent (evt, true);
+    this->m_mousePosition.reset ();
 }
 
 CWeb::~CWeb () {

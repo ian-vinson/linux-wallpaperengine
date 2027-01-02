@@ -196,7 +196,7 @@ If you're one of those developers, feel free to open an issue to get your projec
 | `--screenshot-every <seconds>` | With `--screenshot`: takes it again and again, always into the same file |
 | `--list-properties` | Show customizable properties of a wallpaper |
 | `--set-property name=value` | Override a specific property |
-| `--disable-mouse` | Disable mouse interaction |
+| `--disable-mouse` | Nothing follows the mouse or reacts to clicks |
 | `--disable-parallax` | Disable parallax effect on backgrounds that support it |
 | `--no-fullscreen-pause` | Prevent pausing while fullscreen apps are running |
 | `--fullscreen-pause-only-active` | Wayland only: pause only when a fullscreen window is active |

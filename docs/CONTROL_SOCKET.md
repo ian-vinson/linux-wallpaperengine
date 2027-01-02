@@ -64,6 +64,7 @@ else that makes no sense is a `bad-request` and changes nothing.
 | `audio-response` | false: the wallpaper doesn't react to sound | true |
 | `repeat` | Videos only. false: stop at the last picture | true |
 | `parallax` | Scenes only. false: the layers stay where the scene puts them and don't follow the mouse, as if its camera parallax was off. `--disable-parallax` does that for all wallpapers, and wins | true |
+| `mouse` | Scenes and web pages. false: nothing follows the mouse or reacts to clicks. Scripts and effects see it in the middle of the screen, particles don't appear at it or get pulled by it, and a page is told that it left. `--disable-mouse` does that for all wallpapers, and wins | true |
 | `border` | `#rrggbb`, the colour where the wallpaper doesn't reach | The wallpaper's own |
 
 `--capabilities` lists the fields an engine knows in `display`. It ignores others, and engines without that list don't

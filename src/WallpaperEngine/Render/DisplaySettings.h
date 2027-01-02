@@ -18,9 +18,10 @@ namespace WallpaperEngine::Render {
  */
 struct DisplaySettings {
     /** Everything parse () knows, for --capabilities */
-    static constexpr std::array NAMES
-	= { "scaling",    "x",        "y",          "zoom", "flip-x",         "flip-y", "speed",    "volume", "muted",
-	    "brightness", "contrast", "saturation", "hue",  "audio-response", "repeat", "parallax", "border" };
+    static constexpr std::array NAMES = { "scaling",  "x",          "y",      "zoom",           "flip-x",
+					  "flip-y",   "speed",      "volume", "muted",          "brightness",
+					  "contrast", "saturation", "hue",    "audio-response", "repeat",
+					  "parallax", "mouse",      "border" };
 
     /** Not set: whatever suits the wallpaper */
     std::optional<WallpaperState::TextureUVsScaling> scaling = std::nullopt;
@@ -37,6 +38,8 @@ struct DisplaySettings {
     bool repeat = true;
     /** Scenes only: layers follow the mouse, if the scene wants that */
     bool parallax = true;
+    /** Scenes and pages: follows the mouse and reacts to clicks */
+    bool mouse = true;
     std::optional<glm::vec3> borderColour = std::nullopt;
 
     /**

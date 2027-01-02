@@ -135,6 +135,9 @@ TEST_CASE ("Display settings are checked", "[display]") {
     REQUIRE (DisplaySettings::parse (nlohmann::json::object ()).parallax);
     REQUIRE_FALSE (DisplaySettings::parse ({ { "parallax", false } }).parallax);
     REQUIRE_THROWS (DisplaySettings::parse ({ { "parallax", "no" } }));
+    REQUIRE (DisplaySettings::parse (nlohmann::json::object ()).mouse);
+    REQUIRE_FALSE (DisplaySettings::parse ({ { "mouse", false } }).mouse);
+    REQUIRE_THROWS (DisplaySettings::parse ({ { "mouse", 0.5 } }));
     REQUIRE_THROWS (DisplaySettings::parse ({ { "zoom", "big" } }));
     REQUIRE_THROWS (DisplaySettings::parse ({ { "border", "red" } }));
     REQUIRE_THROWS (DisplaySettings::parse ({ { "scaling", "sideways" } }));

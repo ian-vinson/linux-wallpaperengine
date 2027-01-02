@@ -738,7 +738,8 @@ glm::vec2 CScene::getScreenSize () const {
 }
 
 bool CScene::isCursorLeftDown () const {
-    return this->getContext ().getInputContext ().getMouseInput ().leftClick () == Input::MouseClickStatus::Clicked;
+    return this->reactsToMouse ()
+	&& this->getContext ().getInputContext ().getMouseInput ().leftClick () == Input::MouseClickStatus::Clicked;
 }
 
 void CScene::renderFrame (const glm::ivec4& viewport) {
@@ -1073,6 +1074,11 @@ void CScene::updateMouse (const glm::ivec4& viewport) {
     // Particle code expects this convention: 0=bottom results in negative Y (down), 1=top results in positive Y (up)
     double normalizedMouseY = glm::clamp ((position.y - viewport.y) / viewport.w, 0.0, 1.0);
 
+    // in the middle nothing looks or leans to a side
+    if (!this->reactsToMouse ()) {
+	mouseX = normalizedMouseY = 0.5;
+    }
+
     // Account for UV cropping when using fill/fit scaling modes
     // The scene may be rendered larger than viewport and cropped via UVs
     const auto uvs = this->getState ().getTextureUVs ();
@@ -1087,13 +1093,17 @@ void CScene::updateMouse (const glm::ivec4& viewport) {
     this->m_mouseOnScreen = glm::vec2 (mouseX, mouseY);
 
     // the parallax goes by the screen, also when only a part of the scene fits on it
-    this->m_mouseFromMiddle = this->getContext ().getApp ().getContext ().settings.mouse.enabled
-	? glm::vec2 (mouseX - 0.5, mouseY - 0.5)
-	: glm::vec2 (0.0f);
+    this->m_mouseFromMiddle = glm::vec2 (mouseX - 0.5, mouseY - 0.5);
 
     this->m_mousePosition.x = this->m_mousePositionNormalized.x;
     this->m_mousePosition.y = uvs.vstart + mouseY * (uvs.vend - uvs.vstart);
     this->m_mousePositionNormalized.y = 1.0f - this->m_mousePosition.y;
+
+    // going there or coming back isn't a movement that effects should draw
+    if (const bool reacts = this->reactsToMouse (); !reacts || !this->m_knewMouse) {
+	this->m_mousePositionLast = this->m_mousePosition;
+	this->m_knewMouse = reacts;
+    }
 }
 
 const Scene& CScene::getScene () const { return *this->getWallpaperData ().as<Scene> (); }
