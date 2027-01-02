@@ -78,6 +78,8 @@ public:
     /** Changes how the wallpaper is shown, from the next frame on */
     void setDisplay (const DisplaySettings& display);
     [[nodiscard]] const DisplaySettings& getDisplay () const;
+    /** @return Whether it may know about the mouse. It can be off for this wallpaper or for all of them */
+    [[nodiscard]] bool reactsToMouse () const;
 
     /**
      * @return The container to resolve files for this wallpaper

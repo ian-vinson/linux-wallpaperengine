@@ -290,6 +290,9 @@ protected:
     [[nodiscard]] bool isPaused () const;
     void removeParticles ();
     void updateControlPoints ();
+    /** @return Whether particles that appear at this point have to wait, because it follows a mouse that is switched
+     * off */
+    [[nodiscard]] bool needsMouse (int point) const;
     /** Takes over the offsets that the layer has for its points */
     void overridePoints ();
     /** Where a point is for the particles, unless it follows the mouse */

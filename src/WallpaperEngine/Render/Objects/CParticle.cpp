@@ -597,6 +597,11 @@ void CParticle::placePoint (ControlPointData& point) const {
     point.position = glm::vec3 (m_modelMatrixInverse * glm::vec4 (place, 1.0f)) - m_offset;
 }
 
+bool CParticle::needsMouse (const int point) const {
+    return point >= 0 && point < static_cast<int> (m_controlPoints.size ()) && m_controlPoints[point].linkMouse
+	&& !getScene ().reactsToMouse ();
+}
+
 void CParticle::updateControlPoints () {
     this->overridePoints ();
 
@@ -611,6 +616,11 @@ void CParticle::updateControlPoints () {
 	    position.x = (mousePos->x * screenWidth) - (screenWidth / 2.0f);
 	    position.y = (screenHeight / 2.0f) - (mousePos->y * screenHeight);
 	    position.z = 0.0f;
+
+	    // as far away as if there was no mouse, where it can't pull anything
+	    if (!getScene ().reactsToMouse ()) {
+		position = glm::vec3 (-1e6f, -1e6f, 0.0f);
+	    }
 
 	    // the offset of a point that follows the mouse has no effect
 	    // Convert to particle local space to prevent double transformation by model matrix
@@ -875,7 +885,7 @@ EmitterFunc CParticle::createBoxEmitter (const ParticleEmitter& emitter) {
     return [this, emitter, transformedEmitterOrigin, controlPointIndex, countOverride, flippedDirections,
 	    timer
 	    = EmissionTimer (emitter)] (std::vector<ParticleInstance>& particles, uint32_t& count, float dt) mutable {
-	if (count >= m_maxParticles) {
+	if (count >= m_maxParticles || this->needsMouse (controlPointIndex)) {
 	    return;
 	}
 
@@ -964,7 +974,7 @@ EmitterFunc CParticle::createSphereEmitter (const ParticleEmitter& emitter) {
     return [this, emitter, transformedEmitterOrigin, controlPointIndex, countOverride, lifetime,
 	    timer
 	    = EmissionTimer (emitter)] (std::vector<ParticleInstance>& particles, uint32_t& count, float dt) mutable {
-	if (count >= m_maxParticles) {
+	if (count >= m_maxParticles || this->needsMouse (controlPointIndex)) {
 	    return;
 	}
 
