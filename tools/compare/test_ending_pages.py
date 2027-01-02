@@ -11,7 +11,7 @@ import argparse, json, os, random, shutil, signal, subprocess, sys, tempfile, th
 from pathlib import Path
 
 import capture, private
-from test_paused_pages import Ears
+from test_paused_pages import Ears, public
 from test_transitions import Control
 
 CASES = ("running", "two monitors", "just paused", "paused")
@@ -64,8 +64,8 @@ def ending(job, ears, number, before):
                for part in ("--screen-root", screen, "--bg", job["page"])]
     with open(Path(job["out"], job["name"] + ".log"), "ab") as log:
         engine = subprocess.Popen(
-            [*job["cmd"], "--control-socket", control, *screens], stdout=log, stderr=log, start_new_session=True,
-            env=dict(os.environ, WAYLAND_DISPLAY="wl-capture", TMPDIR=str(folder), LD_PRELOAD=job["library"],
+            [*job["cmd"], public(ears.port), "--control-socket", control, *screens], stdout=log, stderr=log,
+            start_new_session=True, env=dict(os.environ, WAYLAND_DISPLAY="wl-capture", TMPDIR=str(folder), LD_PRELOAD=job["library"],
                      ENDING_PAGES=mark.split("=")[1]))
     connection = None
     while time.monotonic() - begun < 15 and engine.poll() is None:

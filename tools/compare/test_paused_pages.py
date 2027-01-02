@@ -38,6 +38,11 @@ fetch(`http://127.0.0.1:PORT/say?worker=${++n}`, {mode: "no-cors"}); }, 50);"""
 INNER = "<script>let n = 0; setInterval(() => fetch(`/say?inner=${++n}`), 50);</script>"
 
 
+def public(port):
+    """Pages can't reach programs on this computer. This switch of Chromium's own tests makes an exception for ours"""
+    return f"--ip-address-space-overrides=127.0.0.1:{port}=public"
+
+
 class Ears:
     """Hears what the page says"""
 
@@ -103,8 +108,9 @@ class Test:
         Path(self.job["control"]).unlink(missing_ok=True)
         with open(Path(self.job["out"], self.job["name"] + ".log"), "ab") as log:
             self.engine = subprocess.Popen(
-                [*self.job["cmd"], "--control-socket", self.job["control"], "--screen-root", "Virtual-0", "--bg",
-                 self.job["page"], "--screen-root", "Virtual-1", "--bg", self.job["picture"]],
+                [*self.job["cmd"], public(self.ears.port), "--control-socket", self.job["control"],
+                 "--screen-root", "Virtual-0", "--bg", self.job["page"],
+                 "--screen-root", "Virtual-1", "--bg", self.job["picture"]],
                 env=dict(os.environ, WAYLAND_DISPLAY="wl-capture"), stdout=log, stderr=log, start_new_session=True)
         self.control = None
         while time.monotonic() - self.begun < 15:
