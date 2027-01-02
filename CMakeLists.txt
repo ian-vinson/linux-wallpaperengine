@@ -840,16 +840,21 @@ endif()
 
 # Install the main executable and shared library via install(TARGETS)
 # so that CMake automatically strips/replaces the build-time RPATH.
+# The component "engine" is all that's needed to run, for packages: cmake --install build --component engine
 install(TARGETS linux-wallpaperengine
-    RUNTIME DESTINATION .
+    RUNTIME DESTINATION . COMPONENT engine
 )
 install(TARGETS linux-wallpaperengine-lib
-    LIBRARY DESTINATION .
+    LIBRARY DESTINATION . COMPONENT engine
+)
+install(TARGETS kissfft
+    LIBRARY DESTINATION . COMPONENT engine NAMELINK_SKIP
 )
 
 # Install everything else from the output directory (CEF resources, helper binaries, etc.)
 # but exclude the files already handled by install(TARGETS) above.
-install(DIRECTORY ${TARGET_OUTPUT_DIRECTORY}/ DESTINATION .
+install(DIRECTORY ${TARGET_OUTPUT_DIRECTORY}/ DESTINATION . COMPONENT engine
+    PATTERN "tests" EXCLUDE
     PATTERN "linux-wallpaperengine" EXCLUDE
     PATTERN "liblinux-wallpaperengine-lib.so" EXCLUDE
 )

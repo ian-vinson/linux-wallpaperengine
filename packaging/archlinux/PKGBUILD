@@ -1,51 +1,98 @@
-# Maintainer: Alexis Maiquez <aur@almamu.com>
-pkgname=linux-wallpaperengine-git
-_pkgname=linux-wallpaperengine
-pkgver=r567.b6c1825
+# Maintainer: Ian Vinson <murallinuxwallpaper@gmail.com>
+#
+# The engine of Mural. It can be installed together with the original project's package, linux-wallpaperengine-git.
+
+pkgname=mural-engine
+pkgver=0.2.0
 pkgrel=1
-pkgdesc="use steam's wallpaperengine on linux"
+pkgdesc="Draws Mural's wallpapers: scenes, web pages and videos"
 arch=('x86_64')
-url="https://github.com/Almamu/linux-wallpaperengine"
-license=('GPL-3.0-only')
-depends=('lz4' 'ffmpeg' 'mpv' 'glfw' 'glew' 'freeglut' 'libpulse' 'libcups' 'at-spi2-core' 'nss' 'libxcomposite' 'libxdamage' 'nspr')
-makedepends=('git' 'cmake' 'sdl2' 'glm' 'wayland-protocols' 'xorg-xrandr')
-provides=("linux-wallpaperengine")
-source=("${pkgname}::git+https://github.com/Almamu/linux-wallpaperengine.git#branch=main")
-sha512sums=('SKIP')
+url="https://github.com/ian-vinson/linux-wallpaperengine"
+license=('GPL-3.0-only AND BSD-3-Clause AND MIT AND Apache-2.0')
+depends=(
+    'cef>=158'
+    'dbus'
+    'ffmpeg'
+    'fontconfig'
+    'freetype2'
+    'glew'
+    'glfw'
+    'glibc'
+    'harfbuzz'
+    'libgcc'
+    'libglvnd'
+    'libpulse'
+    'libstdc++'
+    'libx11'
+    'libxrandr'
+    'lz4'
+    'mpv'
+    'sdl2-compat'
+    'wayland'
+)
+makedepends=('cmake' 'freeglut' 'git' 'glm' 'wayland-protocols')
+# Until the first release there is no tag to use. The other sources are what its src/External folder points to.
+source=(
+    "$pkgname::git+$url.git#branch=phase3-end"
+    'glslang-WallpaperEngine-b775500a153f5ceb0e4b6f366b79c4c57521bb62.tar.gz::https://github.com/Almamu/glslang-WallpaperEngine/archive/b775500a153f5ceb0e4b6f366b79c4c57521bb62.tar.gz'
+    'SPIRV-Cross-WallpaperEngine-ad4d02220b01c1800e5a4e6671d6d8ca8ab07783.tar.gz::https://github.com/Almamu/SPIRV-Cross-WallpaperEngine/archive/ad4d02220b01c1800e5a4e6671d6d8ca8ab07783.tar.gz'
+    'stb-f0569113c93ad095470c54bf34a17b36646bbbb5.tar.gz::https://github.com/nothings/stb/archive/f0569113c93ad095470c54bf34a17b36646bbbb5.tar.gz'
+    'json-4424a0fcc1c7fa640b5c87d26776d99150dacd10.tar.gz::https://github.com/nlohmann/json/archive/4424a0fcc1c7fa640b5c87d26776d99150dacd10.tar.gz'
+    'MimeTypes-8990d6a796bd9904ec3d41e5c150a1ffb48fe32e.tar.gz::https://github.com/lasselukkari/MimeTypes/archive/8990d6a796bd9904ec3d41e5c150a1ffb48fe32e.tar.gz'
+    'kissfft-febd4caeed32e33ad8b2e0bb5ea77542c40f18ec.tar.gz::https://github.com/mborgerding/kissfft/archive/febd4caeed32e33ad8b2e0bb5ea77542c40f18ec.tar.gz'
+    'argparse-d924b84eba1f0f0adf38b20b7b4829f6f65b6570.tar.gz::https://github.com/p-ranav/argparse/archive/d924b84eba1f0f0adf38b20b7b4829f6f65b6570.tar.gz'
+    'quickjs-72ba50f63ee31202f8c18b8d07ab1e1c3486ee6f.tar.gz::https://github.com/quickjs-ng/quickjs/archive/72ba50f63ee31202f8c18b8d07ab1e1c3486ee6f.tar.gz'
+)
+sha256sums=(
+    'SKIP'
+    '4a837d909e9a2c676c9fab98e4368ec1ce7c2a5897ba823b44ed3b8f6c9d33db'
+    '91508eca9b1199ddef1c8d3e45924b46e65c056bc4a1f503ea8dc56f38e34cbf'
+    '4d05c96640ae3a8cbdafdad8d344b50ce610802f78aee80154acdb8e266282e0'
+    '93adda79eb21e730fb34fc02511db263cf397d4587157e95ff83f42ad60569bf'
+    'e0e03a7538ba14987941c1eb18bab637ee9d68b8cb5b5733daa695e0ff27db9a'
+    'fe840c3e29fc98250ae3ba843696894f190037f947332296e4be281a18f341cd'
+    '3a77a43590dcae7609d4f7e84d8830b51880b4c69e423fab3eff02ecbc682a48'
+    'ed857d8546b5be9fee93a9f108017699636885a22f9b6824374d4ea81296355f'
+)
 
 pkgver() {
     cd "$pkgname"
-        ( set -o pipefail
-          git describe --long 2>/dev/null | sed 's/\([^-]*-g\)/r\1/;s/-/./g' ||
-          printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
-        )
+    printf '0.2.0.r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
 }
 
 prepare() {
     cd "$pkgname"
-    git submodule update --init --recursive
-    git -c protocol.file.allow=always submodule update
+    local path commit name
+    while read -r path commit; do
+        name="${path##*/}"
+        # only for its tests
+        [ "$name" != Catch2 ] || continue
+        [ -d "$srcdir/$name-$commit" ] || { echo "The source of $name has to be $commit"; return 1; }
+        rm -rf "$path"
+        cp -r "$srcdir/$name-$commit" "$path"
+    done < <(git ls-tree HEAD src/External/ | awk '$2 == "commit" { print $4, $3 }')
 }
 
 build() {
-    cmake -B build -S "$pkgname" \
-        -DCMAKE_BUILD_TYPE='Release' \
-        -DCMAKE_INSTALL_PREFIX="/opt/${_pkgname}" \
-        -Wno-dev \
-        -DCMAKE_CXX_FLAGS="-ffat-lto-objects -Wno-builtin-macro-redefined" \
-        -DCMAKE_C_FLAGS="-Wno-builtin-macro-redefined"
-    cmake --build build
+    cmake -S "$pkgname" -B build -Wno-dev \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr/lib/mural-engine \
+        -DBUILD_TESTING=OFF \
+        -DUSE_SYSTEM_CEF=ON
+    cmake --build build --target linux-wallpaperengine
 }
 
 package() {
-    DESTDIR="$pkgdir" cmake --install build
-    # create forwarding script
-    install -d -m755 "${pkgdir}/usr/bin"
-    cat > "${pkgdir}/usr/bin/${_pkgname}" << EOF
-#!/bin/bash
-export LD_LIBRARY_PATH="/opt/${_pkgname}/lib:\$LD_LIBRARY_PATH"
-cd /opt/${_pkgname}; exec ./${_pkgname} "\$@"
-EOF
-    chmod +x ${pkgdir}/usr/bin/${_pkgname}
-    chmod +x ${pkgdir}/opt/${_pkgname}/linux-wallpaperengine
+    DESTDIR="$pkgdir" cmake --install build --component engine
+    # The program keeps its name, which Mural's window script and its clean-up of old engines look for.
+    install -dm755 "$pkgdir/usr/bin"
+    ln -s ../lib/mural-engine/linux-wallpaperengine "$pkgdir/usr/bin/mural-engine"
+
+    local licenses="$pkgdir/usr/share/licenses/$pkgname" part file
+    install -Dm644 "$pkgname/LICENSE" "$licenses/LICENSE"
+    for part in "$pkgname"/src/External/*/; do
+        for file in "$part"LICENSE "$part"LICENSE.txt "$part"LICENSE.MIT "$part"COPYING "$part"LICENSES/BSD-3-Clause; do
+            [ ! -f "$file" ] || install -Dm644 "$file" "$licenses/$(basename "$part")/${file##*/}"
+        done
+    done
 }
