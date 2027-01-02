@@ -182,3 +182,5 @@ Compared with Wallpaper Engine and left out because no wallpaper visibly improve
 | The browser doesn't update itself | Chromium's own list of requests (`--log-net-log`) with a page of our own that asks for nothing, and its documented switches. Found by `tools/compare/test_ending_pages.py`: the folder of a download stayed |
 | The browser asks for nothing by itself | Chromium's own list of requests (`--log-net-log`) with a page of our own that asks for nothing. The names of the features and settings are the ones in the browser's library. Checked with `tools/compare/test_own_requests.py` |
 | Wallpapers only use their own files and the assets | Our own design. The 568 installed scenes were loaded one after the other, and none used a file from anywhere else |
+| The browser is loaded before the C library | Our own design. The browser's own message named the missing function, and the order was read from the built program. Checked with the package on a clean Arch Linux |
+| The output folder can be moved | Our own design, with CMake's documented `LIBRARY_OUTPUT_DIRECTORY` and the linker's `$ORIGIN`. Checked by moving the folder and hiding the one of the build |
