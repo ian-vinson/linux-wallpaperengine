@@ -283,5 +283,25 @@ void CTexture::update () const {
     }
 }
 
+bool CTexture::paint (const glm::ivec2& size, const glm::ivec4& area, const unsigned char* mask) const {
+    const auto& header = this->getHeader ();
+
+    if (header.format != TextureFormat_R8 || header.freeImageFormat != FIF_UNKNOWN || this->m_player
+	|| size != glm::ivec2 (header.width, header.height) || area.x < 0 || area.y < 0 || area.z <= 0 || area.w <= 0
+	|| area.z > size.x - area.x || area.w > size.y - area.y) {
+	return false;
+    }
+
+    glBindTexture (GL_TEXTURE_2D, this->m_textureID[0]);
+    glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
+    glPixelStorei (GL_UNPACK_ROW_LENGTH, size.x);
+    glTexSubImage2D (
+	GL_TEXTURE_2D, 0, area.x, area.y, area.z, area.w, GL_RED, GL_UNSIGNED_BYTE,
+	mask + static_cast<std::size_t> (area.y) * size.x + area.x
+    );
+    glPixelStorei (GL_UNPACK_ROW_LENGTH, 0);
+    return true;
+}
+
 // CTextures are always ready to be rendered at all times
 bool CTexture::isReady () const { return true; }

@@ -39,6 +39,7 @@ namespace Render {
 
     class CWallpaper;
     class TextureCache;
+    class PreviewOutput;
 
     class RenderContext {
     public:
@@ -108,6 +109,7 @@ namespace Render {
 	/** Source for the media playback information */
 	Media::MediaSource& m_mediaSource;
 	/** Texture cache for the render */
+	std::shared_ptr<PreviewOutput> m_preview;
 	std::unique_ptr<TextureCache> m_textureCache = nullptr;
     };
 } // namespace Render

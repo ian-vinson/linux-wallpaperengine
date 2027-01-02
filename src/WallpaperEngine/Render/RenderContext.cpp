@@ -8,6 +8,9 @@
 #include "CWallpaper.h"
 #include "RenderContext.h"
 
+#include "PreviewOutput.h"
+#include <cstdlib>
+
 #include "WallpaperEngine/Data/Model/Project.h"
 #include "WallpaperEngine/Logging/Log.h"
 
@@ -104,6 +107,16 @@ void RenderContext::render (Drivers::Output::OutputViewport* viewport) {
 	if (const auto old = this->m_transitions.find (viewport->name);
 	    old != this->m_transitions.end () && old->second->isOver ()) {
 	    this->m_transitions.erase (old);
+	}
+
+	// throwaway, for the editor's prototype: LWE_PREVIEW=MONITOR:FILE:WIDTHxHEIGHT
+	if (static const char* wanted = std::getenv ("LWE_PREVIEW");
+	    wanted != nullptr && std::string (wanted).starts_with (viewport->name + ":")) {
+	    if (this->m_preview == nullptr) {
+		this->m_preview
+		    = std::make_shared<PreviewOutput> (std::string (wanted).substr (viewport->name.size () + 1));
+	    }
+	    this->m_preview->write (*ref->second->getFBO ());
 	}
 
 	restoreGLState (glState);

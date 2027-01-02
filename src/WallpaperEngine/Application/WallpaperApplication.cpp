@@ -8,6 +8,7 @@
 #include "WallpaperEngine/Audio/Drivers/SDLAudioDriver.h"
 #include "WallpaperEngine/FileSystem/Container.h"
 #include "WallpaperEngine/Logging/Log.h"
+#include "WallpaperEngine/Render/CTexture.h"
 #include "WallpaperEngine/Render/Drivers/VideoFactories.h"
 #include "WallpaperEngine/Render/RenderContext.h"
 
@@ -640,6 +641,11 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
 	return nlohmann::json { { "ok", true } };
     }
 
+    // throwaway, for the editor's prototype, so --capabilities doesn't name it
+    if (command == "paint") {
+	return this->paintMask (request);
+    }
+
     if (command != "set-wallpaper" && command != "set-properties") {
 	return failure ("unknown-command", "Unknown command: " + command);
     }
@@ -738,6 +744,46 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
     // whoever chose this wallpaper wants to keep it
     this->m_activePlaylists.erase (screen);
 
+    return nlohmann::json { { "ok", true } };
+}
+
+nlohmann::json WallpaperApplication::paintMask (const nlohmann::json& request) {
+    const auto failure = [] (const std::string& code, const std::string& message) {
+	return nlohmann::json { { "ok", false }, { "code", code }, { "error", message } };
+    };
+    const auto screen = request.at ("screen").get<std::string> ();
+    const auto& viewports = this->m_renderContext->getOutput ().getViewports ();
+    const auto viewport = viewports.find (screen);
+    const auto project = this->m_backgrounds.find (screen);
+
+    if (viewport == viewports.end () || project == this->m_backgrounds.end ()) {
+	return failure ("unknown-screen", "There's no wallpaper on screen " + screen);
+    }
+
+    const auto& sides = request.at ("size");
+    const auto& place = request.at ("area");
+    const glm::ivec2 size (sides.at (0).get<int> (), sides.at (1).get<int> ());
+    const glm::ivec4 area (
+	place.at (0).get<int> (), place.at (1).get<int> (), place.at (2).get<int> (), place.at (3).get<int> ()
+    );
+    std::ifstream file (request.at ("file").get<std::string> (), std::ios::binary);
+    const std::string mask { std::istreambuf_iterator<char> (file), {} };
+
+    if (size.x <= 0 || size.y <= 0 || mask.size () != static_cast<std::size_t> (size.x) * size.y) {
+	return failure ("bad-request", "The file doesn't have this size");
+    }
+
+    viewport->second->makeCurrent ();
+
+    const auto texture = std::dynamic_pointer_cast<const Render::CTexture> (this->m_renderContext->resolveTexture (
+	request.at ("texture").get<std::string> (), *project->second->assetLocator
+    ));
+
+    if (texture == nullptr || !texture->paint (size, area, reinterpret_cast<const unsigned char*> (mask.data ()))) {
+	return failure ("bad-request", "This can't be painted on");
+    }
+
+    this->m_drawUntil = std::chrono::steady_clock::now () + DRAW_WHILE_PAUSED_TIME;
     return nlohmann::json { { "ok", true } };
 }
 

@@ -59,6 +59,13 @@ public:
      * Some textures need to be updated
      */
     void update () const override;
+    /**
+     * Throwaway, for the editor's prototype: replaces a part of a mask
+     *
+     * @param mask all of it, one byte for each pixel
+     * @return whether the texture is one that can be painted on
+     */
+    bool paint (const glm::ivec2& size, const glm::ivec4& area, const unsigned char* mask) const;
     bool isReady () const override;
 
 private:

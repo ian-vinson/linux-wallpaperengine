@@ -457,6 +457,7 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Render/Transition.cpp
     src/WallpaperEngine/Render/RenderContext.h
     src/WallpaperEngine/Render/RenderContext.cpp
+    src/WallpaperEngine/Render/PreviewOutput.cpp
     src/WallpaperEngine/Render/TextureCache.h
     src/WallpaperEngine/Render/TextureCache.cpp
     src/WallpaperEngine/Render/FBOProvider.cpp
