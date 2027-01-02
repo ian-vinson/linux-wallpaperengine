@@ -13,11 +13,25 @@
 #include <cstdlib>
 #include <dlfcn.h>
 #include <filesystem>
+#include <fstream>
 #include <thread>
 #include <unistd.h>
 #include <vector>
 
 using namespace WallpaperEngine::WebBrowser;
+
+namespace {
+/**
+ * The browser downloads a dictionary from Google as soon as a profile exists, before its settings can be changed. So
+ * they have to be there first. Pages have no use for it
+ */
+void withoutSpelling (const std::filesystem::path& profile) {
+    std::error_code error;
+    std::filesystem::create_directories (profile, error);
+    std::ofstream (profile / "Preferences")
+	<< R"({"browser":{"enable_spellchecking":false},"spellcheck":{"dictionaries":[],"dictionary":""}})";
+}
+} // namespace
 
 WebBrowserContext::WebBrowserContext (WallpaperEngine::Application::WallpaperApplication& wallpaperApplication) :
     m_browserApplication (nullptr), m_wallpaperApplication (wallpaperApplication) {
@@ -56,6 +70,8 @@ WebBrowserContext::WebBrowserContext (WallpaperEngine::Application::WallpaperApp
     this->m_folder = std::make_unique<BrowserFolder> ();
     this->m_cachePath = this->m_folder->path () / "profile";
     std::filesystem::create_directory (this->m_cachePath);
+    // the browser's own first profile, which no page uses
+    withoutSpelling (this->m_cachePath / "Default");
 
     // the browser also puts some small files there, among them a socket, whose path can only have 107 characters
     if (constexpr std::size_t LONGEST_NAME = 50; this->m_folder->path ().string ().size () + LONGEST_NAME <= 107) {
@@ -126,6 +142,7 @@ CefRefPtr<CefRequestContext> WebBrowserContext::storageFor (const Data::Model::P
     // one takes over from the other
     const auto folder = this->m_cachePath / project.workshopId;
     WebStorage::copy (WebStorage::folder (project.workshopId), folder);
+    withoutSpelling (folder);
 
     CefRequestContextSettings settings;
     CefString (&settings.cache_path) = folder.string ();

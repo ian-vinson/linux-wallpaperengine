@@ -18,8 +18,14 @@ void BrowserApp::OnContextInitialized () {
 }
 
 void BrowserApp::OnBeforeCommandLineProcessing (const CefString& process_type, CefRefPtr<CefCommandLine> command_line) {
+    // from the second line on it's what the browser asks Google for by itself: the time, whether its search may use AI,
+    // data for translations, and a connection in case somebody searches. Spelling is turned off in WebBrowserContext,
+    // since it has no feature
     command_line->AppendSwitchWithValue (
-	"--disable-features", "HardwareMediaKeyHandling,WebContentsOcclusion,RendererCodeIntegrityEnabled"
+	"--disable-features",
+	"HardwareMediaKeyHandling,WebContentsOcclusion,RendererCodeIntegrityEnabled,"
+	"NetworkTimeServiceQuerying,AimServerEligibilityEnabled,AimServerRequestOnStartupEnabled,TranslateRankerQuery,"
+	"TranslateRankerEnforcement,PreconnectToSearch,PreconnectFromKeyedService"
     );
     command_line->AppendSwitch ("--disable-gpu-shader-disk-cache");
     // pages that can show chosen files count as local, and without this each of their own files would be a stranger to
