@@ -160,9 +160,10 @@ set(CMAKE_INSTALL_RPATH_USE_LINK_PATH FALSE)
 # TARGET_OUTPUT_DIRECTORY where CEF_BINARY_FILES (icudtl.dat, *.pak, locales/) actually get copied
 # to sit alongside it. libcef.so resolves those resource files relative to its own on-disk
 # location, so loading the wrong copy makes CEF's ICU/locale bootstrap fail even though the
-# correct, complete set of resource files exists right next to the built executable. Prepending
-# TARGET_OUTPUT_DIRECTORY here makes the dynamic linker prefer the co-located libcef.so.
-set(CMAKE_BUILD_RPATH "${TARGET_OUTPUT_DIRECTORY}")
+# correct, complete set of resource files exists right next to the built executable. $ORIGIN, the
+# folder of the program, makes the dynamic linker prefer the co-located libcef.so, also after the
+# output folder was moved.
+set(CMAKE_BUILD_RPATH "\$ORIGIN")
 if(USE_SYSTEM_CEF)
     list(APPEND CMAKE_INSTALL_RPATH "${CEF_LIBRARY_DIR}")
 endif()
@@ -172,6 +173,8 @@ add_subdirectory(src/External/glslang-WallpaperEngine glslang)
 include(CMakeModules/CorrectGlslang.cmake)
 add_subdirectory(src/External/SPIRV-Cross-WallpaperEngine spirv-cross)
 add_subdirectory(src/External/kissfft kissfft)
+# beside the program, so that the output folder has everything and can be moved
+set_target_properties(kissfft PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${TARGET_OUTPUT_DIRECTORY})
 add_subdirectory(src/External/argparse argparse)
 set(QJS_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 add_subdirectory(src/External/quickjs quickjs)
@@ -857,4 +860,5 @@ install(DIRECTORY ${TARGET_OUTPUT_DIRECTORY}/ DESTINATION . COMPONENT engine
     PATTERN "tests" EXCLUDE
     PATTERN "linux-wallpaperengine" EXCLUDE
     PATTERN "liblinux-wallpaperengine-lib.so" EXCLUDE
+    PATTERN "libkissfft*" EXCLUDE
 )
