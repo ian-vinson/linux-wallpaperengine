@@ -100,7 +100,8 @@ def inside(job):
                     os.killpg(engine.pid, signal.SIGKILL)
 
 
-def outside(engine, root):
+def outside(engine, root, script=__file__):
+    """Run *script* --inside a session with two monitors"""
     tmp = Path(tempfile.mkdtemp(prefix="lwe-capture-"))
     try:
         for sub in ("home", "run"):
@@ -110,7 +111,7 @@ def outside(engine, root):
             "out": str(root), "run": str(tmp / "run"),
             "cmd": [str(engine), "--silent", "--noautomute", "--no-audio-processing", "--assets-dir", str(capture.ASSETS)]}))
         session = tmp / "session"
-        session.write_text(f"#!/bin/sh\nexec {sys.executable} {Path(__file__).resolve()} --inside {tmp / 'job.json'} "
+        session.write_text(f"#!/bin/sh\nexec {sys.executable} {Path(script).resolve()} --inside {tmp / 'job.json'} "
                            f"> {root / 'session.log'} 2>&1\n")
         session.chmod(0o700)
         env = private.environment(tmp, NO_AT_BRIDGE="1", QT_LOGGING_RULES="*=false", XDG_CURRENT_DESKTOP="KDE",

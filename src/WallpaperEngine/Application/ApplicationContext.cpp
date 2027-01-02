@@ -299,6 +299,7 @@ static nlohmann::json describeCapabilities (const std::string& help) {
 	{ "commands", CONTROL_COMMANDS },
 	{ "events", CONTROL_EVENTS },
 	{ "options", options },
+	{ "display", WallpaperEngine::Render::DisplaySettings::NAMES },
 	{ "transitions", WallpaperEngine::Render::Transition::NAMES },
 	{ "choices",
 	  { { "--hwdec", HWDEC_CHOICES },

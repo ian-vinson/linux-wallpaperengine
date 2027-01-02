@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <optional>
 #include <string>
 
@@ -16,6 +17,11 @@ namespace WallpaperEngine::Render {
  * The names and ranges are the ones of --display and set-display, see docs/CONTROL_SOCKET.md
  */
 struct DisplaySettings {
+    /** Everything parse () knows, for --capabilities */
+    static constexpr std::array NAMES
+	= { "scaling",    "x",        "y",          "zoom", "flip-x",         "flip-y", "speed",    "volume", "muted",
+	    "brightness", "contrast", "saturation", "hue",  "audio-response", "repeat", "parallax", "border" };
+
     /** Not set: whatever suits the wallpaper */
     std::optional<WallpaperState::TextureUVsScaling> scaling = std::nullopt;
     WallpaperState::Placement placement = {};
@@ -29,6 +35,8 @@ struct DisplaySettings {
     bool audioResponse = true;
     /** Videos only: start again at the end */
     bool repeat = true;
+    /** Scenes only: layers follow the mouse, if the scene wants that */
+    bool parallax = true;
     std::optional<glm::vec3> borderColour = std::nullopt;
 
     /**

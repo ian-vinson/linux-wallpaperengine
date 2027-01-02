@@ -22,6 +22,7 @@ An answer has `"ok": true`, or `"ok": false` with a `code` and an `error` for pe
 | `protocol`, `commands` | The same as in the answer to `status` |
 | `events` | The events it can send, see below |
 | `options` | Every command line option |
+| `display` | The fields of the display settings, see below |
 | `choices` | The values allowed for some of the options |
 
 An engine without this option doesn't print JSON.
@@ -62,7 +63,11 @@ else that makes no sense is a `bad-request` and changes nothing.
 | `hue` | -360 to 360 degrees | 0 |
 | `audio-response` | false: the wallpaper doesn't react to sound | true |
 | `repeat` | Videos only. false: stop at the last picture | true |
+| `parallax` | Scenes only. false: the layers stay where the scene puts them and don't follow the mouse, as if its camera parallax was off. `--disable-parallax` does that for all wallpapers, and wins | true |
 | `border` | `#rrggbb`, the colour where the wallpaper doesn't reach | The wallpaper's own |
+
+`--capabilities` lists the fields an engine knows in `display`. It ignores others, and engines without that list don't
+know `parallax`.
 
 A wallpaper that covers the screen covers it in every position. There is only a gap if the zoom or the scaling makes the
 wallpaper smaller than the screen.

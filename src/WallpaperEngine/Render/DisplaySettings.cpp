@@ -63,6 +63,7 @@ DisplaySettings DisplaySettings::parse (const nlohmann::json& json) {
     result.hue = number (json, "hue", 0.0f, -360.0f, 360.0f);
     result.audioResponse = json.value ("audio-response", true);
     result.repeat = json.value ("repeat", true);
+    result.parallax = json.value ("parallax", true);
 
     if (json.contains ("border")) {
 	result.borderColour = colour (json["border"].get<std::string> ());

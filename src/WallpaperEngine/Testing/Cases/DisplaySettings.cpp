@@ -132,6 +132,9 @@ TEST_CASE ("Display settings are checked", "[display]") {
     REQUIRE (DisplaySettings::parse ({ { "speed", -5 } }).speed > 0.0f);
     REQUIRE (DisplaySettings::parse ({ { "volume", 40 }, { "muted", true } }).volume == 0.0f);
     REQUIRE (DisplaySettings::parse ({ { "border", "#ff8000" } }).borderColour->g == Approx (128.0f / 255.0f));
+    REQUIRE (DisplaySettings::parse (nlohmann::json::object ()).parallax);
+    REQUIRE_FALSE (DisplaySettings::parse ({ { "parallax", false } }).parallax);
+    REQUIRE_THROWS (DisplaySettings::parse ({ { "parallax", "no" } }));
     REQUIRE_THROWS (DisplaySettings::parse ({ { "zoom", "big" } }));
     REQUIRE_THROWS (DisplaySettings::parse ({ { "border", "red" } }));
     REQUIRE_THROWS (DisplaySettings::parse ({ { "scaling", "sideways" } }));

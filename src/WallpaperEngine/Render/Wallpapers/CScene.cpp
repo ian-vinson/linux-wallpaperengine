@@ -1139,7 +1139,7 @@ const glm::vec2* CScene::getMousePositionNormalized () const { return &this->m_m
 
 bool CScene::isParallaxEnabled () const {
     return this->m_camera->isOrthogonal () && this->getScene ().camera.parallax.enabled->value->getBool ()
-	&& !this->getContext ().getApp ().getContext ().settings.mouse.disableparallax;
+	&& this->getDisplay ().parallax && !this->getContext ().getApp ().getContext ().settings.mouse.disableparallax;
 }
 
 const glm::vec2& CScene::getParallaxMouse () const { return this->m_parallaxMouse; }
