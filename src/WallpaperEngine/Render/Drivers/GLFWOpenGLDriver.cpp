@@ -10,6 +10,8 @@
 #include "WallpaperEngine/Debugging/CallStack.h"
 
 #include <GLFW/glfw3native.h>
+#include <chrono>
+#include <thread>
 
 #include <unistd.h>
 
@@ -124,12 +126,10 @@ glm::ivec2 GLFWOpenGLDriver::getFramebufferSize () const {
 uint32_t GLFWOpenGLDriver::getFrameCounter () const { return this->m_frameCounter; }
 
 void GLFWOpenGLDriver::dispatchEventQueue () {
-    static float startTime, endTime;
+    using Clock = std::chrono::steady_clock;
+    static auto due = Clock::now ();
     // the limit can change while running, and 0 means none
     const int limit = this->m_context.settings.render.maximumFPS;
-    const float minimumTime = limit > 0 ? 1.0f / limit : 0.0f;
-    // get the start time of the frame
-    startTime = this->getRenderTime ();
     // clear the screen
     glClear (GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
@@ -170,12 +170,14 @@ void GLFWOpenGLDriver::dispatchEventQueue () {
     glfwPollEvents ();
     // increase frame counter
     this->m_frameCounter++;
-    // get the end time of the frame
-    endTime = this->getRenderTime ();
 
-    // ensure the frame time is correct to not overrun FPS
-    if ((endTime - startTime) < minimumTime) {
-	usleep ((minimumTime - (endTime - startTime)) * CLOCKS_PER_SEC);
+    if (limit > 0) {
+	// From one picture to the next, because requests of a control socket take time in between. A short delay is
+	// made up for, and after a long one it starts anew.
+	const auto step = std::chrono::duration_cast<Clock::duration> (std::chrono::duration<double> (1.0 / limit));
+	const auto now = Clock::now ();
+	due = due + 2 * step < now ? now : due + step;
+	std::this_thread::sleep_until (due);
     }
 }
 
