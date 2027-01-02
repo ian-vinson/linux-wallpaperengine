@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <string>
 #include <unistd.h>
 
@@ -88,6 +89,68 @@ TEST_CASE ("Wallpapers made with Mural become scenes", "[creations]") {
     // with a project.json it's another kind of wallpaper
     folder.write ("project.json", "{}");
     REQUIRE_FALSE (CreationParser::isCreation (folder.path));
+}
+
+TEST_CASE ("Every effect of Mural has its own settings", "[creations]") {
+    const Folder folder;
+    const std::map<std::string, JSON> settings = {
+	{ "sway", { { "strength", 40 }, { "speed", 60 }, { "waves", 3 }, { "direction", 90 } } },
+	{ "waves", { { "strength", 40 }, { "speed", 60 }, { "waves", 3 }, { "direction", 90 } } },
+	{ "glow", { { "strength", 40 }, { "speed", 60 }, { "pulse", 0 }, { "spread", 9 }, { "colour", "#ff8000" } } },
+	{ "colour",
+	  { { "brightness", 100 },
+	    { "contrast", 90 },
+	    { "saturation", 0 },
+	    { "hue", -180 },
+	    { "tint", 5 },
+	    { "colour", "#0000ff" } } },
+	{ "breathe", { { "strength", 40 }, { "speed", 60 }, { "direction", 90 } } },
+	{ "flow", { { "speed", 60 }, { "direction", 90 }, { "distance", 10 } } },
+    };
+    REQUIRE (settings.size () == CreationParser::EFFECTS.size ());
+
+    for (const std::string kind : CreationParser::EFFECTS) {
+	INFO (kind);
+	auto data = example ();
+	auto& effect = data["layers"][0]["effects"][0];
+	effect = settings.at (kind);
+	effect.update ({ { "name", "x" }, { "kind", kind }, { "mask", "m.png" } });
+	folder.write ("mural.json", data.dump ());
+
+	VirtualAdapter files;
+	CreationParser::load (folder.path, files);
+	REQUIRE (files.files.contains ("shaders/mural/" + kind + ".frag"));
+
+	const auto properties = JSON::parse (files.files.at ("project.json"))["general"]["properties"];
+	REQUIRE (properties.size () == settings.at (kind).size ());
+
+	if (kind == "glow") {
+	    REQUIRE (properties["mural-0-0-colour"]["type"] == "color");
+	    REQUIRE (properties["mural-0-0-colour"]["value"].get<std::string> ().starts_with ("1.0"));
+	}
+
+	// each of them is needed, and no other
+	for (const auto& [name, value] : settings.at (kind).items ()) {
+	    for (const JSON& bad : { JSON (), JSON ("x"), JSON (true), JSON (1e9), JSON ("#12345g"), JSON ("#1234567") }) {
+		auto wrong = data;
+		wrong["layers"][0]["effects"][0][name] = bad;
+		folder.write ("mural.json", wrong.dump ());
+		VirtualAdapter unused;
+		REQUIRE_THROWS_AS (CreationParser::load (folder.path, unused), std::runtime_error);
+	    }
+
+	    data["layers"][0]["effects"][0].erase (name);
+	    folder.write ("mural.json", data.dump ());
+	    VirtualAdapter unused;
+	    REQUIRE_THROWS_AS (CreationParser::load (folder.path, unused), std::runtime_error);
+	    data["layers"][0]["effects"][0][name] = value;
+	}
+
+	data["layers"][0]["effects"][0]["sparkle"] = 1;
+	folder.write ("mural.json", data.dump ());
+	VirtualAdapter unused;
+	REQUIRE_THROWS_AS (CreationParser::load (folder.path, unused), std::runtime_error);
+    }
 }
 
 TEST_CASE ("Mistakes in wallpapers made with Mural are refused", "[creations]") {

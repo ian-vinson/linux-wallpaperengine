@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <fstream>
+#include <list>
 #include <memory>
 #include <optional>
 #include <set>
@@ -54,16 +55,13 @@ void main() {
 }
 )";
 
-// what effects have in common. Lengths are parts of the layer's width, so that nothing looks squeezed
+// what effects have in common, besides their settings. Lengths are parts of the layer's width, so that nothing looks
+// squeezed
 constexpr auto EFFECT = R"(
 varying vec2 v_Place;
 uniform sampler2D g_Texture0;
 uniform sampler2D g_Texture1; // what was painted, from 0 to 1
 uniform float g_Time;
-uniform float u_Strength; // {"material":"strength","default":40}
-uniform float u_Speed; // {"material":"speed","default":60}
-uniform float u_Waves; // {"material":"waves","default":2}
-uniform float u_Direction; // {"material":"direction","default":0}
 uniform float u_Shape; // {"material":"shape","default":1}
 )";
 
@@ -105,13 +103,181 @@ void main() {
 }
 )";
 
+// Light: what was painted gets brighter in a color, and some of it reaches into the air around. The places for that
+// lie on a spiral, and the versions of the mask that are smaller and softer fill the gaps between them.
+constexpr auto GLOW = R"(
+void main() {
+    float beat = 1.0 - u_Pulse * 0.01 * (0.5 - 0.5 * cos(g_Time * u_Speed * 0.02));
+    float light = u_Strength * 0.01 * beat;
+    float painted = texture(g_Texture1, v_Place).r;
+    float around = 0.0;
+
+    if (u_Spread > 0.0) {
+	float reach = u_Spread * 0.0012;
+	float soft = log2(max(1.0, reach * 0.3 * float(textureSize(g_Texture1, 0).x)));
+	float all = 0.0;
+
+	for (int i = 0; i < 20; i++) {
+	    float far = sqrt((float(i) + 0.5) / 20.0);
+	    float turn = float(i) * 2.399963;
+	    float share = exp(-2.5 * far * far);
+	    vec2 place = v_Place + vec2(cos(turn), sin(turn) * u_Shape) * far * reach;
+	    around += share * textureLod(g_Texture1, place, soft).r;
+	    all += share;
+	}
+
+	// something small lights up the air around it, too
+	around = 1.0 - exp(-4.0 * around / all);
+    }
+
+    vec4 color = texture(g_Texture0, v_Place);
+    color.rgb *= 1.0 + 0.5 * painted * light;
+    vec3 shine = u_Colour * light * (0.45 * painted + 0.5 * around * (1.0 - painted));
+    color.rgb = 1.0 - (1.0 - min(color.rgb, vec3(1.0))) * (1.0 - min(shine, vec3(1.0)));
+    gl_FragColor = color;
+}
+)";
+
+// Colors. The order and the weights are the ones of the engine's last step, so that the same numbers look the same.
+constexpr auto COLOUR = R"(
+void main() {
+    vec4 before = texture(g_Texture0, v_Place);
+    vec3 color = before.rgb;
+    float turn = u_Hue * 0.0174533;
+    // hueRotate from the W3C's Filter Effects: https://www.w3.org/TR/filter-effects-1/#feColorMatrixElement
+    vec3 grey = vec3(0.213, 0.715, 0.072);
+    vec3 whole = color;
+    color = vec3(dot(whole, grey)) + cos(turn) * (whole - vec3(dot(whole, grey)))
+	+ sin(turn) * vec3(dot(whole, vec3(-0.213, -0.715, 0.928)), dot(whole, vec3(0.143, 0.140, -0.283)),
+			   dot(whole, vec3(-0.787, 0.715, 0.072)));
+    color = mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, u_Saturation * 0.01);
+    color = (color - 0.5) * u_Contrast * 0.01 + 0.5;
+    color = clamp(color * u_Brightness * 0.01, 0.0, 1.0);
+    // dark places stay dark and bright ones bright, and the color is in between
+    float light = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    vec3 tinted = light < 0.5 ? u_Colour * 2.0 * light : mix(u_Colour, vec3(1.0), 2.0 * light - 1.0);
+    color = mix(color, tinted, u_Tint * 0.01);
+    gl_FragColor = vec4(mix(before.rgb, color, texture(g_Texture1, v_Place).r), before.a);
+}
+)";
+
+// A body that breathes: it rises and sinks as a whole, in a shorter and a longer part. What is around it is stretched
+// over a distance that is five times as long as the way, so nothing tears and nothing is folded, however hard the edge
+// is that was painted. It comes to rest at the edges of the picture, because there is nothing behind them.
+constexpr auto BREATHE = R"(
+void main() {
+    float wide = max(u_Strength * 0.01, 0.01) * 0.06;
+    float soft = log2(max(1.0, wide * 0.3 * float(textureSize(g_Texture1, 0).x)));
+    float all = 0.0, sum = 0.0, squares = 0.0;
+
+    for (int i = 0; i < 28; i++) {
+	float far = sqrt((float(i) + 0.5) / 28.0);
+	float turn = float(i) * 2.399963;
+	float share = 1.0 - 0.7 * far * far;
+	float here = textureLod(g_Texture1, v_Place + vec2(cos(turn), sin(turn) * u_Shape) * far * wide, soft).r;
+	all += share;
+	sum += share * here;
+	squares += share * here * here;
+    }
+
+    // all of it moves as far as it was painted, up to its edge, where half of the places around are painted
+    float painted = min(squares / max(sum, 0.0001), 2.0 * sum / all);
+    vec2 edge = min(v_Place, 1.0 - v_Place) * vec2(1.0, 1.0 / u_Shape) / wide;
+    painted *= clamp(min(edge.x, edge.y), 0.0, 1.0);
+
+    float time = g_Time * u_Speed * 0.0157;
+    float breath = 0.5 - 0.5 * cos(time + 0.35 * sin(time));
+    float angle = u_Direction * 0.0174533;
+    vec2 way = vec2(cos(angle), -sin(angle) * u_Shape) * u_Strength * 0.01 * 0.012;
+
+    gl_FragColor = texture(g_Texture0, v_Place - way * painted * breath);
+}
+)";
+
+// Clouds, rivers and smoke: two copies of the picture move on and begin again in turn, each while it can't be seen.
+// They begin at different times in different places, so the whole picture never does it at once. The change is short,
+// because whatever is larger than the way seems to go back while it lasts. What comes from a
+// place that wasn't painted is left out, so a river doesn't take its banks along.
+constexpr auto FLOW = R"(
+void main() {
+    float painted = texture(g_Texture1, v_Place).r;
+    vec4 still = texture(g_Texture0, v_Place);
+    float angle = u_Direction * 0.0174533;
+    float far = u_Distance * 0.002;
+    vec2 way = vec2(cos(angle), -sin(angle) * u_Shape) * far * painted;
+    vec2 place = vec2(v_Place.x, v_Place.y / u_Shape);
+    float shift = 0.16 * sin(place.x * 11.0 + place.y * 7.0) + 0.14 * sin(place.y * 17.0 - place.x * 5.0 + 1.7);
+    float turn = fract(g_Time * u_Speed * 0.0004 / far) + shift;
+    vec4 color = vec4(0.0);
+    float all = 0.0;
+
+    for (int i = 0; i < 2; i++) {
+	float phase = fract(turn + 0.5 * float(i));
+	vec2 from = v_Place - way * (phase - 0.5);
+	from = 1.0 - abs(1.0 - abs(from)); // the edge of the picture is a mirror
+	float share = smoothstep(0.2, 0.8, 1.0 - abs(2.0 * phase - 1.0)) * smoothstep(0.02, 0.4, texture(g_Texture1, from).r);
+	color += texture(g_Texture0, from) * share;
+	all += share;
+    }
+
+    gl_FragColor = color + still * (1.0 - all);
+}
+)";
+
 struct Setting {
     const char* name;
     double low;
     double high;
+    double usual;
 };
-constexpr std::array SETTINGS = { Setting { "strength", 0, 100 }, Setting { "speed", 5, 400 },
-				  Setting { "waves", 0.5, 10 }, Setting { "direction", 0, 360 } };
+/** A color isn't a number, so it has no limits */
+constexpr Setting COLOUR_SETTING = { "colour", 0, 0, 0 };
+constexpr Setting STRENGTH = { "strength", 0, 100, 40 };
+constexpr Setting SPEED = { "speed", 5, 400, 60 };
+constexpr Setting DIRECTION = { "direction", 0, 360, 0 };
+
+struct Kind {
+    const char* name;
+    const char* code;
+    std::vector<Setting> settings;
+    /** Whether it also needs smaller and softer versions of its mask */
+    bool isSoft = false;
+
+    [[nodiscard]] std::string shader () const {
+	std::string result = EFFECT;
+
+	for (const auto& setting : this->settings) {
+	    std::string name = setting.name;
+	    name.front () = static_cast<char> (std::toupper (name.front ()));
+	    const std::string about = " u_" + name + R"(; // {"material":")" + setting.name + "\"";
+	    result += std::string_view (setting.name) == COLOUR_SETTING.name
+		? "uniform vec3" + about + R"(,"type":"color","default":"1 1 1"})" + "\n"
+		: "uniform float" + about + ",\"default\":" + std::to_string (setting.usual) + "}\n";
+	}
+
+	return result + this->code;
+    }
+};
+
+/** In the order of EFFECTS */
+const std::vector<Kind>& kinds () {
+    static const std::vector<Kind> all = {
+	{ "sway", SWAY, { STRENGTH, SPEED, { "waves", 0.5, 10, 2 }, DIRECTION } },
+	{ "waves", WAVES, { STRENGTH, SPEED, { "waves", 0.5, 10, 2 }, DIRECTION } },
+	{ "glow", GLOW, { STRENGTH, SPEED, { "pulse", 0, 100, 70 }, { "spread", 0, 100, 40 }, COLOUR_SETTING }, true },
+	{ "colour",
+	  COLOUR,
+	  { { "brightness", 0, 200, 100 },
+	    { "contrast", 0, 200, 100 },
+	    { "saturation", 0, 200, 100 },
+	    { "hue", -180, 180, 0 },
+	    { "tint", 0, 100, 0 },
+	    COLOUR_SETTING } },
+	{ "breathe", BREATHE, { STRENGTH, SPEED, DIRECTION }, true },
+	{ "flow", FLOW, { SPEED, DIRECTION, { "distance", 10, 100, 40 } } },
+    };
+    return all;
+}
 
 [[noreturn]] void wrong (const std::string& what) {
     throw std::runtime_error ("This wallpaper can't be used: " + what);
@@ -183,9 +349,16 @@ std::string readBeside (const std::filesystem::path& folder, const std::string& 
 
 const stbi_uc* bytes (const std::string& data) { return reinterpret_cast<const stbi_uc*> (data.data ()); }
 
+/** One version of a picture, the next ones are always half as large */
+struct Version {
+    int width = 0;
+    int height = 0;
+    std::string_view data;
+};
+
 /** A file the way the texture loader knows it */
-std::string
-texture (const TextureFormat format, const int kind, const int width, const int height, const std::string_view data) {
+std::string texture (const TextureFormat format, const int kind, const std::vector<Version>& versions) {
+    const auto& [width, height, all] = versions.front ();
     std::string result ("TEXV0005\0TEXI0001\0", 18);
     const auto add = [&result] (const std::initializer_list<std::int32_t> numbers) {
 	for (const auto value : numbers) {
@@ -195,8 +368,13 @@ texture (const TextureFormat format, const int kind, const int width, const int 
 
     add ({ format, TextureFlags_ClampUVs, width, height, width, height, 0 });
     result.append ("TEXB0003\0", 9);
-    add ({ 1, kind, 1, width, height, 0, 0, static_cast<std::int32_t> (data.size ()) });
-    result.append (data);
+    add ({ 1, kind, static_cast<std::int32_t> (versions.size ()) });
+
+    for (const auto& version : versions) {
+	add ({ version.width, version.height, 0, 0, static_cast<std::int32_t> (version.data.size ()) });
+	result.append (version.data);
+    }
+
     return result;
 }
 
@@ -218,11 +396,11 @@ std::string pictureTexture (const std::string& name, const std::string& data, st
 	wrong ("all pictures together are too large");
     }
 
-    return texture (TextureFormat_ARGB8888, png ? FIF_PNG : FIF_JPEG, width, height, data);
+    return texture (TextureFormat_ARGB8888, png ? FIF_PNG : FIF_JPEG, { { width, height, data } });
 }
 
 /** @return What was painted as texture, one byte for each pixel, so that the editor can change parts of it */
-std::string maskTexture (const std::string& name, const std::string& data) {
+std::string maskTexture (const std::string& name, const std::string& data, const bool isSoft) {
     int width = 0, height = 0, channels = 0;
     const int size = static_cast<int> (data.size ());
 
@@ -244,10 +422,37 @@ std::string maskTexture (const std::string& name, const std::string& data) {
 	wrong (name + " is damaged");
     }
 
-    return texture (
-	TextureFormat_R8, FIF_UNKNOWN, width, height,
-	{ reinterpret_cast<const char*> (grey.get ()), static_cast<std::size_t> (width) * height }
-    );
+    std::vector<Version> versions
+	= { { width, height, { reinterpret_cast<const char*> (grey.get ()), static_cast<std::size_t> (width) * height } } };
+    std::list<std::string> made; // they stay where they are
+
+    while (isSoft && (versions.back ().width > 1 || versions.back ().height > 1)) {
+	const auto [wide, high, from] = versions.back ();
+	const int newWide = std::max (1, wide / 2), newHigh = std::max (1, high / 2);
+	auto& next = made.emplace_back ();
+	next.reserve (static_cast<std::size_t> (newWide) * newHigh);
+
+	// every pixel of the larger one counts, also the last of an odd number
+	for (int y = 0; y < newHigh; y++) {
+	    for (int x = 0; x < newWide; x++) {
+		const int left = x * wide / newWide, right = std::max (left + 1, (x + 1) * wide / newWide);
+		const int top = y * high / newHigh, bottom = std::max (top + 1, (y + 1) * high / newHigh);
+		int sum = 0;
+
+		for (int row = top; row < bottom; row++) {
+		    for (int column = left; column < right; column++) {
+			sum += static_cast<unsigned char> (from[static_cast<std::size_t> (row) * wide + column]);
+		    }
+		}
+
+		next.push_back (static_cast<char> (sum / ((right - left) * (bottom - top))));
+	    }
+	}
+
+	versions.push_back ({ newWide, newHigh, next });
+    }
+
+    return texture (TextureFormat_R8, FIF_UNKNOWN, versions);
 }
 
 Json material (const std::string& shader, const char* blending, const Json& textures) {
@@ -262,12 +467,13 @@ Json material (const std::string& shader, const char* blending, const Json& text
 	       ) } };
 }
 
-std::string colour (const Json& data) {
-    const auto value = data.contains ("background") ? text (data, "background", "the scene") : "#000000";
+/** @return The three parts from 0 to 1 */
+std::string colour (const Json& data, const char* name, const std::string& where) {
+    const auto value = text (data, name, where);
 
     if (value.size () != 7 || value.front () != '#'
 	|| value.find_first_not_of ("0123456789abcdefABCDEF", 1) != std::string::npos) {
-	wrong ("background has to be a colour like #203040");
+	wrong (where + ": " + name + " has to be a colour like #203040");
     }
 
     std::string result;
@@ -334,9 +540,9 @@ void CreationParser::load (const std::filesystem::path& folder, VirtualAdapter& 
     files.add ("shaders/mural/picture.vert", CORNERS);
     files.add ("shaders/mural/picture.frag", PICTURE);
 
-    for (const auto& [name, code] : { std::pair (EFFECTS[0], SWAY), std::pair (EFFECTS[1], WAVES) }) {
-	files.add ("shaders/mural/" + std::string (name) + ".vert", CORNERS);
-	files.add ("shaders/mural/" + std::string (name) + ".frag", std::string (EFFECT) + code);
+    for (const auto& kind : kinds ()) {
+	files.add ("shaders/mural/" + std::string (kind.name) + ".vert", CORNERS);
+	files.add ("shaders/mural/" + std::string (kind.name) + ".frag", kind.shader ());
     }
 
     for (std::size_t index = 0; index < layers.size (); index++) {
@@ -382,13 +588,24 @@ void CreationParser::load (const std::filesystem::path& folder, VirtualAdapter& 
 	    const auto& effect = effects[number_];
 	    const auto here = where + ", effect " + std::to_string (number_ + 1);
 
-	    onlyKnown (effect, here, { "name", "kind", "mask", "strength", "speed", "waves", "direction" });
+	    if (!effect.is_object ()) {
+		wrong (here + " has to be an object");
+	    }
 
-	    const auto kind = text (effect, "kind", here);
+	    const auto wanted = text (effect, "kind", here);
+	    const auto kind = std::ranges::find_if (kinds (), [&wanted] (const Kind& one) { return one.name == wanted; });
 
-	    if (std::ranges::find (EFFECTS, kind) == EFFECTS.end ()) {
+	    if (kind == kinds ().end ()) {
 		wrong (here + " is of a kind this engine doesn't know");
 	    }
+
+	    std::set<std::string> known = { "name", "kind", "mask" };
+
+	    for (const auto& setting : kind->settings) {
+		known.emplace (setting.name);
+	    }
+
+	    onlyKnown (effect, here, known);
 
 	    const auto mask = text (effect, "mask", here);
 	    const auto called = name + "-" + std::to_string (number_);
@@ -396,19 +613,23 @@ void CreationParser::load (const std::filesystem::path& folder, VirtualAdapter& 
 	    Json values = { { "shape", wide / high } };
 
 	    // the editor changes them while the wallpaper moves, the way options are changed
-	    for (const auto& [setting, low, most] : SETTINGS) {
+	    for (const auto& [setting, low, most, usual] : kind->settings) {
 		const auto key = called + "-" + setting;
-		const double value = number (effect, setting, low, most, here);
+		const bool isColour = std::string_view (setting) == COLOUR_SETTING.name;
+		const Json value = isColour ? Json (colour (effect, setting, here))
+					    : Json (number (effect, setting, low, most, here));
 		values[setting] = { { "user", key }, { "value", value } };
-		properties[key] = { { "type", "slider" }, { "text", key },    { "min", low },
-				    { "max", most },      { "value", value }, { "fraction", true } };
+		properties[key] = isColour
+		    ? Json { { "type", "color" }, { "text", key }, { "value", value } }
+		    : Json { { "type", "slider" }, { "text", key },    { "min", low },
+			     { "max", most },      { "value", value }, { "fraction", true } };
 	    }
 
 	    files.add (maskFile (index, number_), painted);
 	    files.add (
-		"materials/" + painted + ".tex", maskTexture (mask, readBeside (folder, mask, MOST_PICTURE_BYTES))
+		"materials/" + painted + ".tex", maskTexture (mask, readBeside (folder, mask, MOST_PICTURE_BYTES), kind->isSoft)
 	    );
-	    files.add ("materials/" + called + ".json", material (kind, "normal", Json::array ({ nullptr, painted })));
+	    files.add ("materials/" + called + ".json", material (wanted, "normal", Json::array ({ nullptr, painted })));
 	    files.add (
 		"effects/" + called + ".json",
 		Json { { "name", called },
@@ -461,7 +682,7 @@ void CreationParser::load (const std::filesystem::path& folder, VirtualAdapter& 
 	       { "general",
 		 { { "ambientcolor", "1 1 1" },
 		   { "skylightcolor", "1 1 1" },
-		   { "clearcolor", colour (made) },
+		   { "clearcolor", made.contains ("background") ? colour (made, "background", "the scene") : "0 0 0" },
 		   { "clearenabled", true },
 		   { "nearz", 0.01 },
 		   { "farz", 100.0 },

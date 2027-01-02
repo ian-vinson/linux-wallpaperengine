@@ -17,7 +17,7 @@ namespace WallpaperEngine::Data::Parsers {
 class CreationParser {
 public:
     static constexpr int VERSION = 2;
-    static constexpr std::array EFFECTS = { "sway", "waves" };
+    static constexpr std::array EFFECTS = { "sway", "waves", "glow", "colour", "breathe", "flow" };
 
     /** @return Whether the folder is one of these. A project.json makes it something else */
     [[nodiscard]] static bool isCreation (const std::filesystem::path& folder);

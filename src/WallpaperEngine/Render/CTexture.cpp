@@ -287,6 +287,7 @@ bool CTexture::paint (const glm::ivec2& size, const glm::ivec4& area, const unsi
     const auto& header = this->getHeader ();
 
     if (header.format != TextureFormat_R8 || header.freeImageFormat != FIF_UNKNOWN || this->m_player
+	|| this->startsSmaller (0)
 	|| size != glm::ivec2 (header.width, header.height) || area.x < 0 || area.y < 0 || area.z <= 0 || area.w <= 0
 	|| area.z > size.x - area.x || area.w > size.y - area.y) {
 	return false;
@@ -300,6 +301,11 @@ bool CTexture::paint (const glm::ivec2& size, const glm::ivec4& area, const unsi
 	mask + static_cast<std::size_t> (area.y) * size.x + area.x
     );
     glPixelStorei (GL_UNPACK_ROW_LENGTH, 0);
+
+    if (this->m_header->images[0].size () > 1) {
+	glGenerateMipmap (GL_TEXTURE_2D);
+    }
+
     return true;
 }
 

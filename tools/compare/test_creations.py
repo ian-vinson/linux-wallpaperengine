@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Check wallpapers made with Mural in a real engine: painted movement, the preview for editors, and broken files.
+"""Check wallpapers made with Mural in a real engine: every effect, painting, the preview for editors, and broken files.
 
   test_creations.py /path/to/linux-wallpaperengine [--keep DIR]
 
 Runs without a visible window in a private session. The Steam folder is empty for the engine, and so is the assets folder.
 """
-import argparse, json, mmap, os, signal, struct, subprocess, sys, tempfile, time
+import argparse, json, mmap, os, random, signal, struct, subprocess, sys, tempfile, time
 from pathlib import Path
 
 import private
@@ -35,6 +35,144 @@ def make(folder, **changes):
                                           {"name": "Left", "kind": "sway", "mask": "left.png", **effect},
                                           {"name": "Right", "kind": "waves", "mask": "right.png", **effect}]}], "needs": ["sway", "waves"]}
     (folder / "mural.json").write_text(json.dumps({**data, **changes}))
+
+
+SETTINGS = {"glow": {"strength": 60, "speed": 200, "pulse": 70, "spread": 40, "colour": "#ffffff"},
+            "colour": {"brightness": 100, "contrast": 100, "saturation": 100, "hue": 0, "tint": 0, "colour": "#ff0000"},
+            "breathe": {"strength": 100, "speed": 200, "direction": 90}, "flow": {"speed": 200, "direction": 0, "distance": 20}}
+
+
+def make_kind(folder, kind):
+    """A picture that says where every pixel came from: red is how far down it was, green how far to the right."""
+    from PIL import Image
+    folder.mkdir(parents=True)
+    down = Image.linear_gradient("L")
+    if kind == "flow":  # something to see move, like the small waves of a river
+        chance = random.Random(3)
+        across = Image.frombytes("L", (80, 20), chance.randbytes(1600)).resize((1600, 256), Image.Resampling.BICUBIC)
+        picture = Image.merge("RGB", (across, across, across))
+    elif kind == "glow":
+        picture = Image.new("RGB", (1600, 256), (80, 80, 80))
+    else:
+        picture = Image.merge("RGB", (down.resize((1600, 256)), down.rotate(90).resize((1600, 256)), Image.new("L", (1600, 256), 60)))
+    picture.save(folder / "a.png")
+    mask = Image.new("L", (1600, 256))
+    mask.paste(255, (100, 80, 800, 200))  # as hard as it can be
+    mask.save(folder / "m.png")
+    (folder / "mural.json").write_text(json.dumps({
+        "mural-format": 2, "id": "0c7e5c0a-7f0f-4c53-9d0e-3f7f0b0a2a11", "name": kind, "age-rating": "Everyone", "type": "scene", "size": [1600, 256],
+        "layers": [{"id": "a", "name": "a", "kind": "picture", "file": "a.png", "x": 800, "y": 128, "width": 1600, "height": 256,
+                    "effects": [{"name": "a", "kind": kind, "mask": "m.png", **SETTINGS[kind]}]}], "needs": [kind]}))
+
+
+def check_kinds(out, control, preview, say, mask):
+    """Glow, Colour, Breathe and Flow, each on a picture where a part is painted."""
+    from PIL import Image, ImageChops
+    control.ask(cmd="set-preview", size=[1600, 256])
+    far = (1100, 0, 1600, 256)  # never painted
+
+    def show(kind):
+        answer = control.ask(cmd="set-wallpaper", screen="default", path=str(out / kind))
+        time.sleep(0.15)
+        return answer["ok"], Image.open(out / kind / "a.png")
+
+    def change(**values):
+        control.ask(cmd="set-properties", screen="default", properties={f"mural-0-0-{key}": value for key, value in values.items()})
+        time.sleep(0.1)
+
+    def most(a, b, place=None):
+        both = ImageChops.difference(a, b)
+        return max(high for _, high in (both.crop(place) if place else both).getextrema())
+
+    def series(seconds):
+        pictures, end = [], time.monotonic() + seconds
+        while time.monotonic() < end:
+            pictures.append(preview.picture())
+        return pictures
+
+    # glow
+    ok, before = show("glow")
+    light = [p.getpixel((450, 140))[0] for p in series(3.5)]
+    say("glow: pulses, and never gets darker than before", ok and max(light) - min(light) > 30 and min(light) > 80, f"{min(light)} to {max(light)}, before 80")
+    now = preview.picture()
+    say("glow: lights up what is around, and nothing far away", now.getpixel((90, 140))[0] > 84 and most(now, before, far) == 0, now.getpixel((90, 140))[0])
+    change(pulse=0, spread=0)
+    now = preview.picture()
+    say("glow: steady without pulse", max(most(now, p) for p in series(1)) == 0 and now.getpixel((450, 140))[0] > 110 and now.getpixel((90, 140))[0] == 80)
+    change(colour="#ff0000")
+    red = preview.picture().getpixel((450, 140))
+    say("glow: has its colour", red[0] > red[1] + 20 and red[1] == red[2], red)
+
+    # colour
+    ok, before = show("colour")
+    say("colour: nothing changes at first", ok and most(preview.picture(), before) <= 1, most(preview.picture(), before))
+    for what, values, wanted in (
+        ("brightness", {"brightness": 50}, lambda c: [v * 0.5 for v in c]),
+        ("contrast", {"contrast": 50}, lambda c: [(v - 127.5) * 0.5 + 127.5 for v in c]),
+        ("saturation", {"saturation": 0}, lambda c: [0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]] * 3),
+        ("tint", {"tint": 100}, lambda c: [min(255, 2 * (g := 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2])), *[max(0, 2 * g - 255)] * 2]),
+    ):
+        change(**{**SETTINGS["colour"], **values})
+        now, off = preview.picture(), 0
+        for x in range(120, 790, 61):
+            for y in range(90, 196, 13):
+                off = max(off, *(abs(a - b) for a, b in zip(now.getpixel((x, y)), wanted(before.getpixel((x, y))))))
+        say(f"colour: {what} is exact, and only there", off <= 2 and most(now, before, far) <= 1, f"{off:.1f} of 255")
+    # the same numbers for the whole wallpaper look the same
+    values = {"brightness": 110, "contrast": 90, "saturation": 60, "hue": 70}
+    change(**{**SETTINGS["colour"], **values})
+    painted = preview.picture()
+    change(**SETTINGS["colour"])
+    control.ask(cmd="set-display", screen="default", display=values)
+    time.sleep(0.15)
+    off = most(painted, preview.picture(), (110, 90, 790, 190))
+    control.ask(cmd="set-display", screen="default", display={})
+    say("colour: the same as in the options of wallpapers", off <= 3, f"{off} of 255")
+
+    # breathe: red says from how far up a pixel came. Going down it has to rise all the time, without large steps
+    ok, before = show("breathe")
+    pictures, highest = series(2.2), 0
+    folded = torn = 0
+    for picture in pictures:
+        highest = max(highest, picture.getpixel((450, 140))[0] - before.getpixel((450, 140))[0])
+    for picture in (max(pictures, key=lambda p: p.getpixel((450, 140))[0]), pictures[0], pictures[len(pictures) // 2]):
+        for x in range(60, 860, 3):
+            column = picture.getchannel(0).crop((x, 0, x + 1, 256)).tobytes()
+            steps = [b - a for a, b in zip(column, column[1:])]
+            folded, torn = min(folded, *steps), max(torn, *steps)
+    say("breathe: rises", ok and 12 < highest < 22, f"{highest} pixels")
+    say("breathe: nothing is folded or torn, with the hardest edge and all strength", folded >= 0 and torn <= 3, f"steps from {folded} to {torn}")
+    say("breathe: everything far away stands still", most(preview.picture(), before, far) <= 1)
+    change(direction=0)
+    way = [p.getpixel((450, 140)) for p in series(1.8)]
+    say("breathe: the direction can be changed", max(c[0] for c in way) - 140 < 3 and min(c[1] for c in way) < before.getpixel((450, 140))[1], min(c[1] for c in way))
+    mask.write_bytes(bytes(1600 * 256))
+    answer = control.ask(cmd="paint", screen="default", layer=0, effect=0, file=str(mask), size=[1600, 256], area=[0, 0, 1600, 256])
+    time.sleep(0.1)
+    say("breathe: erased, it stands still", answer["ok"] and max(most(p, before) for p in series(1)) <= 1)
+
+    # flow: 64 pixels each time it begins again, which takes 0.5 s, in stripes
+    ok, before = show("flow")
+    change(speed=100)
+    place = (200, 130, 700, 131)
+    lines = [p.crop(place).getchannel(0) for p in series(5)]
+    steps = [sum(v * n for v, n in enumerate(ImageChops.difference(a, b).histogram())) / 500 for a, b in zip(lines, lines[1:])]
+    usual = sorted(steps)[len(steps) // 2]
+    say("flow: never jumps, also where it begins again", ok and usual > 0.3 and max(steps) < 4 * usual, f"usually {usual:.1f}, at most {max(steps):.1f}")
+    for turn in (0, 180):
+        change(direction=turn)
+        right = 0
+        for _ in range(12):
+            a = preview.picture().crop((200, 100, 700, 180)).convert("L")
+            time.sleep(0.03)
+            b = preview.picture().crop((200, 100, 700, 180)).convert("L")
+            fits = {step: sum(v * n for v, n in enumerate(ImageChops.difference(ImageChops.offset(a, step, 0).crop((20, 0, 480, 80)), b.crop((20, 0, 480, 80))).histogram()))
+                    for step in range(-12, 13)}
+            best = min(fits, key=fits.get)
+            right += (best > 0) == (turn == 0) if best else 0
+        say(f"flow: runs to {turn} degrees", right >= 9, f"{right} of 12")
+    say("flow: everything else stands still", most(preview.picture(), before, far) == 0)
+    control.ask(cmd="set-preview", size=SMALL)
 
 
 class Preview:
@@ -164,6 +302,9 @@ def inside(job):
                     fits[step] = sum(v * n for v, n in enumerate(ImageChops.difference(moved, b.crop(inner)).histogram()))
             best = min(fits, key=fits.get)
             say(f"waves run to {turn} degrees", best > 0, f"{best} pixels")
+        check_kinds(out, control, preview, say, mask)
+        control.ask(cmd="set-wallpaper", screen="default", path=str(shaded))
+        time.sleep(0.2)
         place = 4096 + preview.count() % 2 * 3840 * 2160 * 4
         say("the picture is solid", set(preview.memory[place + 3:place + 4 * 800 * 450:4]) == {255})
         before, began = preview.count(), time.monotonic()
@@ -227,6 +368,8 @@ def main():
         data["layers"][0]["effects"] = [{**data["layers"][0]["effects"][1], "strength": 100, "waves": 1, "mask": "all.png"}]
         Image.new("L", (64, 36), 255).save(root / "grey/all.png")
         (root / "grey/mural.json").write_text(json.dumps(data))
+        for kind in SETTINGS:
+            make_kind(root / kind, kind)
         make(root / "code", layers=[{"id": "a", "name": "a", "kind": "script", "code": "1"}])
         make(root / "cut")
         (root / "cut/stripes.png").write_bytes((root / "cut/stripes.png").read_bytes()[:20])
