@@ -26,6 +26,9 @@ void BrowserApp::OnBeforeCommandLineProcessing (const CefString& process_type, C
     command_line->AppendSwitch ("--disable-site-isolation-trials");
     command_line->AppendSwitch ("--disable-web-security");
     command_line->AppendSwitchWithValue ("--remote-allow-origins", "*");
+    // pages that can show chosen files count as local, and without this each of their own files would be a stranger to
+    // them. It doesn't open any other file: BrowserClient decides about those
+    command_line->AppendSwitch ("--allow-file-access-from-files");
     command_line->AppendSwitchWithValue ("--autoplay-policy", "no-user-gesture-required");
     command_line->AppendSwitch ("--disable-background-timer-throttling");
     command_line->AppendSwitch ("--disable-backgrounding-occluded-windows");

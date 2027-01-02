@@ -51,7 +51,10 @@ set(KISSFFT_TOOLS OFF)
 
 # Download CEF of specified version for current platform
 # Specify the CEF distribution version.
-set(CEF_VERSION "135.0.17+gcbc1c5b+chromium-135.0.7049.52")
+set(CEF_VERSION "158.0.7+g8900448+chromium-158.0.8127.108")
+# The engine asks the browser for this version of its interface, whatever the browser's own version is. So it also runs
+# with a newer browser than the one it was built with
+set(api_version 15800)
 # CEF_DISTRIBUTION_TYPE default value should be different based on the type of build
 # debug builds should use standard versions
 # while release version can do with the minimal version
