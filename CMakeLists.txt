@@ -827,6 +827,10 @@ add_executable(linux-wallpaperengine
     src/main.cpp)
 
 target_link_libraries (linux-wallpaperengine PUBLIC linux-wallpaperengine-lib)
+# The browser replaces close() of the C library and looks for the real one behind itself, so it has to be loaded first.
+# The program itself needs nothing of it, and with --as-needed, which distributions use, it would be left out here.
+target_link_options (linux-wallpaperengine PRIVATE
+    "LINKER:--push-state,--no-as-needed" "$<TARGET_FILE:libcef_lib>" "LINKER:--pop-state")
 
 # Copy bundled stub assets (particle materials, util materials) alongside the binary.
 # These serve as fallbacks when the user lacks a full Steam assets installation.
