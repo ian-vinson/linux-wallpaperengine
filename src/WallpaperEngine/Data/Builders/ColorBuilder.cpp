@@ -65,7 +65,7 @@ WallpaperEngine::Data::Builders::ColorBuilder::parse (const std::string& value, 
 	throw std::invalid_argument ("Invalid color value");
     }
 
-    // Non-hex color strings are always WE's documented 0.0-1.0 float notation (WE_DOCS_REFERENCE.md
+    // Non-hex color strings are always WE's documented 0.0-1.0 float notation (the public documentation
     // shows e.g. {"default":"1 1 1"} for white) -- there used to be a "no decimal point present ->
     // must be 0-255 integer notation, divide by 255" branch here, but that heuristic is ambiguous for
     // any whole-number float color (any component that's exactly 0 or 1, e.g. "1 1 1" white, "1 0 0"

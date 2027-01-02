@@ -12,7 +12,7 @@ extern "C" {
 
 namespace WallpaperEngine::Scripting::Adapters {
 /**
- * Exposes glm::mat4 to SceneScript as the `Mat4` class (see lib.sceneScript.d.ts).
+ * Exposes glm::mat4 to SceneScript as the `Mat4` class of the SceneScript documentation.
  *
  * Unlike VectorAdapter's Vec2/3/4 (which are DynamicValue-backed so they can serve as
  * scriptable scene-property values), Mat4 has no scene.json property use case — the opaque

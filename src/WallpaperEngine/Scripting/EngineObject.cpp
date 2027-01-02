@@ -70,7 +70,7 @@ JSValue engine_get_screen_resolution (JSContext* ctx, JSValueConst this_val, int
     return engine->getEngine ().getAdapters ().vec2->instantiate (value);
 }
 
-// canvasSize is documented as 2D-scenes-only (WE_DOCS_REFERENCE.md:242, lib.sceneScript.d.ts:2477).
+// canvasSize is documented as 2D-scenes-only in the public SceneScript documentation.
 // This fork's only signal for "2D scene" is an orthogonal camera projection (set from the scene's
 // general.orthogonalprojection setting) -- 3D/perspective scenes leave the camera non-orthogonal,
 // so canvasSize is undefined there, same as real Wallpaper Engine restricts it to 2D scenes.
@@ -255,7 +255,7 @@ JSValue engine_cancel_timeout (
 }
 
 // builds the Function that setInterval/setTimeout return to script: calling it cancels the
-// pending interval/timeout, matching real WE's documented behavior (lib.sceneScript.d.ts).
+// pending interval/timeout, matching real WE's documented behavior.
 // instanceId/id are plain QuickJS ints (immediate values, not heap-allocated), so they need no
 // JS_DupValue/JS_FreeValue bookkeeping despite being handed to JS_NewCFunctionData as JSValues.
 static JSValue makeCancelClosure (JSContext* ctx, uint32_t instanceId, uint32_t id, JSCFunctionData* cancelFn) {

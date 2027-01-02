@@ -12,7 +12,7 @@ extern "C" {
 
 namespace WallpaperEngine::Scripting::Adapters {
 /**
- * Exposes glm::mat3 to SceneScript as the `Mat3` class (see lib.sceneScript.d.ts) — a 2D affine
+ * Exposes glm::mat3 to SceneScript as the `Mat3` class of the SceneScript documentation — a 2D affine
  * transform in homogeneous form (translation lives in the third column), following the same
  * plain-value opaque-struct pattern as Mat4Adapter (see its header for the rationale versus
  * VectorAdapter's DynamicValue-backed, exotic-property design).

@@ -59,7 +59,7 @@ struct AnimationPosition {
 
 /**
  * A parsed Wallpaper Engine "Timeline Animation" (editor: property cogwheel -> "Bind Timeline
- * Animation", WE_DOCS_REFERENCE.md section 13). One channel per vector component (c0/c1/c2/...);
+ * Animation", see Wallpaper Engine's public documentation). One channel per vector component (c0/c1/c2/...);
  * scalar properties have exactly one channel.
  */
 struct AnimationTimeline {
