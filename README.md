@@ -320,10 +320,7 @@ linux-wallpaperengine --set-property bloom=1 2370927443
 
 ## 🌈 Example Backgrounds
 
-![example1](docs/images/example.gif)
-![example2](docs/images/example2.gif)
-
-Want to see more examples of backgrounds that work? Head over to the [project's website](https://wpengine.alma.mu/#showcase)
+Want to see examples of backgrounds that work? Head over to the [project's website](https://wpengine.alma.mu/#showcase)
 
 ## 🪲 Common issues
 ### Black screen when setting as screen's background
