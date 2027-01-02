@@ -28,6 +28,14 @@ std::optional<std::filesystem::path>
 findIgnoringCase (const std::filesystem::path& folder, const std::filesystem::path& file);
 
 /**
+ * What a page gets when it asks for a file. Web pages only get their own files, and the case of names doesn't have to
+ * be right
+ *
+ * @return The whole path of the file, nothing if the wallpaper has none
+ */
+std::optional<std::filesystem::path> findFile (const std::filesystem::path& folder, const std::filesystem::path& file);
+
+/**
  * @param last What the page knows, nothing if it doesn't know anything yet
  *
  * @return The events the page has to get, by the name of their listener. The picture isn't part of them

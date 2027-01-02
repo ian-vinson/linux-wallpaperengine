@@ -136,6 +136,25 @@ findIgnoringCase (const std::filesystem::path& folder, const std::filesystem::pa
     return found.empty () ? std::nullopt : std::optional (found);
 }
 
+std::optional<std::filesystem::path> findFile (const std::filesystem::path& folder, const std::filesystem::path& file) {
+    const auto name = findIgnoringCase (folder, file);
+
+    if (!name.has_value ()) {
+	return std::nullopt;
+    }
+
+    std::error_code error;
+    const auto root = std::filesystem::canonical (folder, error);
+    const auto found = error ? std::filesystem::path () : std::filesystem::canonical (root / *name, error);
+
+    if (error || !std::filesystem::is_regular_file (found, error)
+	|| std::ranges::mismatch (root, found).in1 != root.end ()) {
+	return std::nullopt;
+    }
+
+    return found;
+}
+
 nlohmann::json mediaEvents (const MediaSource::MediaInfo& media, const std::optional<MediaSource::MediaInfo>& last) {
     const auto properties = [] (const MediaSource::MediaInfo& info) {
 	return nlohmann::json { { "title", info.title },

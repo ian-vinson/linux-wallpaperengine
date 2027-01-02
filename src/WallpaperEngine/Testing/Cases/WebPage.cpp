@@ -47,6 +47,32 @@ TEST_CASE ("Files are found without looking at upper and lower case", "[WebPage]
     REQUIRE_FALSE (WebPage::findIgnoringCase (folder.path / "Images", "../INDEX.html").has_value ());
 }
 
+TEST_CASE ("Web pages only get their own files", "[WebPage]") {
+    const Folder folder;
+    const auto page = folder.path / "Images";
+    const auto file = std::filesystem::canonical (page / "Lock.PNG");
+
+    REQUIRE (WebPage::findFile (page, "/lock.png") == file);
+    REQUIRE (WebPage::findFile (page, "//lock.png") == file);
+    REQUIRE (WebPage::findFile (page / "", "lock.png") == file);
+    REQUIRE_FALSE (WebPage::findFile (page, "/").has_value ());
+    REQUIRE_FALSE (WebPage::findFile (folder.path, "Images").has_value ());
+    REQUIRE_FALSE (WebPage::findFile (page, file).has_value ());
+
+    // files of other folders
+    std::filesystem::create_directory (folder.path / "Images2");
+    std::ofstream (folder.path / "Images2/other.txt") << "other";
+    std::filesystem::create_symlink (folder.path / "Images2/other.txt", page / "link.txt");
+    std::filesystem::create_directory_symlink (folder.path / "Images2", page / "linked");
+    REQUIRE_FALSE (WebPage::findFile (page, "/../Images2/other.txt").has_value ());
+    REQUIRE_FALSE (WebPage::findFile (page, "/link.txt").has_value ());
+    REQUIRE_FALSE (WebPage::findFile (page, "/linked/other.txt").has_value ());
+
+    // the wallpaper's folder itself may be a link
+    std::filesystem::create_directory_symlink (page, folder.path / "wallpaper");
+    REQUIRE (WebPage::findFile (folder.path / "wallpaper", "/Lock.PNG") == file);
+}
+
 TEST_CASE ("Web pages only hear about the music that changed", "[WebPage]") {
     Info media { .playbackState = WallpaperEngine::Media::MediaSource::Playing,
 		 .title = "Title",
