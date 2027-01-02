@@ -55,6 +55,10 @@ set(CEF_VERSION "158.0.7+g8900448+chromium-158.0.8127.108")
 # The engine asks the browser for this version of its interface, whatever the browser's own version is. So it also runs
 # with a newer browser than the one it was built with
 set(api_version 15800)
+# Distributions may have a package of the browser. It needs the libraries it was built with, so it's only for packages
+# that are updated together with it
+option(USE_SYSTEM_CEF "Use an installed browser instead of downloading one" OFF)
+set(CEF_SYSTEM_PREFIX "/usr" CACHE PATH "Where the installed browser is: include/cef, lib/cef and src/cef")
 # CEF_DISTRIBUTION_TYPE default value should be different based on the type of build
 # debug builds should use standard versions
 # while release version can do with the minimal version
@@ -119,12 +123,16 @@ if(CEF_DISTRIBUTION_TYPE AND NOT CEF_DISTRIBUTION_TYPE STREQUAL "standard")
 endif()
 message(STATUS "Using CEF for ${CMAKE_SYSTEM_NAME} - ${CEF_PLATFORM} (${CEF_ARCH_DETECTION})")
 include(DownloadCEF)
-DownloadCEF("${CEF_PLATFORM}" "${CEF_VERSION}" "${CMAKE_CURRENT_BINARY_DIR}/cef")
+if(USE_SYSTEM_CEF)
+    include(SystemCEF)
+else()
+    DownloadCEF("${CEF_PLATFORM}" "${CEF_VERSION}" "${CMAKE_CURRENT_BINARY_DIR}/cef")
 
-# add cef's cmake files to the lookup so we can use those directly
-list(APPEND CMAKE_MODULE_PATH "${CEF_ROOT}/cmake")
+    # add cef's cmake files to the lookup so we can use those directly
+    list(APPEND CMAKE_MODULE_PATH "${CEF_ROOT}/cmake")
 
-find_package(CEF REQUIRED)
+    find_package(CEF REQUIRED)
+endif()
 
 # remove some switches that forbid us from using things that are commonplace in our codebase
 list(REMOVE_ITEM CEF_CXX_COMPILER_FLAGS -fno-exceptions)
@@ -155,6 +163,9 @@ set(CMAKE_INSTALL_RPATH_USE_LINK_PATH FALSE)
 # correct, complete set of resource files exists right next to the built executable. Prepending
 # TARGET_OUTPUT_DIRECTORY here makes the dynamic linker prefer the co-located libcef.so.
 set(CMAKE_BUILD_RPATH "${TARGET_OUTPUT_DIRECTORY}")
+if(USE_SYSTEM_CEF)
+    list(APPEND CMAKE_INSTALL_RPATH "${CEF_LIBRARY_DIR}")
+endif()
 
 add_subdirectory(${CEF_LIBCEF_DLL_WRAPPER_PATH} libcef_dll_wrapper)
 add_subdirectory(src/External/glslang-WallpaperEngine glslang)
@@ -275,12 +286,17 @@ if(NOT WAYLAND_SUPPORT_FOUND AND NOT X11_SUPPORT_FOUND)
     message(WARNING "No window server detected at build time. You will only be able to preview backgrounds")
 endif()
 
-add_library(ceflib SHARED IMPORTED)
-set_target_properties(ceflib
-        PROPERTIES IMPORTED_LOCATION ${TARGET_OUTPUT_DIRECTORY}/libcef.so)
+if(USE_SYSTEM_CEF)
+    add_library(libcef_lib SHARED IMPORTED)
+    set_target_properties(libcef_lib PROPERTIES IMPORTED_LOCATION "${CEF_LIB_RELEASE}")
+else()
+    add_library(ceflib SHARED IMPORTED)
+    set_target_properties(ceflib
+            PROPERTIES IMPORTED_LOCATION ${TARGET_OUTPUT_DIRECTORY}/libcef.so)
 
-ADD_LOGICAL_TARGET(libcef_lib "${CEF_LIB_DEBUG}" "${CEF_LIB_RELEASE}")
-PRINT_CEF_CONFIG()
+    ADD_LOGICAL_TARGET(libcef_lib "${CEF_LIB_DEBUG}" "${CEF_LIB_RELEASE}")
+    PRINT_CEF_CONFIG()
+endif()
 
 # Embed scene-script builtins (builtins.js) into a generated header, so the JS can
 # live in its own file (lint/syntax-highlight friendly) instead of an inline literal.
@@ -794,10 +810,12 @@ target_include_directories(linux-wallpaperengine-lib PUBLIC
     ${X11_INCLUDES}
     ${WAYLAND_OUTPUT_DIR})
 
-COPY_FILES(linux-wallpaperengine-lib "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${TARGET_OUTPUT_DIRECTORY}")
-COPY_FILES(linux-wallpaperengine-lib "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${TARGET_OUTPUT_DIRECTORY}")
-# remove the vulkan lib as chromium includes a broken libvulkan.so.1 with it
-file(REMOVE "${CEF_BINARY_DIR}/libvulkan.so.1")
+if(NOT USE_SYSTEM_CEF)
+    COPY_FILES(linux-wallpaperengine-lib "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${TARGET_OUTPUT_DIRECTORY}")
+    COPY_FILES(linux-wallpaperengine-lib "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${TARGET_OUTPUT_DIRECTORY}")
+    # remove the vulkan lib as chromium includes a broken libvulkan.so.1 with it
+    file(REMOVE "${CEF_BINARY_DIR}/libvulkan.so.1")
+endif()
 set_target_properties(linux-wallpaperengine-lib PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY ${TARGET_OUTPUT_DIRECTORY})
 

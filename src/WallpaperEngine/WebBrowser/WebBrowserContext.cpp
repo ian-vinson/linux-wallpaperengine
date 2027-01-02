@@ -4,12 +4,14 @@
 #include "WallpaperEngine/WebBrowser/CEF/SubprocessApp.h"
 #include "WallpaperEngine/WebBrowser/CEF/WPSchemeHandlerFactory.h"
 #include "WallpaperEngine/WebBrowser/WebStorage.h"
+#include "include/capi/cef_app_capi.h"
 #include "include/cef_app.h"
 #include "include/cef_render_handler.h"
 #include <array>
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
+#include <dlfcn.h>
 #include <filesystem>
 #include <thread>
 #include <unistd.h>
@@ -62,17 +64,13 @@ WebBrowserContext::WebBrowserContext (WallpaperEngine::Application::WallpaperApp
 
     std::string cache_path = this->m_cachePath.string ();
 
-    // resources_dir_path/locales_dir_path both require an ABSOLUTE path when set (relative paths
-    // are invalid per CEF's own documentation). The actual fix for the "Invalid file descriptor to
-    // ICU data received" CHECK() crash in Chromium's InitializeICUFromDataFile() was a build-tree
-    // RPATH ordering bug (see CMakeLists.txt's CMAKE_BUILD_RPATH comment) that made the wrong
-    // libcef.so load — one with no icudtl.dat/*.pak/locales copied next to it. These two fields
-    // are set explicitly anyway, matching CEF's own documented recommendation, so subprocess
-    // launches (confirmed via their --resources-dir-path/--locales-dir-path command-line args)
-    // don't depend on rediscovering the module directory correctly on their own. Derived via the
-    // same /proc/self/exe pattern this codebase already uses elsewhere (see
-    // ApplicationContext::validateAssets/WallpaperApplication) rather than CWD or a hardcoded path.
-    const auto moduleDir = std::filesystem::canonical ("/proc/self/exe").parent_path ();
+    // The browser's data is beside its library: in the program's folder, or where the system has it. Saying so keeps
+    // the helpers from looking for it on their own. Both paths have to be absolute
+    Dl_info library {};
+    if (dladdr (reinterpret_cast<const void*> (&cef_initialize), &library) == 0 || library.dli_fname == nullptr) {
+	sLog.exception ("Cannot find the browser's files");
+    }
+    const auto moduleDir = std::filesystem::canonical (library.dli_fname).parent_path ();
     const std::string resourcesDir = moduleDir.string ();
     const std::string localesDir = (moduleDir / "locales").string ();
 
