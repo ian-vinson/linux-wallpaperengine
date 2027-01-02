@@ -343,14 +343,21 @@ void CWallpaper::render (
 	vend = uvs.vend;
     }
 
-    const GLfloat texCoords[] = {
+    const std::array<GLfloat, 12> texCoords = {
 	ustart, vstart, uend, vstart, ustart, vend, ustart, vend, uend, vstart, uend, vend,
     };
 
     glViewport (viewport.x, viewport.y, viewport.z, viewport.w);
 
     glBindFramebuffer (GL_FRAMEBUFFER, this->m_destFramebuffer);
+    this->drawWithColours (this->getWallpaperTexture (), texCoords);
 
+#if !NDEBUG
+    glPopDebugGroup ();
+#endif /* !NDEBUG */
+}
+
+void CWallpaper::drawWithColours (const GLuint texture, const std::array<GLfloat, 12>& texCoords) const {
     glBindVertexArray (this->m_vaoBuffer);
 
     glDisable (GL_BLEND);
@@ -360,11 +367,11 @@ void CWallpaper::render (
     glUseProgram (this->m_shader);
     // activate scene texture
     glActiveTexture (GL_TEXTURE0);
-    glBindTexture (GL_TEXTURE_2D, this->getWallpaperTexture ());
+    glBindTexture (GL_TEXTURE_2D, texture);
     // set uniforms and attribs
     glEnableVertexAttribArray (this->a_TexCoord);
     glBindBuffer (GL_ARRAY_BUFFER, this->m_texCoordBuffer);
-    glBufferData (GL_ARRAY_BUFFER, sizeof (texCoords), texCoords, GL_STATIC_DRAW);
+    glBufferData (GL_ARRAY_BUFFER, sizeof (texCoords), texCoords.data (), GL_STATIC_DRAW);
     glVertexAttribPointer (this->a_TexCoord, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
 
     glEnableVertexAttribArray (this->a_Position);
@@ -385,10 +392,6 @@ void CWallpaper::render (
     // write the framebuffer as is to the screen
     glBindBuffer (GL_ARRAY_BUFFER, this->m_texCoordBuffer);
     glDrawArrays (GL_TRIANGLES, 0, 6);
-
-#if !NDEBUG
-    glPopDebugGroup ();
-#endif /* !NDEBUG */
 }
 
 void CWallpaper::setPause (bool newState) { }

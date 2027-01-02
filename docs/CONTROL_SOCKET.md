@@ -134,7 +134,10 @@ All numbers have the order of the processor.
 for each pixel, rows from top to bottom. `size` is its width and height, the same as the wallpaper's own file. `area` is
 the part that changed: left, top, width and height. The engine has read the file once it answers.
 
-`strength`, `speed`, `waves` and `direction` of an effect can be changed with `set-properties`. They are called
-`mural-LAYER-EFFECT-strength` and so on, with the same numbers as in `paint`.
+Every setting of an effect can be changed with `set-properties`. They are called `mural-LAYER-EFFECT-strength` and so on,
+with the same numbers as in `paint`, and the names of Mural's `docs/CREATIONS.md`. Colors are texts like `#ffd28c`.
+
+The picture is always all of the wallpaper. `set-display` changes its speed and colors, but where it would be on a screen
+isn't in there.
 
 `--capabilities` lists under `creations` the version of Mural's format and the effects this engine knows.

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
 #include <chrono>
@@ -78,6 +80,12 @@ public:
     /** Changes how the wallpaper is shown, from the next frame on */
     void setDisplay (const DisplaySettings& display);
     [[nodiscard]] const DisplaySettings& getDisplay () const;
+
+    /**
+     * The last step for every picture: draws the texture over all of the current framebuffer, with the colors
+     * somebody chose for the wallpaper, and its border where the places (u and v of two triangles) are outside
+     */
+    void drawWithColours (GLuint texture, const std::array<GLfloat, 12>& texCoords) const;
     /** @return Whether it may know about the mouse. It can be off for this wallpaper or for all of them */
     [[nodiscard]] bool reactsToMouse () const;
 

@@ -115,7 +115,7 @@ void RenderContext::render (Drivers::Output::OutputViewport* viewport) {
 		this->m_preview = std::make_shared<PreviewOutput> (file);
 	    }
 
-	    this->m_preview->write (*ref->second->getFBO ());
+	    this->m_preview->write (*ref->second);
 	}
 
 	restoreGLState (glState);

@@ -8,7 +8,7 @@
 #include <vector>
 
 namespace WallpaperEngine::Render {
-class CFBO;
+class CWallpaper;
 
 /**
  * Keeps the newest picture of a wallpaper in a file, for editors. On Wayland a window can't be part of another
@@ -26,7 +26,8 @@ public:
 
     /** @return Whether pictures can have this size. They do from the next one on */
     bool resize (const glm::ivec2& size);
-    void write (const CFBO& picture);
+    /** Keeps all of the wallpaper, with the colors somebody chose for it, but not where it is on the screen */
+    void write (const CWallpaper& wallpaper);
 
 private:
     /** Something to draw in, with its texture */
@@ -36,6 +37,7 @@ private:
 	GLuint texture = 0;
     };
 
+    static Target makeTarget (const glm::ivec2& size);
     void forgetTargets ();
     void prepareTargets (const glm::ivec2& from);
 
@@ -43,6 +45,8 @@ private:
     glm::ivec2 m_from = {};
     /** From the largest to the size of the preview. Each has at least half the size of the one before */
     std::vector<Target> m_targets = {};
+    /** As large as the last of them, with the colors */
+    Target m_final = {};
     std::size_t m_length = 0;
     unsigned char* m_memory = nullptr;
 };
