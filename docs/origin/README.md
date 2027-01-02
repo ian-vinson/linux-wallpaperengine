@@ -177,3 +177,4 @@ Compared with Wallpaper Engine and left out because no wallpaper visibly improve
 | One folder for the browser's temporary files | Our own design. What a crashed engine has left is removed at the next start. Each folder is locked while its engine lives |
 | Web pages only get their own files | Our own design. Checked with a page of our own |
 | Chromium 158, and one version of its interface | The browser project's own headers and documentation (https://chromiumembedded.github.io/cef/api_versioning). The same engine ran with the project's build and with the one of Arch Linux. Pages with file options could not ask for their own files any more, found with a page of our own |
+| The browser's standard settings | Chromium's defaults. Checked with a page of our own. 3741937896 loses its live scores, 884307090 its weather and 3100731584 the settings of the website inside of it, because those websites don't allow it |

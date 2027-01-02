@@ -19,13 +19,9 @@ void BrowserApp::OnContextInitialized () {
 
 void BrowserApp::OnBeforeCommandLineProcessing (const CefString& process_type, CefRefPtr<CefCommandLine> command_line) {
     command_line->AppendSwitchWithValue (
-	"--disable-features",
-	"IsolateOrigins,HardwareMediaKeyHandling,WebContentsOcclusion,RendererCodeIntegrityEnabled,site-per-process"
+	"--disable-features", "HardwareMediaKeyHandling,WebContentsOcclusion,RendererCodeIntegrityEnabled"
     );
     command_line->AppendSwitch ("--disable-gpu-shader-disk-cache");
-    command_line->AppendSwitch ("--disable-site-isolation-trials");
-    command_line->AppendSwitch ("--disable-web-security");
-    command_line->AppendSwitchWithValue ("--remote-allow-origins", "*");
     // pages that can show chosen files count as local, and without this each of their own files would be a stranger to
     // them. It doesn't open any other file: BrowserClient decides about those
     command_line->AppendSwitch ("--allow-file-access-from-files");
