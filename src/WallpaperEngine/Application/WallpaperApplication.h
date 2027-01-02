@@ -202,7 +202,7 @@ private:
      * @return The answer to the request, see docs/CONTROL_SOCKET.md
      */
     std::optional<nlohmann::json> handleControlRequest (const nlohmann::json& request);
-    /** Throwaway, for the editor's prototype: a brush changed a part of a mask */
+    /** A brush changed a part of what was painted in a wallpaper made with Mural */
     nlohmann::json paintMask (const nlohmann::json& request);
     /**
      * Checks whether a SIGUSR1-triggered property reload is pending and, if so, re-reads

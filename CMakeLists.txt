@@ -577,6 +577,8 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Data/Parsers/DynamicValueParser.cpp
     src/WallpaperEngine/Data/Parsers/EffectParser.cpp
     src/WallpaperEngine/Data/Parsers/EffectParser.h
+    src/WallpaperEngine/Data/Parsers/CreationParser.cpp
+    src/WallpaperEngine/Data/Parsers/CreationParser.h
     src/WallpaperEngine/Data/Parsers/ProjectParser.cpp
     src/WallpaperEngine/Data/Parsers/ProjectParser.h
     src/WallpaperEngine/Data/Parsers/WallpaperParser.cpp
@@ -673,6 +675,7 @@ if(BUILD_TESTING)
         src/WallpaperEngine/Testing/Cases/CameraPerspective.cpp
         src/WallpaperEngine/Testing/Cases/ScriptColors.cpp
         src/WallpaperEngine/Testing/Cases/ControlSocket.cpp
+        src/WallpaperEngine/Testing/Cases/Creations.cpp
         src/WallpaperEngine/Testing/Cases/DisplaySettings.cpp
         src/WallpaperEngine/Testing/Cases/Transitions.cpp
         src/WallpaperEngine/Testing/Cases/Example.cpp

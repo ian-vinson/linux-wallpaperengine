@@ -36,6 +36,8 @@ An engine without this option doesn't print JSON.
 | `set-properties` | `screen`, `properties` | Changes properties of the wallpaper that's already there. Choosing another picture for a scene loads the scene again |
 | `set-display` | `screen`, `display` | Changes how the wallpaper is shown, see below. Everything that isn't given goes back to its default |
 | `set-playback` | optional `paused`, `volume` (0 to 100), `muted` and `fps` (0 for no limit) | Changes what is given, for all screens, and leaves the rest. While paused the last picture stays, there is no sound, and animations go on from the same place later. A new wallpaper or monitor is still drawn for a second. Scenes that have to be loaded again for another resolution wait until it goes on. While paused, the scripts, videos and sounds of web wallpapers stand still, too. They only know sound on and off |
+| `set-preview` | `size`: width and height, 16x16 to 3840x2160 | Only with `--preview-file`, see below |
+| `paint` | `screen`, `layer` and `effect` (numbers from 0), `file`, `size` and `area` | Only for wallpapers made with Mural, see below |
 | `pointer` | `screen`, `x`, `y`, optional `left` and `right` | Moves the pointer. `x` and `y` go from 0 to 1, starting at the top left corner; `left` and `right` are true while the button is down. No answer |
 | `subscribe` | | Answers with `connected`, and from then on sends the events below on this connection |
 
@@ -107,3 +109,32 @@ An event has an `event` instead of `ok`.
 | `failed` | Anything else |
 
 New commands and fields can appear without a new `protocol` number. Ignore the ones you don't know.
+
+## For editors
+
+An editor can show the real picture of a wallpaper as a part of its own window:
+
+```
+linux-wallpaperengine --window 0x0x16x16 --window-hidden --preview-file FILE --control-socket SOCKET --fps 60 FOLDER
+```
+
+The engine draws the wallpaper in its own size and keeps the newest picture, made smaller, in FILE. That is best a file in
+memory, like one in `$XDG_RUNTIME_DIR`. `set-preview` chooses the size, which is 1280x720 at first.
+
+| Bytes | What |
+|---|---|
+| 0 to 7 | How many pictures there were. Number n is in place n % 2, and the other place is for the next one |
+| 8 to 23 | Width and height of place 0, width and height of place 1, 32 bits each |
+| from 4096 | Place 0: rows from top to bottom without gaps, 4 bytes for each pixel: blue, green, red, nothing |
+| from 33181696 | Place 1 |
+
+All numbers have the order of the processor.
+
+`paint` replaces a part of what was painted for an effect, without loading anything again. `file` has all of it: one byte
+for each pixel, rows from top to bottom. `size` is its width and height, the same as the wallpaper's own file. `area` is
+the part that changed: left, top, width and height. The engine has read the file once it answers.
+
+`strength`, `speed`, `waves` and `direction` of an effect can be changed with `set-properties`. They are called
+`mural-LAYER-EFFECT-strength` and so on, with the same numbers as in `paint`.
+
+`--capabilities` lists under `creations` the version of Mural's format and the effects this engine knows.

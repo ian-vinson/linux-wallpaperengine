@@ -3,6 +3,7 @@
 #include "ControlSocket.h"
 #include "Steam/FileSystem/FileSystem.h"
 #include "WallpaperEngine/Data/JSON.h"
+#include "WallpaperEngine/Data/Parsers/CreationParser.h"
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Render/Transition.h"
 
@@ -301,6 +302,9 @@ static nlohmann::json describeCapabilities (const std::string& help) {
 	{ "options", options },
 	{ "display", WallpaperEngine::Render::DisplaySettings::NAMES },
 	{ "transitions", WallpaperEngine::Render::Transition::NAMES },
+	{ "creations",
+	  { { "version", WallpaperEngine::Data::Parsers::CreationParser::VERSION },
+	    { "effects", WallpaperEngine::Data::Parsers::CreationParser::EFFECTS } } },
 	{ "choices",
 	  { { "--hwdec", HWDEC_CHOICES },
 	    { "--scaling", SCALING_CHOICES },
@@ -848,6 +852,14 @@ void ApplicationContext::loadSettingsFromArgv () {
 	.default_value (0.0f)
 	.scan<'g', float> ()
 	.store_into (this->settings.screenshot.every);
+
+    screenshotGroup.add_argument ("--preview-file")
+	.help (
+	    "Keeps the newest picture of the wallpaper in this file, for programs that show it themselves, see "
+	    "docs/CONTROL_SOCKET.md"
+	)
+	.default_value ("")
+	.action ([this] (const std::string& value) -> void { this->settings.preview = value; });
 
     auto& contentGroup = program.add_group ("Content options");
 

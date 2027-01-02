@@ -6,6 +6,7 @@
 #include "WallpaperEngine/Audio/Drivers/Detectors/PulseAudioPlayingDetector.h"
 #include "WallpaperEngine/Audio/Drivers/NullAudioDriver.h"
 #include "WallpaperEngine/Audio/Drivers/SDLAudioDriver.h"
+#include "WallpaperEngine/Data/Parsers/CreationParser.h"
 #include "WallpaperEngine/FileSystem/Container.h"
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Render/CTexture.h"
@@ -107,7 +108,9 @@ JSON readProject (const std::filesystem::path& bg, const AssetLocator& container
 	return simple ("video", bg.filename ().string ());
     }
 
-    if (!std::filesystem::exists (bg / "project.json") && std::filesystem::exists (bg / "index.html")) {
+    // one made with Mural is never a page, whatever else is in its folder
+    if (!WallpaperEngine::Data::Parsers::CreationParser::isCreation (bg)
+	&& !std::filesystem::exists (bg / "project.json") && std::filesystem::exists (bg / "index.html")) {
 	return simple ("web", "index.html");
     }
 
@@ -173,6 +176,10 @@ AssetLocatorUniquePtr WallpaperApplication::setupAssetLocator (const std::string
 	"v_TexCoord = a_TexCoord;\n"
 	"}"
     );
+
+    if (WallpaperEngine::Data::Parsers::CreationParser::isCreation (path)) {
+	WallpaperEngine::Data::Parsers::CreationParser::load (path, vfs);
+    }
 
     return std::make_unique<AssetLocator> (std::move (container), path.lexically_normal ().string ());
 }
@@ -641,7 +648,17 @@ std::optional<nlohmann::json> WallpaperApplication::handleControlRequest (const 
 	return nlohmann::json { { "ok", true } };
     }
 
-    // throwaway, for the editor's prototype, so --capabilities doesn't name it
+    if (command == "set-preview") {
+	const auto& size = request.at ("size");
+
+	if (!this->m_renderContext->resizePreview ({ size.at (0).get<int> (), size.at (1).get<int> () })) {
+	    return failure ("bad-request", "There's no preview, or it can't have this size");
+	}
+
+	this->m_drawUntil = std::chrono::steady_clock::now () + DRAW_WHILE_PAUSED_TIME;
+	return nlohmann::json { { "ok", true } };
+    }
+
     if (command == "paint") {
 	return this->paintMask (request);
     }
@@ -776,7 +793,10 @@ nlohmann::json WallpaperApplication::paintMask (const nlohmann::json& request) {
     viewport->second->makeCurrent ();
 
     const auto texture = std::dynamic_pointer_cast<const Render::CTexture> (this->m_renderContext->resolveTexture (
-	request.at ("texture").get<std::string> (), *project->second->assetLocator
+	WallpaperEngine::Data::Parsers::CreationParser::maskName (
+	    request.at ("layer").get<std::size_t> (), request.at ("effect").get<std::size_t> ()
+	),
+	*project->second->assetLocator
     ));
 
     if (texture == nullptr || !texture->paint (size, area, reinterpret_cast<const unsigned char*> (mask.data ()))) {

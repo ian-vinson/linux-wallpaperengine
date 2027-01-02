@@ -1,36 +1,49 @@
 #pragma once
 
 #include <GL/glew.h>
+#include <array>
 #include <cstdint>
+#include <filesystem>
 #include <glm/vec2.hpp>
-#include <string>
+#include <vector>
 
 namespace WallpaperEngine::Render {
 class CFBO;
 
 /**
- * Throwaway, for the editor's prototype: puts every picture of a wallpaper into a file in memory, smaller than the
- * scene. On Wayland another program's window can't be part of Mural's, so the canvas has to get the picture this way.
- *
- * The file has 4096 bytes with the number of finished pictures (64 bits), width and height (32 bits each), and then
- * room for two pictures in BGRA from top to bottom. Picture n is in place n % 2.
+ * Keeps the newest picture of a wallpaper in a file, for editors. On Wayland a window can't be part of another
+ * program's window, so an editor draws the picture itself. The file is described in docs/CONTROL_SOCKET.md.
  */
 class PreviewOutput {
 public:
-    /** @param description FILE:WIDTHxHEIGHT */
-    explicit PreviewOutput (const std::string& description);
+    static constexpr glm::ivec2 LARGEST = { 3840, 2160 };
+
+    explicit PreviewOutput (const std::filesystem::path& file);
     ~PreviewOutput ();
 
     PreviewOutput (const PreviewOutput&) = delete;
     PreviewOutput& operator= (const PreviewOutput&) = delete;
 
+    /** @return Whether pictures can have this size. They do from the next one on */
+    bool resize (const glm::ivec2& size);
     void write (const CFBO& picture);
 
 private:
-    glm::ivec2 m_size = {};
+    /** Something to draw in, with its texture */
+    struct Target {
+	glm::ivec2 size = {};
+	GLuint framebuffer = 0;
+	GLuint texture = 0;
+    };
+
+    void forgetTargets ();
+    void prepareTargets (const glm::ivec2& from);
+
+    glm::ivec2 m_size = { 1280, 720 };
+    glm::ivec2 m_from = {};
+    /** From the largest to the size of the preview. Each has at least half the size of the one before */
+    std::vector<Target> m_targets = {};
     std::size_t m_length = 0;
     unsigned char* m_memory = nullptr;
-    GLuint m_framebuffer = 0;
-    GLuint m_texture = 0;
 };
 } // namespace WallpaperEngine::Render

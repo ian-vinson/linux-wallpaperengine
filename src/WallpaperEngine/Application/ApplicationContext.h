@@ -278,6 +278,9 @@ public:
 	    /** The path to where the screenshot must be saved */
 	    std::filesystem::path path;
 	} screenshot;
+
+	/** A file in memory that always has the last picture, empty for none */
+	std::filesystem::path preview;
     } settings = {
         .general = {
             .onlyListProperties = false,
@@ -350,6 +353,7 @@ public:
             .every = 0.0f,
             .path = "",
         },
+        .preview = "",
     };
 
     ApplicationState state;

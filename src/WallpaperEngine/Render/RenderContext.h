@@ -46,6 +46,8 @@ namespace Render {
 	RenderContext (Drivers::VideoDriver& driver, WallpaperApplication& app, Media::MediaSource& mediaSource);
 
 	void render (Drivers::Output::OutputViewport* viewport);
+	/** @return Whether there is a preview, and it can have this size */
+	bool resizePreview (const glm::ivec2& size);
 	void setWallpaper (const std::string& display, std::shared_ptr<CWallpaper> wallpaper);
 	/**
 	 * Keeps the picture a screen shows now, to go from there to the wallpaper that is set next. Without a picture
@@ -108,8 +110,9 @@ namespace Render {
 	WallpaperApplication& m_app;
 	/** Source for the media playback information */
 	Media::MediaSource& m_mediaSource;
-	/** Texture cache for the render */
+	/** Where other programs find the newest picture, if somebody wants that */
 	std::shared_ptr<PreviewOutput> m_preview;
+	/** Texture cache for the render */
 	std::unique_ptr<TextureCache> m_textureCache = nullptr;
     };
 } // namespace Render

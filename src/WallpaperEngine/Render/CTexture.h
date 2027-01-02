@@ -60,7 +60,7 @@ public:
      */
     void update () const override;
     /**
-     * Throwaway, for the editor's prototype: replaces a part of a mask
+     * Replaces a part of a mask, for the editor of wallpapers made with Mural
      *
      * @param mask all of it, one byte for each pixel
      * @return whether the texture is one that can be painted on

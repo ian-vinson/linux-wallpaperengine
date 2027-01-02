@@ -9,7 +9,6 @@
 #include "RenderContext.h"
 
 #include "PreviewOutput.h"
-#include <cstdlib>
 
 #include "WallpaperEngine/Data/Model/Project.h"
 #include "WallpaperEngine/Logging/Log.h"
@@ -87,6 +86,8 @@ RenderContext::RenderContext (
     m_driver (driver), m_app (app), m_mediaSource (mediaSource),
     m_textureCache (std::make_unique<TextureCache> (*this)) { }
 
+bool RenderContext::resizePreview (const glm::ivec2& size) { return this->m_preview && this->m_preview->resize (size); }
+
 void RenderContext::render (Drivers::Output::OutputViewport* viewport) {
     viewport->makeCurrent ();
 
@@ -109,13 +110,11 @@ void RenderContext::render (Drivers::Output::OutputViewport* viewport) {
 	    this->m_transitions.erase (old);
 	}
 
-	// throwaway, for the editor's prototype: LWE_PREVIEW=MONITOR:FILE:WIDTHxHEIGHT
-	if (static const char* wanted = std::getenv ("LWE_PREVIEW");
-	    wanted != nullptr && std::string (wanted).starts_with (viewport->name + ":")) {
+	if (const auto& file = this->m_app.getContext ().settings.preview; !file.empty ()) {
 	    if (this->m_preview == nullptr) {
-		this->m_preview
-		    = std::make_shared<PreviewOutput> (std::string (wanted).substr (viewport->name.size () + 1));
+		this->m_preview = std::make_shared<PreviewOutput> (file);
 	    }
+
 	    this->m_preview->write (*ref->second->getFBO ());
 	}
 
