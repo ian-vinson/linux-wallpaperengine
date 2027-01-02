@@ -106,6 +106,17 @@ void PreviewOutput::write (const CFBO& picture) {
 	size = target.size;
     }
 
+    // effects leave all kinds of transparency behind, and there is nothing behind the picture
+    GLboolean mask[4];
+    GLfloat colour[4];
+    glGetBooleanv (GL_COLOR_WRITEMASK, mask);
+    glGetFloatv (GL_COLOR_CLEAR_VALUE, colour);
+    glColorMask (GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+    glClearColor (0.0f, 0.0f, 0.0f, 1.0f);
+    glClear (GL_COLOR_BUFFER_BIT);
+    glColorMask (mask[0], mask[1], mask[2], mask[3]);
+    glClearColor (colour[0], colour[1], colour[2], colour[3]);
+
     glPixelStorei (GL_PACK_ALIGNMENT, 4);
     glReadPixels (0, 0, size.x, size.y, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, this->m_memory + HEADER + place * PLACE);
     sizes[2 * place] = size.x;

@@ -164,6 +164,14 @@ def inside(job):
                     fits[step] = sum(v * n for v, n in enumerate(ImageChops.difference(moved, b.crop(inner)).histogram()))
             best = min(fits, key=fits.get)
             say(f"waves run to {turn} degrees", best > 0, f"{best} pixels")
+        place = 4096 + preview.count() % 2 * 3840 * 2160 * 4
+        say("the picture is solid", set(preview.memory[place + 3:place + 4 * 800 * 450:4]) == {255})
+        before, began = preview.count(), time.monotonic()
+        while time.monotonic() < began + 3:
+            control.ask(cmd="paint", screen="default", layer=0, effect=0, file=str(mask), size=[64, 36], area=[0, 0, 64, 36])
+        rate = (preview.count() - before) / (time.monotonic() - began)
+        say("60 pictures a second, also while painting", rate > 58, f"({rate:.1f})")
+
         # the same folder with another picture and another mask, the way an editor saves it
         again = json.loads((shaded / "mural.json").read_text())
         again["layers"][0]["effects"][0]["strength"] = 0
