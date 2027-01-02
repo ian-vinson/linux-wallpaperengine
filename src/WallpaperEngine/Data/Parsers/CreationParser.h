@@ -29,7 +29,15 @@ public:
      */
     static void load (const std::filesystem::path& folder, FileSystem::Adapters::VirtualAdapter& files);
 
-    /** @return The name that the painted mask of an effect has as texture, both counted from 0 */
-    [[nodiscard]] static std::string maskName (std::size_t layer, std::size_t effect);
+    /**
+     * The engine remembers textures by their name, and an editor saves the same wallpaper again and again. So a picture
+     * has another name when its file is another one, and a mask has a new one each time, because it can be painted on.
+     *
+     * @return The file that has the name of the texture with the mask of an effect, both counted from 0
+     */
+    [[nodiscard]] static std::string maskFile (std::size_t layer, std::size_t effect);
+
+    /** What the names of all textures start with */
+    static constexpr auto PREFIX = "mural-";
 };
 } // namespace WallpaperEngine::Data::Parsers

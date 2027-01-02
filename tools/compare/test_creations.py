@@ -164,6 +164,24 @@ def inside(job):
                     fits[step] = sum(v * n for v, n in enumerate(ImageChops.difference(moved, b.crop(inner)).histogram()))
             best = min(fits, key=fits.get)
             say(f"waves run to {turn} degrees", best > 0, f"{best} pixels")
+        # the same folder with another picture and another mask, the way an editor saves it
+        again = json.loads((shaded / "mural.json").read_text())
+        again["layers"][0]["effects"][0]["strength"] = 0
+        (shaded / "mural.json").write_text(json.dumps(again))
+        Image.new("RGB", SIZE, (200, 40, 40)).save(shaded / "stripes.png")
+        control.ask(cmd="set-wallpaper", screen="default", path=str(shaded))
+        found = preview.picture().getpixel((400, 225))
+        say("saved again, the new picture is shown", found == (200, 40, 40), found)
+        again["layers"][0]["effects"][0]["strength"] = 100
+        (shaded / "mural.json").write_text(json.dumps(again))
+        for shade, wanted in ((0, False), (255, True)):
+            # painting changes what the engine has, and saving the file: whatever was last counts
+            mask.write_bytes(bytes([255 - shade]) * 64 * 36)
+            control.ask(cmd="paint", screen="default", layer=0, effect=0, file=str(mask), size=[64, 36], area=[0, 0, 64, 36])
+            Image.new("L", (64, 36), shade).save(shaded / "all.png")
+            control.ask(cmd="set-wallpaper", screen="default", path=str(shaded))
+            moving = moves(everywhere)
+            say(f"saved again, the mask of {shade} counts", (moving > 1) == wanted, f"{moving:.0f} %")
         steam = next(p for p in Path("/proc").glob("[0-9]*") if str(out / "good").encode() in (p / "cmdline").read_bytes()
                      and os.readlink(p / "exe") == job["cmd"][0]) / "root" / str(STEAM)[1:]
         say("without Steam and assets", not list(steam.iterdir()) and not list((out / "nothing").iterdir()))

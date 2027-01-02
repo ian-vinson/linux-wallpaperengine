@@ -79,7 +79,8 @@ TEST_CASE ("Wallpapers made with Mural become scenes", "[creations]") {
     // y is counted from the top in the file and from the bottom in scenes
     REQUIRE (scene["objects"][0]["origin"].get<std::string> ().starts_with ("100.000000 75.0"));
     REQUIRE (files.files.contains ("shaders/mural/waves.frag"));
-    REQUIRE (files.files.at ("materials/" + CreationParser::maskName (0, 0) + ".tex").ends_with ("\x80\x80\x80\x80"));
+    REQUIRE (files.files.at ("materials/" + files.files.at (CreationParser::maskFile (0, 0)) + ".tex")
+		 .ends_with ("\x80\x80\x80\x80"));
 
     const auto project = JSON::parse (files.files.at ("project.json"));
     REQUIRE (project["general"]["properties"]["mural-0-0-direction"]["value"] == 90.0);

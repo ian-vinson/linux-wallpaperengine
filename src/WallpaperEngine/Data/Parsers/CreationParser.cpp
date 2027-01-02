@@ -1,6 +1,7 @@
 #include "CreationParser.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <fstream>
@@ -286,8 +287,8 @@ bool CreationParser::isCreation (const std::filesystem::path& folder) {
 	&& !std::filesystem::exists (folder / "project.json", error);
 }
 
-std::string CreationParser::maskName (const std::size_t layer, const std::size_t effect) {
-    return "mural-mask-" + std::to_string (layer) + "-" + std::to_string (effect);
+std::string CreationParser::maskFile (const std::size_t layer, const std::size_t effect) {
+    return "mural/mask-" + std::to_string (layer) + "-" + std::to_string (effect);
 }
 
 void CreationParser::load (const std::filesystem::path& folder, VirtualAdapter& files) {
@@ -325,6 +326,7 @@ void CreationParser::load (const std::filesystem::path& folder, VirtualAdapter& 
 	wrong ("layers has to be a list of 1 to " + std::to_string (MOST_LAYERS));
     }
 
+    static std::atomic<std::uint64_t> masks = 0;
     Json objects = Json::array (), properties = Json::object ();
     std::int64_t pixels = 0;
     std::size_t together = 0;
@@ -362,14 +364,18 @@ void CreationParser::load (const std::filesystem::path& folder, VirtualAdapter& 
 	}
 
 	const auto file = text (layer, "file", where);
-	const auto name = "mural-" + std::to_string (index);
+	const auto name = PREFIX + std::to_string (index);
+	std::error_code error;
+	const auto changed = std::filesystem::last_write_time (folder / file, error).time_since_epoch ().count ();
+	const auto picture = name + "-" + file + "-" + std::to_string (changed);
 	const int id = static_cast<int> (index + 1) * 1000;
 	Json described = Json::array ();
 
 	files.add (
-	    "materials/" + name + ".tex", pictureTexture (file, readBeside (folder, file, MOST_PICTURE_BYTES), pixels)
+	    "materials/" + picture + ".tex",
+	    pictureTexture (file, readBeside (folder, file, MOST_PICTURE_BYTES), pixels)
 	);
-	files.add ("materials/" + name + ".json", material ("picture", "translucent", Json::array ({ name })));
+	files.add ("materials/" + name + ".json", material ("picture", "translucent", Json::array ({ picture })));
 	files.add ("models/" + name + ".json", Json { { "material", "materials/" + name + ".json" } });
 
 	for (std::size_t number_ = 0; number_ < effects.size (); number_++) {
@@ -384,8 +390,9 @@ void CreationParser::load (const std::filesystem::path& folder, VirtualAdapter& 
 		wrong (here + " is of a kind this engine doesn't know");
 	    }
 
-	    const auto mask = text (effect, "mask", here), painted = maskName (index, number_);
+	    const auto mask = text (effect, "mask", here);
 	    const auto called = name + "-" + std::to_string (number_);
+	    const auto painted = called + "-mask-" + std::to_string (++masks);
 	    Json values = { { "shape", wide / high } };
 
 	    // the editor changes them while the wallpaper moves, the way options are changed
@@ -397,6 +404,7 @@ void CreationParser::load (const std::filesystem::path& folder, VirtualAdapter& 
 				    { "max", most },      { "value", value }, { "fraction", true } };
 	    }
 
+	    files.add (maskFile (index, number_), painted);
 	    files.add (
 		"materials/" + painted + ".tex", maskTexture (mask, readBeside (folder, mask, MOST_PICTURE_BYTES))
 	    );

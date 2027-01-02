@@ -792,12 +792,14 @@ nlohmann::json WallpaperApplication::paintMask (const nlohmann::json& request) {
 
     viewport->second->makeCurrent ();
 
-    const auto texture = std::dynamic_pointer_cast<const Render::CTexture> (this->m_renderContext->resolveTexture (
-	WallpaperEngine::Data::Parsers::CreationParser::maskName (
+    const auto& files = *project->second->assetLocator;
+    const auto name = files.readString (
+	WallpaperEngine::Data::Parsers::CreationParser::maskFile (
 	    request.at ("layer").get<std::size_t> (), request.at ("effect").get<std::size_t> ()
-	),
-	*project->second->assetLocator
-    ));
+	)
+    );
+    const auto texture
+	= std::dynamic_pointer_cast<const Render::CTexture> (this->m_renderContext->resolveTexture (name, files));
 
     if (texture == nullptr || !texture->paint (size, area, reinterpret_cast<const unsigned char*> (mask.data ()))) {
 	return failure ("bad-request", "This can't be painted on");

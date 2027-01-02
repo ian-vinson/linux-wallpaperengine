@@ -10,6 +10,7 @@
 #include "WallpaperEngine/Render/Helpers/ContextAware.h"
 
 #include "WallpaperEngine/Data/Model/Project.h"
+#include "WallpaperEngine/Data/Parsers/CreationParser.h"
 #include "WallpaperEngine/Data/Parsers/TextureParser.h"
 
 #include <algorithm>
@@ -101,7 +102,10 @@ void TextureCache::releaseExcept (const std::set<std::string>& scopes) {
     std::erase_if (this->m_textureCache, [&scopes] (const auto& entry) {
 	const auto& scope = entry.first.first;
 
-	return !scope.empty () && !scopes.contains (scope);
+	// what an editor replaced isn't needed again, and it would be more and more
+	return !scope.empty ()
+	    && (!scopes.contains (scope)
+		|| (entry.second.use_count () == 1 && entry.first.second.starts_with (CreationParser::PREFIX)));
     });
 }
 
