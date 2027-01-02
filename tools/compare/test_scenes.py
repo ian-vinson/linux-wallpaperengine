@@ -815,6 +815,11 @@ varying vec2 v_TexCoord;
 uniform sampler2D g_Texture1; // {"hidden":true}
 void main() { gl_FragColor = texSample2D(g_Texture1, v_TexCoord); }
 """
+PLAIN = b"""
+varying vec2 v_TexCoord;
+uniform sampler2D g_Texture0; // {"hidden":true}
+void main() { gl_FragColor = texSample2D(g_Texture0, v_TexCoord); }
+"""
 # HLSL takes all of this: a varying with another size than in the vertex shader, that is changed, vectors that are cut,
 # whole numbers times others, a number as condition, a name that means something in GLSL and text after a directive
 LENIENT = b"""
@@ -882,7 +887,10 @@ def switched(folder):
               for i, layer in enumerate(layers)),
         ],
     }, [*effect("mark", MARK), *effect("other", OTHER), *effect("lenient", LENIENT),
-        ("models/instance.json", {"instanced": True, "material": "materials/util/solidlayer_instance_4.json", "solidlayer": True})])
+        ("models/instance.json", {"instanced": True, "material": "materials/instance.json", "solidlayer": True}),
+        ("materials/instance.json", {"passes": [{"shader": "effects/plain", "textures": ["util/white"], "blending": "normal",
+                                                 "cullmode": "nocull", "depthtest": "disabled", "depthwrite": "disabled"}]}),
+        ("shaders/effects/plain.vert", VERTEX), ("shaders/effects/plain.frag", PLAIN)])
     colors = [(0, 102, 255), (255, 102, 0), (255, 102, 0), (0, 102, 0), (255, 102, 0), (0, 102, 0), (255, 0, 255), (51, 102, 128),
               (0, 102, 255), (0, 0, 0)]
     return {(100 + 120 * (i % 8), 120 + 240 * (i // 8)): color for i, color in enumerate(colors)} | {(1100, 360): (255, 0, 255),
