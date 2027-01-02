@@ -37,6 +37,9 @@ void BrowserApp::OnBeforeCommandLineProcessing (const CefString& process_type, C
     command_line->AppendSwitchWithValue ("--password-store", "basic");
     command_line->AppendSwitch ("--disable-field-trial-config");
     command_line->AppendSwitch ("--no-experiments");
+    // it would download parts of itself and extensions while a wallpaper runs
+    command_line->AppendSwitch ("--disable-component-update");
+    command_line->AppendSwitch ("--disable-background-networking");
     // TODO: ACTIVATE THIS IF WE EVER SUPPORT MACOS OFFICIALLY
     /*
 if (process_type.empty()) {
