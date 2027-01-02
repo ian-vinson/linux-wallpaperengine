@@ -181,3 +181,4 @@ Compared with Wallpaper Engine and left out because no wallpaper visibly improve
 | Building with an installed browser (`-DUSE_SYSTEM_CEF=ON`) | Our own design, for the layout of the package `cef` of Arch Linux, which was read from the package |
 | The browser doesn't update itself | Chromium's own list of requests (`--log-net-log`) with a page of our own that asks for nothing, and its documented switches. Found by `tools/compare/test_ending_pages.py`: the folder of a download stayed |
 | The browser asks for nothing by itself | Chromium's own list of requests (`--log-net-log`) with a page of our own that asks for nothing. The names of the features and settings are the ones in the browser's library. Checked with `tools/compare/test_own_requests.py` |
+| Wallpapers only use their own files and the assets | Our own design. The 568 installed scenes were loaded one after the other, and none used a file from anywhere else |

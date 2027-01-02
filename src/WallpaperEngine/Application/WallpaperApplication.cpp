@@ -152,11 +152,6 @@ AssetLocatorUniquePtr WallpaperApplication::setupAssetLocator (const std::string
 	}
     } catch (...) { }
 
-    // mount the current directory as root
-    try {
-	container->mount (std::filesystem::current_path (), "/");
-    } catch (std::runtime_error&) { }
-
     auto& vfs = container->getVFS ();
 
     vfs.add (
